@@ -1,0 +1,5 @@
+# Linux / Mac で動かすときの crontab の例（crontab -e に貼る。パスは置き場所に合わせて直す）
+# 平日 6:00 に予想、22:30 に答え合わせ。祝日は run_daily.py が何もせず終わる。
+CRON_TZ=Asia/Tokyo
+0 6 * * 1-5   cd /path/to/nakayoshikun && .venv/bin/python scripts/run_daily.py predict >> logs/cron.log 2>&1
+30 22 * * 1-5 cd /path/to/nakayoshikun && .venv/bin/python scripts/run_daily.py judge   >> logs/cron.log 2>&1

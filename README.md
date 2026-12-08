@@ -22,6 +22,8 @@
 | 同上 | 答え合わせ | `python -m stoppred judge --date 2026-12-08` |
 | 週1回（土曜） | 到達率表の更新案を出す | `python -m stoppred calibrate` |
 
+毎日の自動実行（Windows タスクスケジューラ・cron）の設定は [docs/自動実行の手順.md](docs/自動実行の手順.md)。
+
 抽出roid君1号の出力名や列が変わったときは、本番の前に `python -m stoppred check-layout --raw <フォルダ>` で検査する。
 
 ## 3. 出力（`out/<日付>/stop_next_day/`）
