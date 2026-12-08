@@ -18,8 +18,13 @@ while [ ! -f "${RAW}/_READY" ] && [ "${waited}" -lt "${WAIT_MIN}" ]; do
   waited=$((waited + 1))
 done
 
-echo "[$(TZ=Asia/Tokyo date '+%F %T')] predict ${DATE} 開始（_READY 待ち ${waited} 分）" >> "${LOG}"
-"${PY}" -m stoppred predict --date "${DATE}" >> "${LOG}" 2>&1
-code=$?
-echo "[$(TZ=Asia/Tokyo date '+%F %T')] predict ${DATE} 終了コード ${code}" >> "${LOG}"
+# パターンは STRATEGIES（空白区切り、既定 "stop_next_day hold_1week"）。終了コードは一番大きいもの。
+code=0
+for st in ${STRATEGIES:-stop_next_day hold_1week}; do
+  echo "[$(TZ=Asia/Tokyo date '+%F %T')] predict ${DATE} ${st} 開始（_READY 待ち ${waited} 分）" >> "${LOG}"
+  "${PY}" -m stoppred predict --date "${DATE}" --strategy "${st}" >> "${LOG}" 2>&1
+  c=$?
+  echo "[$(TZ=Asia/Tokyo date '+%F %T')] predict ${DATE} ${st} 終了コード ${c}" >> "${LOG}"
+  [ "${c}" -gt "${code}" ] && code=${c}
+done
 exit "${code}"

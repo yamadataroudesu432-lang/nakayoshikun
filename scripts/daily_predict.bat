@@ -16,8 +16,17 @@ timeout /t 60 /nobreak >nul
 set /a W+=1
 goto wait
 :run
-echo [%date% %time%] predict %D% 開始（_READY 待ち %W% 分）>> out\daily.log
-%PYTHON% -m stoppred predict --date %D% >> out\daily.log 2>&1
-set CODE=%ERRORLEVEL%
-echo [%date% %time%] predict %D% 終了コード %CODE%>> out\daily.log
+rem パターンは STRATEGIES（空白区切り、既定 stop_next_day hold_1week）。終了コードは一番大きいもの。
+rem ログの echo は「>> ファイル」を先に書く（「コード 4>>」と書くと 4 が別の出力先の番号と読まれるため）。
+if "%STRATEGIES%"=="" set STRATEGIES=stop_next_day hold_1week
+set CODE=0
+for %%s in (%STRATEGIES%) do call :one %%s
 exit /b %CODE%
+
+:one
+>> out\daily.log echo [%date% %time%] predict %D% %1 開始（_READY 待ち %W% 分）
+%PYTHON% -m stoppred predict --date %D% --strategy %1 >> out\daily.log 2>&1
+set C=%ERRORLEVEL%
+>> out\daily.log echo [%date% %time%] predict %D% %1 終了コード %C%
+if %C% GTR %CODE% set CODE=%C%
+goto :eof
