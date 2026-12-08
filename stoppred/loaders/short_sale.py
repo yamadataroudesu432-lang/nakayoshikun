@@ -16,7 +16,17 @@ COLS = ["code", "trigger_time", "source", "carried_over"]
 
 def load(ctx, logical: str) -> pd.DataFrame:
     frames = []
-    for fi in ctx.inventory.get(logical):
+    files = ctx.inventory.get(logical)
+    if logical == "short_sale_jpx":
+        # 再取得で同名の xls が何本もある日（10/29 の実例）は、相場日のシート（MMDD）を持つものを選ぶ
+        from stoppred.core.io_utils import list_sheets
+        want = ctx.trade_date.strftime("%m%d")
+        cands = ctx.inventory.candidates.get(logical, files)
+        hit = [c for c in cands if want in list_sheets(c.path)]
+        if hit and not any(want in list_sheets(f.path) for f in files):
+            ctx.warnings.append(f"[{logical}] シート {want} がある {hit[-1].name} を使う")
+            files = [hit[-1]]
+    for fi in files:
         res = ctx.apply(logical, ctx.read_raw(fi, logical), fi)
         df = res.df.copy()
         if logical == "short_sale_jpx":

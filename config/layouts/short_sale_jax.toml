@@ -1,6 +1,9 @@
 # jax_空売り規制トリガー抵触_ナイト.csv／_デイ.csv（UTF-8。trigger_time に完全な日時）
 name = "short_sale_jax"
 min_rows = 0
+# 日々の件数が大きく変わる一覧なので、前営業日比の行数チェック（L5）はしない
+row_warn_ratio = 0
+row_stop_ratio = 0
 
 [columns.code]
 aliases = ["symbol", "コード", "銘柄コード"]

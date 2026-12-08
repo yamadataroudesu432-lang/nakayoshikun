@@ -7,8 +7,13 @@ import pandas as pd
 from stoppred.core.io_utils import nfkc
 
 
+def _key(name) -> str:
+    from stoppred.core.reference import canonical_sector
+    return canonical_sector(name) or nfkc(name).replace(" ", "")
+
+
 def _match(name: str, table: dict[str, float]) -> float:
-    n = nfkc(name).replace(" ", "")
+    n = _key(name)
     if not n:
         return np.nan
     if n in table:
@@ -25,7 +30,7 @@ def build_sector(feat: pd.DataFrame, sector_index: pd.DataFrame) -> tuple[pd.Dat
         out["sector_rank_up"] = np.nan
         out["sector_rank_down"] = np.nan
         return out, warnings
-    table = {nfkc(k).replace(" ", ""): float(v)
+    table = {_key(k): float(v)
              for k, v in zip(sector_index["sector33"], sector_index["change_pct"])}
     ranks_up = pd.Series(table).rank(ascending=False, method="min")
     ranks_dn = pd.Series(table).rank(ascending=True, method="min")

@@ -86,6 +86,8 @@ layout = "disclosure"
 [halt]
 patterns = ["jpx_売買停止情報*.csv"]
 required = false
+# 実ファイルは jpx_売買停止情報_1.csv／_2.csv の2表に分かれる日がある（11/10 など）。両方読む
+multi = true
 loader = "jpx_events"
 layout = "halt"
 

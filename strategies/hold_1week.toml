@@ -21,7 +21,7 @@ output_sheets = ["予想記録", "集計", "説明"]
 [universe]
 # core/universe.py（A）が読む。stop_next_day と同じ考え方で、売買代金の下限などを足す想定
 markets_include = ["プライム", "スタンダード", "グロース"]
-markets_exclude = ["外国", "ETF", "ETN", "REIT", "インフラ", "PRO Market", "出資", "ベンチャー"]
+markets_exclude = ["外国", "ETF", "ETN", "REIT", "インフラ", "PRO Market", "TPM", "出資", "ベンチャー"]
 pts_stock_type_include = ["Common Stock", "普通株"]
 min_base_px = 100
 ipo_business_days = 10

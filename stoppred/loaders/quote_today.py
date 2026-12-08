@@ -85,6 +85,7 @@ def load(ctx, logical: str) -> pd.DataFrame:
     groups: dict[str, list[pd.DataFrame]] = {"input": [], "result": [], "unknown": []}
     rates: list = []
     fallback = ctx.source(logical).fallback
+    used_fallback = False
     _classify(ctx, _read_files(ctx, logical, logical, per_file), groups, rates)
     if not groups["input"] and fallback and ctx.inventory.get(fallback):
         # 予想側の jpxquote が無い日は jpx 日報で代用する（4本値・前日比・代金・業種がそろう）。
@@ -92,6 +93,7 @@ def load(ctx, logical: str) -> pd.DataFrame:
         n_input = len(groups["input"])
         _classify(ctx, _read_files(ctx, logical, fallback, None), groups, rates)
         if len(groups["input"]) > n_input:
+            used_fallback = True
             spec = ctx.layout(fallback)
             ctx.warnings.append(f"[{logical}] 予想側の jpxquote が無いので {fallback}（jpx 日報）で代用")
             ctx.gate(f"fallback:{logical}", "warn", f"{logical} の代わりに {fallback} を使う")
@@ -117,6 +119,16 @@ def load(ctx, logical: str) -> pd.DataFrame:
             raise LayoutError(f"[{logical}] 行数 {len(df)} が前営業日 {prev['rows']} の半分未満",
                               logical=logical)
     out = _finish(df, ctx.trade_date)
+    from stoppred.core.reference import apply_reference, canonical_sector, load_reference
+    if used_fallback:
+        # 日報で代用した日は、市場区分・33業種を銘柄参照表で上書き（日報の業種ずれ・ETF の区別。core/reference.py）
+        ref = load_reference(ctx.layout_dir.parent)
+        out, n = apply_reference(out, ref)
+        ctx.gate("reference:quote", "ok" if len(ref) else "warn",
+                 f"銘柄参照表で市場区分・業種を補正 {n}/{len(out)} 銘柄" if len(ref) else "銘柄参照表なし")
+    else:
+        # jpxquote は自分の値を使う。業種の略し方（「倉庫運輸関連」など）だけ33業種の書き方にそろえる
+        out["sector33"] = out["sector33"].map(lambda v: canonical_sector(v) or v)
     _set_labels(ctx, groups)
     return out
 

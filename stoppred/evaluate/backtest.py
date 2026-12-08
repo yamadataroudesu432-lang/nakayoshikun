@@ -115,25 +115,40 @@ def compose_dir(d: date, d_dir: Path, raw_root: Path, compose: dict, root: Path,
     from stoppred.core.discover import discover
     srcs = root / "config" / "sources.toml"
     plan = compose.get(d.isoformat(), {})
+    if set(plan) <= {"labels"}:
+        plan_inputs = {}
+    else:
+        plan_inputs = plan
     inv = discover(d_dir, srcs, require_ready=False)
     need_sub = not inv.get("limit_master") and bool(inv.get("labels_daily")) and "limit_master" not in plan
     pv = {"date": d.isoformat(), "sources_from": {}, "price_table_substitute": False}
-    if not plan and not need_sub:
+    if not plan_inputs and not need_sub:
         return d_dir, pv
     out = tmp_root / d.isoformat()
     out.mkdir(parents=True, exist_ok=True)
-    drop = {f.path for k in plan for f in (inv.candidates.get(k) or inv.get(k))}
+    drop = {f.path for k in plan if k != "labels" for f in (inv.candidates.get(k) or inv.get(k))}
     for f in d_dir.iterdir():
         if f.is_file() and f not in drop:
             shutil.copy2(f, out / f.name)
     for logical, other in plan.items():
+        if logical == "labels":            # 答えの出所（labels_for が使う）。入力には入れない
+            continue
         o_inv = discover(raw_root / other, srcs, require_ready=False)
         files = o_inv.get(logical)
         if not files:
             raise FileNotFoundError(f"組み合わせ表: {other} に {logical} が無い")
-        for f in (o_inv.candidates.get(logical) or files):
+        cands = o_inv.candidates.get(logical) or files
+        if logical in ("pts_night", "pts_day"):
+            # 日付入りの Japannext ファイルは、相場日（対象日の前営業日）のものだけを持ってくる
+            import re as _re
+            from stoppred.core.calendar import Calendar as _Cal
+            td = _Cal.load(root / "config" / "holidays.csv").prev_business_day(d).isoformat()
+            same = [f for f in cands if td in f.name]
+            if same:
+                cands = same
+        for f in cands:
             shutil.copy2(f.path, out / f.name)
-        pv["sources_from"][logical] = f"{other}/{files[0].name}"
+        pv["sources_from"][logical] = f"{other}/{cands[-1].name}"
     if need_sub:
         n = _synth_master(inv.get("labels_daily")[0].path, out / "jax_JAX_全銘柄_デイ__値幅表代用.csv")
         pv["price_table_substitute"] = True
@@ -141,9 +156,32 @@ def compose_dir(d: date, d_dir: Path, raw_root: Path, compose: dict, root: Path,
     return out, pv
 
 
-def labels_for(day: date, raw_root: Path, cal: Calendar, root: Path) -> pd.DataFrame:
-    """day の4本値。raw/<day>/ の答え側 jpxquote・日報 → 無ければ raw/<翌営業日>/ の予想側 jpxquote。"""
+def _labels_from_daily(day: date, folder: Path, root: Path) -> pd.DataFrame:
+    """組み合わせ表の labels: 指定フォルダの jpx 日報を day の4本値として読む（日付は表を作るときに中身で確かめ済み）。"""
+    from stoppred.core.discover import discover
+    from stoppred.core.io_utils import read_csv_raw
+    from stoppred.core.layout import apply_layout, load_layout
+    from stoppred.loaders.labels import COLS, to_ohlc
+    inv = discover(folder, root / "config" / "sources.toml", require_ready=False)
+    files = inv.get("labels_daily")
+    if not files:
+        return pd.DataFrame()
+    raw, _ = read_csv_raw(files[0].path, inv.sources["labels_daily"].encodings)
+    spec = load_layout(inv.sources["labels_daily"].layout, root / "config" / "layouts")
+    df = to_ohlc(apply_layout(raw, spec, logical="labels_daily", file=files[0].name).df)
+    df["trade_date"] = pd.Timestamp(day)
+    return df.dropna(subset=["prev_close", "close"])[COLS].reset_index(drop=True)
+
+
+def labels_for(day: date, raw_root: Path, cal: Calendar, root: Path,
+               compose: dict | None = None) -> pd.DataFrame:
+    """day の4本値。組み合わせ表の labels → raw/<day>/ の答え側 jpxquote・日報 → raw/<翌営業日>/ の予想側。"""
     lab = pd.DataFrame()
+    src = (compose or {}).get(day.isoformat(), {}).get("labels")
+    if src and (raw_root / src).is_dir():
+        lab = _labels_from_daily(day, raw_root / src, root)
+        if len(lab):
+            return lab
     d_dir = raw_root / day.isoformat()
     if d_dir.is_dir():
         try:
@@ -204,6 +242,9 @@ def run_backtest(start: date | str, end: date | str, strategy: Strategy, *,
 
     for d in cal.business_days_between(to_date(start), to_date(end)):
         d_dir = raw_root / d.isoformat()
+        if not d_dir.is_dir() and d.isoformat() in compose:
+            d_dir = tmp_root / f"_empty_{d.isoformat()}"          # 全部を組み合わせ表から取る日
+            d_dir.mkdir(parents=True, exist_ok=True)
         if not d_dir.is_dir():
             skipped.append({"date": d.isoformat(), "reason": "入力フォルダなし"})
             continue
@@ -226,13 +267,13 @@ def run_backtest(start: date | str, end: date | str, strategy: Strategy, *,
             skipped.append({"date": d.isoformat(), "reason": "予想なし"})
             continue
         label_day = cal.add_business_days(d, cfg.horizon_days - 1)
-        lab = labels_for(label_day, raw_root, cal, root)
+        lab = labels_for(label_day, raw_root, cal, root, compose)
         if lab.empty:
             skipped.append({"date": d.isoformat(), "reason": f"{label_day} の正解データなし"})
             continue
         if cfg.horizon_days > 1:
             # 何日も持つパターン（hold_1week など）は建てた日 d の4本値も渡す（始値で建てるため）
-            entry = labels_for(d, raw_root, cal, root)
+            entry = labels_for(d, raw_root, cal, root, compose)
             lab = pd.concat([entry, lab], ignore_index=True)
         assert_forward(fs.trade_date, lab["trade_date"].max())       # E20
         res = strategy.label(pred, lab)

@@ -52,11 +52,21 @@ from stoppred.core.check_layout import check_layout      # check-layout コマ�
 - ★: `strategies/stop_next_day.toml`（`[universe]` と `[pts]` は A が読む。判定の閾値も B がここに置く）、`schemas/predict.schema.json`、
   `stoppred/strategies/base.py`、`pyproject.toml`
 
-## 未確定・要確認
+## 確定したこと（2026-12-08、抽出roid君 zip 53本の実データで確認）
 
-1. 実データ（tests/fixtures/2026-12-07/）が未着。列名の別名は設計書・台帳からの推定で、実ファイルで確認が要る
-   （特に Japannext FSA四本値、jpx 制限値幅_該当銘柄、jindex、信用残高表、日報の見出し）。
-2. jpxquote の「売買代金」の単位（円か千円か）。`config/layouts/quote_today.toml` の scale。
-3. 当日のストップ値段は当日のマスターが無いので表で計算している（値幅拡大の日は配分ファイルで補う）。
-4. `jpx_制限値幅_該当銘柄.csv` は「配分の公式記録」とみなし、配分列が無ければ全行を配分扱いにしている。
-5. 判定の閾値は strategies/stop_next_day.toml に置く（B 案・了承済み）。どのパターンでも同じ入力側の閾値は config/features.toml。v3.4 の夜間PTS代金の閾値はパターンごとに変えるので stop_next_day.toml の [pts]。
+1. 列名の別名は実ファイルに合わせ済み（docs/データ棚卸し_2026-12-08.md）。Japannext FSA四本値・制限値幅・jindex・信用残高表・日報とも読める。
+2. jpxquote の「売買代金」は**円**、「売買高」は**株**（12/07・12/08 の実ファイルで 売買代金÷(売買高×現在値) の中央値 1.00）。scale は 1。
+3. jindex の33業種は区分 **IndustryType** の行だけ（指数名は「空運業」など業種名そのもの）。以前は TOPIX-17（IndustryTypeStockIndex）も混ざって50行になっていた。
+4. 夜間PTS の stock_type は **Common Stock** と **Investment Trust** の2種（全日の夜間ファイル）。universe は Common Stock だけ残す。
+5. jpx 日報の「業種」は抽出の段階でずれがある（サービス業→「不動産業」、証券・商品先物→「小売業」、ETF も市場が「プライム市場」）。
+   日報で代用する日は config/stock_reference.csv（jquote・jpxquote・jpxdetail から作った 4,484 銘柄の参照表）で市場区分・業種を上書きする。
+   作り直しは `python -m stoppred.tools.build_reference <jquote/jpxquote/jpxdetail の xlsx…>`。
+6. 空売り（JPX xls）は相場日のシート（MMDD）が無ければ読まずに止める（E10）。zip を当日夜に取るとシートが当日分になり、答えの日の情報が混ざるため。
+7. バックテストの組み合わせ表は `python -m stoppred.tools.plan_compose <raw_root> --write` で中身の日付から作る（config/backtest_compose.toml）。
+
+## まだ残っていること
+
+1. jpxdetail（適時開示）が日々の zip に入っていないので、材料（条件③）が過去日では効かない（material_coverage 0%）。
+2. 当日のストップ値段は当日のマスターが無いので表で計算している（値幅拡大の日は配分ファイルで補う）。
+3. `jpx_制限値幅_該当銘柄.csv` は「配分の公式記録」とみなし、配分列が無ければ全行を配分扱いにしている。
+4. 判定の閾値は strategies/stop_next_day.toml（B）。入力側共通は config/features.toml。夜間PTS代金の閾値は stop_next_day.toml の [pts]。

@@ -110,8 +110,9 @@ class LoadContext:
             want = self.trade_date.strftime("%m%d")
             if want in names:
                 return want
-            self.warnings.append(f"{fi.name}: シート {want} が無いので先頭シート {names[0]} を読む")
-            return 0
+            # 別の日のシートを読むと、答えの日の情報が混ざることがある（12/07 の zip は 1207 だけ）。読まずに止める（E10）
+            raise DateGateError(f"{fi.name}: 相場日 {self.trade_date} のシート {want} が無い（あるのは {names}）",
+                                file=fi.name)
         if sheet in names:
             return sheet
         raise LayoutError(f"{fi.name}: シート「{sheet}」が無い（あるのは {names}）",

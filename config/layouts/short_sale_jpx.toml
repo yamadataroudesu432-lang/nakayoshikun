@@ -1,6 +1,9 @@
 # jpx_空売り規制_トリガー抵触.xls（シート名 MMDD、取引年月日セル）。実ファイル: 10行目が見出し（銘柄コード・トリガー抵触時刻）、11行目が英語見出し
 name = "short_sale_jpx"
 min_rows = 0
+# 日々の件数が大きく変わる一覧なので、前営業日比の行数チェック（L5）はしない
+row_warn_ratio = 0
+row_stop_ratio = 0
 header_search_rows = 15
 skip_rows_after_header = 1   # 見出しの次の行は英語見出し（Code of Stock …）
 
