@@ -19,7 +19,7 @@ output_sheets = ["予想記録", "提供スペース", "集計", "ストップ�
 # 設計書 2.4。市場区分は jpxquote の「市場区分」に含まれる文字で判定する。
 markets_include = ["プライム", "スタンダード", "グロース"]
 markets_exclude = ["外国", "ETF", "ETN", "REIT", "インフラ", "PRO Market", "出資", "ベンチャー"]
-pts_stock_type_include = []    # 空なら PTS の stock_type では絞らない（要確認: 実ファイルの値）
+pts_stock_type_include = ["Common Stock", "普通株"]   # Japannext の stock_type（FSA四本値は Common Stock／Investment Trust。日本語版の表記も入れる）。空なら絞らない
 min_base_px = 100              # v3.5
 ipo_business_days = 10         # 上場後10営業日以内は除外
 exclude_halted = true

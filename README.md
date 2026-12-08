@@ -69,7 +69,28 @@ calibrate は `out/calibrate_*.toml`（更新案）と `out/calibrate_*_compare.
 | `config/outputs.toml` | 書き出す形式・ファイル名・Excel の列見出し・候補不足でも `_DONE` を置くか | B |
 | `plugins/` | 補助スコア（新A・C・D・E）。`[scorers]` の加点幅が 0 なら無効 | B |
 
-## 7. テスト
+## 7. 毎日の自動実行
+
+`scripts/` に、毎日の予想と答え合わせを流すスクリプトがある。予想する日は JST の今日で、休場日は終了コード3で何もしない。
+結果と終了コードは `out/daily.log` に追記される。
+
+| スクリプト | いつ | 中身 |
+| --- | --- | --- |
+| `daily_predict.sh` / `.bat` | 平日 6:00 | `data/raw/<今日>/_READY` を最大30分待ってから predict（`WAIT_MIN` で変更） |
+| `daily_judge.sh` / `.bat` | 平日 16:00 | judge（当日分の jpxquote が入っていること） |
+
+Linux / macOS は `scripts/crontab.example` を `crontab -e` に貼り、パスを置き換える（土曜の calibrate も入っている）。
+Windows はタスク スケジューラに登録する。コマンド プロンプトで次のように実行する（パスは置き換える）。
+
+```
+schtasks /Create /TN "仲良し君 予想" /TR "C:\path\to\nakayoshikun\scripts\daily_predict.bat" /SC WEEKLY /D MON,TUE,WED,THU,FRI /ST 06:00
+schtasks /Create /TN "仲良し君 答え合わせ" /TR "C:\path\to\nakayoshikun\scripts\daily_judge.bat" /SC WEEKLY /D MON,TUE,WED,THU,FRI /ST 16:00
+```
+
+初回の較正は、過去の運用の予想記録からもできる:
+`python -m stoppred calibrate --records tests/fixtures/records/予想記録.csv --from 2026-10-09`
+
+## 8. テスト
 
 `python -m pytest` で全部を確かめる。`tests/fixtures/records/` の予想記録680件で確度の再現率（90%以上）と
 組み合わせ別到達率を、A の合成データ（`tests/synth.py`）で predict → judge の通しを確かめている。

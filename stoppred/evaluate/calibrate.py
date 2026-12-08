@@ -76,10 +76,43 @@ def load_history(strategy: str, root: Path, start: str | None, end: str | None,
     return h
 
 
+def history_from_records(path: str | Path, suffix: str = "・配分") -> pd.DataFrame:
+    """過去の運用の「予想記録」CSV（tests/fixtures/records/予想記録.csv の形）を履歴の形に直す。
+
+    r = (PTS − 前日終値) ÷ |予想ストップ値段 − 前日終値|（予想方向が正。PTS 未取得・約定なしは 0）。
+    記号は 結果 列（S高引け／一時S高…）と 的中 列（〇×）から ◎☆〇× に戻す。手動追加の行は除く。
+    """
+    df = pd.read_csv(path, dtype=str, encoding="utf-8-sig")
+    up = df["方向"].isin(["ストップ高", "上昇"])
+    base = pd.to_numeric(df["前日終値"], errors="coerce")
+    stop = pd.to_numeric(df["予想ストップ値段"], errors="coerce")
+    pts = pd.to_numeric(df["PTS"], errors="coerce")
+    sign = up.map({True: 1.0, False: -1.0})
+    r = ((pts - base) / (stop - base).abs() * sign)
+    r = r.where(~df["PTS区分"].isin(["未取得", "約定なし"]), 0.0).fillna(0.0)
+    fn = df["使用した関数名"].fillna("")
+    cond = fn.str.extract(r"pick_(?:up|down) ([①②③④]+(?:" + suffix + r")?)")[0].fillna("")
+    ref = fn.str.contains("参考")
+    word = up.map({True: "S高", False: "S安"})
+    res = df["結果"].fillna("")
+    closed = [w + "引け" in x for w, x in zip(word, res)]
+    touched = [("一時" + w) in x for w, x in zip(word, res)]
+    mark = ["◎" if c else "☆" if t else ("〇" if h == "〇" else "×")
+            for c, t, h in zip(closed, touched, df["的中"])]
+    out = pd.DataFrame({
+        "date": df["日付"], "direction": up.map({True: "up", False: "down"}), "code": df["コード"],
+        "conditions": cond.where(~ref, ""), "r": r, "mark": mark, "reference": ref,
+        "pts_session": df["PTS区分"].map({"夜間": "night", "日中": "day"}).fillna("none"),
+    })
+    out = out.loc[(out["conditions"] != "") | out["reference"]].copy()
+    out["reached"] = out["mark"].isin(["◎", "☆"])
+    return out.reset_index(drop=True)
+
+
 def run_calibrate(strategy: str = "stop_next_day", *, root: str | Path = ROOT,
                   start: str | None = None, end: str | None = None, min_n: int | None = None,
                   out_root: str | Path | None = None, history_dir: str | Path | None = None,
-                  write: bool = True) -> CalibrateResult:
+                  write: bool = True, records: str | Path | None = None) -> CalibrateResult:
     root = Path(root)
     cfg = load_config(strategy, root)
     h_cfg = cfg.params["hit_rate"]
@@ -87,7 +120,14 @@ def run_calibrate(strategy: str = "stop_next_day", *, root: str | Path = ROOT,
     min_n = int(min_n if min_n is not None else h_cfg["combo_min_n"])
     mins = [float(b["min"]) for b in h_cfg["r_bands"]]
 
-    h = load_history(strategy, root, start, end, history_dir)
+    if records:                                   # 過去の運用の予想記録から（初回の較正用）
+        h = history_from_records(records, suffix)
+        if start:
+            h = h.loc[h["date"] >= start]
+        if end:
+            h = h.loc[h["date"] <= end]
+    else:
+        h = load_history(strategy, root, start, end, history_dir)
     cond = h.loc[~h["reference"]].copy()
     cond["combo"] = cond["conditions"].str.replace(suffix, "", regex=False)
     cond["band"] = cond["r"].astype(float).map(lambda r: _band_label(r, mins))
