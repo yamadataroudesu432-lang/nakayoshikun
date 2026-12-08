@@ -36,19 +36,19 @@ def _display(ctx, df: pd.DataFrame, extra: list[str] = ()) -> pd.DataFrame:
     return out.rename(columns={c: cols[c] for c in use})
 
 
-def _record_mark(m) -> str:
-    """予想記録シートは方向の当たり外れだけ（◎☆も方向は当たり → 〇）。"""
-    if m in ("◎", "☆", "〇"):
-        return "〇"
-    if m == "×":
-        return "×"
-    return "" if m is None or (isinstance(m, float) and pd.isna(m)) else str(m)
+def _record_mark(mark, right: bool) -> str:
+    """予想記録シートは方向の当たり外れだけ。騰落率の符号で決める（☆でも終値が逆なら ×）。"""
+    if mark in ("◎", "☆", "〇", "×"):
+        return "〇" if right else "×"
+    return "" if mark is None or (isinstance(mark, float) and pd.isna(mark)) else str(mark)
 
 
 def sheet_record(ctx, p: pd.DataFrame) -> pd.DataFrame:
     p = p.sort_values(["direction", "rank"], ascending=[False, True])
     if "mark" in p:
-        p = p.assign(mark=p["mark"].map(_record_mark))
+        up = p["direction"] == "up"
+        right = (up & (p["return"] > 0)) | (~up & (p["return"] < 0))
+        p = p.assign(mark=[_record_mark(m, bool(r)) for m, r in zip(p["mark"], right)])
     else:
         p = p.assign(mark="", **{"return": float("nan")})
     return _display(ctx, p, ["mark", "return"])

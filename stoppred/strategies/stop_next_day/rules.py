@@ -31,6 +31,9 @@ def _in_range(v: Any, lo: float, hi: float, name: str) -> None:
 
 def check_params(params: dict[str, Any]) -> None:
     """起動時の範囲チェック（設計書 E21）。外れたら RuleConfigError。"""
+    pts = params.get("pts", {})
+    if "night_value_min_yen" in pts:
+        _in_range(pts["night_value_min_yen"], 0, 1e12, "pts.night_value_min_yen")
     c = _need(params, "conditions", "")
     for k in ("c1_r_min", "c2_r_min", "c3_r_min", "c4_r_min"):
         _in_range(_need(c, k, "conditions"), -2.0, 2.0, f"conditions.{k}")

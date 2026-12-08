@@ -60,13 +60,25 @@ SPACE_1207 = FIXTURES / "records" / "提供スペース_20261207.csv"
 
 
 @pytest.mark.skipif(not SPACE_1207.exists() or not any(RAW_1207.glob("*jpxquote*")),
-                    reason="12/07 の実データと提供スペース（手判定つき）が未着")
+                    reason="12/07 の4本値（tests/fixtures/2026-12-07/ の jpxquote）が未着")
 def test_1207_space_20_of_20():
-    """提供スペース_20261207.csv の列: 方向（S高/S安）, コード, 予想ストップ値段, 結果（◎☆〇×）"""
+    """工程5の完了条件。提供スペース_20261207.csv の列: 日付, 方向（上昇/下落）, コード, 銘柄名, 前日終値, 的中（◎☆〇×）, 騰落率, 備考。
+    ストップ値段は前日終値から東証の値幅表で出す（12/07 は値幅拡大の銘柄なし）。"""
+    from stoppred.core.price_limit import stop_prices
     from stoppred.features import load_labels
     exp = pd.read_csv(SPACE_1207, dtype={"コード": str}, encoding="utf-8-sig")
-    pred = pd.DataFrame({"direction": exp["方向"].map({"S高": "up", "S安": "down"}),
-                         "code": exp["コード"], "stop": exp["予想ストップ値段"].astype(float)})
+    up = exp["方向"] == "上昇"
+    stops = [stop_prices(float(b))[0 if u else 1] for b, u in zip(exp["前日終値"], up)]
+    pred = pd.DataFrame({"direction": up.map({True: "up", False: "down"}), "code": exp["コード"],
+                         "stop": stops})
     lab = load_labels("2026-12-07", RAW_1207, root=ROOT)
     got = load_strategy("stop_next_day").label(pred, lab)
-    assert (got["mark"].values == exp["結果"].values).sum() == 20
+    assert (got["mark"].values == exp["的中"].values).sum() == 20
+
+
+def test_1207_space_fixture_shape():
+    if not SPACE_1207.exists():
+        pytest.skip("提供スペースが未着")
+    exp = pd.read_csv(SPACE_1207, dtype={"コード": str}, encoding="utf-8-sig")
+    assert len(exp) == 20 and set(exp["方向"]) == {"上昇", "下落"}
+    assert set(exp["的中"]) <= {"◎", "☆", "〇", "×"}

@@ -221,20 +221,75 @@ def test_with_synth_features(synth_features, st):
     assert len(up) == 10 and len(p.loc[p.direction == "down"]) == 10
 
 
-# ---------------- 実データ（届いたら有効になる） ----------------
+# ---------------- 実データ: 予想記録680件（2026-10-08〜12-04） ----------------
 RECORDS = FIXTURES / "records" / "予想記録.csv"
 
 
-@pytest.mark.skipif(not RECORDS.exists(), reason="予想記録680件（tests/fixtures/records/予想記録.csv）が未着")
+def records():
+    """予想記録に r（設計書 3.2）と条件・組み合わせを付ける。r = (PTS − 基準値段) ÷ |ストップ値段 − 基準値段|。"""
+    df = pd.read_csv(RECORDS, dtype=str, encoding="utf-8-sig")
+    up = df["方向"] == "ストップ高"
+    base = df["前日終値"].astype(float)
+    stop = df["予想ストップ値段"].astype(float)
+    pts = pd.to_numeric(df["PTS"], errors="coerce")
+    r = (pts - base) / (stop - base).abs() * up.map({True: 1.0, False: -1.0})
+    df["r"] = r.where(~df["PTS区分"].isin(["未取得", "約定なし"]), 0.0).fillna(0.0)
+    df["cond"] = df["使用した関数名"].str.extract(r"pick_(?:up|down) ([①②③④]+(?:・配分)?)")[0]
+    df["combo"] = df["cond"].str.replace("・配分", "", regex=False)
+    df["reach"] = (up & df["結果"].str.contains("S高")) | (~up & df["結果"].str.contains("S安"))
+    return df
+
+
+@pytest.mark.skipif(not RECORDS.exists(), reason="予想記録が未着")
+def test_records_fixture_shape():
+    df = records()
+    assert len(df) == 680 and df["日付"].nunique() == 34
+    assert set(df["信用信頼度"]) == {"◎", "○", "△", "参考"}
+
+
+@pytest.mark.skipif(not RECORDS.exists(), reason="予想記録が未着")
 def test_confidence_reproduction_90pct(st):
-    rec = pd.read_csv(RECORDS, dtype=str)
-    rec = rec.dropna(subset=["条件", "r", "確度"])
-    rec = rec.loc[rec["確度"].isin(["◎", "○", "△"])]
+    """工程3の完了条件: 予想記録の確度を再判定して一致率 90% 以上（条件つきの行。参考・手動追加は除く）。"""
+    rec = records().dropna(subset=["cond"])
     cf = st.cfg.params["confidence"]
-    got = [confidence_of(c.replace("・配分", ""), float(r), "配分" in c, cf)
-           for c, r in zip(rec["条件"], rec["r"])]
-    rate = (pd.Series(got, index=rec.index) == rec["確度"]).mean()
+    got = pd.Series([confidence_of(c, r, "配分" in s, cf)
+                     for c, r, s in zip(rec["combo"], rec["r"], rec["cond"])], index=rec.index)
+    rate = (got == rec["信用信頼度"]).mean()
+    assert len(rec) == 573
     assert rate >= 0.90, f"確度の再現率 {rate:.1%}"
+
+
+@pytest.mark.skipif(not RECORDS.exists(), reason="予想記録が未着")
+def test_combo_rates_match_records(st):
+    """toml の組み合わせ別到達率（n≥10）が予想記録（10/9〜12/4）から数え直した値と一致する。"""
+    rec = records().dropna(subset=["cond"])
+    rec = rec.loc[rec["日付"] >= "2026-10-09"]
+    g = rec.groupby("combo")["reach"].agg(["size", "mean"])
+    for key, e in st.cfg.params["hit_rate"]["combo"].items():
+        assert int(g.loc[key, "size"]) == e["n"], key
+        assert round(float(g.loc[key, "mean"]), 3) == pytest.approx(e["rate"]), key
+
+
+@pytest.mark.skipif(not RECORDS.exists(), reason="予想記録が未着")
+def test_label_direction_matches_records(st):
+    """予想記録の 的中（〇×）と S高引け・S安引け を、終値だけから label が再現する。"""
+    df = records()
+    up = df["方向"] == "ストップ高"
+    prev = df["前日終値"].astype(float)
+    close = (prev * (1 + df["騰落率"].astype(float))).round(1)
+    pred = pd.DataFrame({"direction": up.map({True: "up", False: "down"}), "code": df.index.astype(str),
+                         "stop": df["予想ストップ値段"].astype(float)})
+    after = pd.DataFrame({"code": pred["code"], "trade_date": pd.Timestamp("2026-12-01"),
+                          "prev_close": prev, "open": prev, "close": close,
+                          "high": pd.concat([prev, close], axis=1).max(axis=1),
+                          "low": pd.concat([prev, close], axis=1).min(axis=1)})
+    lab = st.label(pred, after)
+    right = lab["mark"].isin(["◎", "☆", "〇"]).values
+    assert ((df["的中"] == "〇").values == right).all()
+    closed = (up & (df["結果"] == "S高引け")) | (~up & df["結果"].str.endswith("S安引け"))
+    # 6668（10/13）・7717（12/03）は記録の 予想ストップ値段 が終値より5円低い（記録側の基準値段のずれ）ので除く
+    marks = lab.loc[closed.values, "mark"]
+    assert closed.sum() == 123 and (marks != "◎").sum() <= 2
 
 
 # ---------------- 同梱のプラグイン（新A・C・D・E） ----------------
@@ -273,3 +328,13 @@ def test_hold_1week_template_is_not_registered():
     assert "hold_1week" not in available()
     with pytest.raises(StrategyNotFound):
         load_strategy("hold_1week")
+
+
+def test_pts_threshold_same_as_features_toml():
+    """夜間PTS代金100万円の閾値は stop_next_day.toml の [pts] が正（設計書 16章）。
+    A の features/price.py が切り替えるまでは config/features.toml と同じ値であること。"""
+    import tomllib
+    from conftest import ROOT
+    with open(ROOT / "config" / "features.toml", "rb") as f:
+        a = tomllib.load(f)["price"]["night_value_min_yen"]
+    assert load_config("stop_next_day").params["pts"]["night_value_min_yen"] == a
