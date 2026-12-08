@@ -23,7 +23,11 @@ def test_daily_scripts(tmp_path):
     assert j.returncode == 0
     d = root / "out" / "2026-12-08" / "stop_next_day"
     assert (d / "_DONE").exists() and (d / "_JUDGED").exists()
+    assert (root / "out" / "2026-12-08" / "hold_1week" / "_DONE").exists()
     log = (root / "out" / "daily.log").read_text(encoding="utf-8")
-    assert "predict 2026-12-08 終了コード 4" in log and "judge 2026-12-08 終了コード 0" in log
+    assert "predict 2026-12-08 stop_next_day 終了コード 4" in log
+    assert "predict 2026-12-08 hold_1week 終了コード" in log
+    assert "judge 2026-12-08 stop_next_day 終了コード 0" in log
+    assert "judge 2026-12-08 hold_1week 終了コード 0" in log      # 5営業日前の予想が無いので飛ばす
     h = subprocess.run(["bash", str(root / "scripts" / "daily_predict.sh"), "2026-12-06"], env=env)
     assert h.returncode == 3                                   # 休場日

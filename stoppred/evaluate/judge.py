@@ -50,7 +50,10 @@ def append_history(path: Path, target: str, trade_date: str | None, pred: pd.Dat
 def run_judge(target_date: date | str, strategy: str = "stop_next_day",
               raw_dir: str | Path | None = None, *, root: str | Path = ROOT,
               out_root: str | Path | None = None, write: bool = True,
-              now: datetime | None = None, history_dir: str | Path | None = None) -> RunResult:
+              now: datetime | None = None, history_dir: str | Path | None = None,
+              skip_missing: bool = False) -> RunResult:
+    """skip_missing=True なら、予想（predict.json）が無いときは何も書かずに終了コード0で返す
+    （毎日の自動実行で、まだ予想が無い日の hold_1week などを飛ばすため）。"""
     from stoppred.features import load_labels
 
     root = Path(root)
@@ -67,6 +70,9 @@ def run_judge(target_date: date | str, strategy: str = "stop_next_day",
     try:
         Calendar.load(root / "config" / "holidays.csv").require_business_day(t)
         pj = out_dir / outputs["files"]["predict_json"]
+        if not pj.exists() and skip_missing:
+            ctx.warnings.append(f"予想が無いので答え合わせを飛ばした: {pj}")
+            return RunResult(EXIT_OK, None, ctx)
         if not pj.exists():
             raise MissingInputError(f"予想がありません: {pj}", file=str(pj))
         meta, pred = read_prediction(pj)

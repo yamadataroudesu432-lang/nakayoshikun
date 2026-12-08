@@ -43,6 +43,8 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--date", required=True)
     p.add_argument("--raw", default=None)
     p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--skip-missing", action="store_true",
+                   help="予想が無ければ何もせず0で終わる（自動実行で hold_1week などに使う）")
     _common(p)
 
     p = sub.add_parser("backtest", help="期間を通して検証する")
@@ -88,7 +90,7 @@ def cmd_predict(args) -> int:
 def cmd_judge(args) -> int:
     from stoppred.evaluate.judge import run_judge
     res = run_judge(args.date, args.strategy, args.raw, root=_root(args), out_root=args.out,
-                    write=not args.dry_run)
+                    write=not args.dry_run, skip_missing=args.skip_missing)
     if args.dry_run:
         _print_payload(res.payload)
     _report(res)
