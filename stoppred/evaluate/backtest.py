@@ -197,8 +197,11 @@ def labels_for(day: date, raw_root: Path, cal: Calendar, root: Path,
     from stoppred.core.discover import discover
     from stoppred.loaders import load_all
     inv = discover(n_dir, root / "config" / "sources.toml", require_ready=False)
-    tables, _ = load_all(inv, nxt, calendar=cal, config_dir=root / "config",
-                         layout_dir=root / "config" / "layouts", only=["limit_master", "quote_today"])
+    try:
+        tables, _ = load_all(inv, nxt, calendar=cal, config_dir=root / "config",
+                             layout_dir=root / "config" / "layouts", only=["limit_master", "quote_today"])
+    except StopPredError:            # 翌営業日のフォルダが欠けている（マスターなし等）→ 正解なし
+        return lab
     q = tables["quote_today"]
     q = q.loc[q["trade_date"].dt.normalize() == pd.Timestamp(day)]
     return q[["code", "trade_date", "prev_close", "open", "high", "low", "close"]].dropna(
@@ -242,7 +245,7 @@ def run_backtest(start: date | str, end: date | str, strategy: Strategy, *,
 
     for d in cal.business_days_between(to_date(start), to_date(end)):
         d_dir = raw_root / d.isoformat()
-        if not d_dir.is_dir() and d.isoformat() in compose:
+        if not d_dir.is_dir() and set(compose.get(d.isoformat(), {})) - {"labels"}:
             d_dir = tmp_root / f"_empty_{d.isoformat()}"          # 全部を組み合わせ表から取る日
             d_dir.mkdir(parents=True, exist_ok=True)
         if not d_dir.is_dir():

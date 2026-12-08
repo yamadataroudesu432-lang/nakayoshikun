@@ -154,6 +154,8 @@ def plan(idx: dict, cal: Calendar, start: date, end: date) -> tuple[dict, list[d
         labels = idx["daily"].get(t)
         report.append({"date": t.isoformat(), "missing": ",".join(missing), "labels_from": labels or ""})
         if missing:
+            if labels:                       # 入力はそろわないが答え（その日の日報）はある → 答えだけ書く（hold_1week の途中の日用）
+                table[t.isoformat()] = {"labels": labels}
             continue
         entry = dict(need)
         if labels:
@@ -191,7 +193,7 @@ def main(argv: list[str]) -> int:
     table, report = plan(idx, cal, date.fromisoformat(a.start), date.fromisoformat(a.end))
     rep = pd.DataFrame(report)
     print(rep.to_string(index=False))
-    print(f"そろう日: {len(table)}")
+    print(f"そろう日: {sum(1 for e in table.values() if len(e) > 1)}（答えだけの日 {sum(1 for e in table.values() if len(e) == 1)}）")
     if a.write:
         (ROOT / "config" / "backtest_compose.toml").write_text(to_toml(table), encoding="utf-8")
     return 0
