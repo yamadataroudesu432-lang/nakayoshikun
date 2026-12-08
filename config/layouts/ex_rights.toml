@@ -1,0 +1,12 @@
+# jpx_権利落_価格調整.xls（シート名＝YYYYMMDD、コードは5桁 → 4桁に直す）
+name = "ex_rights"
+header_search_rows = 15
+[columns.code]
+aliases = ["コード", "銘柄コード", "証券コード"]
+type = "code"
+required = true
+[columns.date]
+aliases = ["権利落日", "権利付最終日", "日付"]
+type = "datetime"
+[columns.text]
+aliases = ["調整内容", "内容", "区分"]

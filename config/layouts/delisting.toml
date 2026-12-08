@@ -1,0 +1,11 @@
+# jpx_上場廃止銘柄一覧.csv
+name = "delisting"
+[columns.code]
+aliases = ["コード", "銘柄コード"]
+type = "code"
+required = true
+[columns.date]
+aliases = ["上場廃止日", "廃止日"]
+type = "datetime"
+[columns.text]
+aliases = ["上場廃止理由", "廃止理由", "理由"]

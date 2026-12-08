@@ -1,0 +1,12 @@
+# jpx_空売り規制_トリガー抵触.xls（シート名 MMDD、取引年月日セル）。要確認: 実ファイルの見出し
+name = "short_sale_jpx"
+min_rows = 0
+header_search_rows = 15
+
+[columns.code]
+aliases = ["コード", "銘柄コード", "証券コード"]
+type = "code"
+required = true
+[columns.trigger_time]
+aliases = ["抵触時刻", "トリガー抵触時刻", "時刻", "抵触日時"]
+type = "str"

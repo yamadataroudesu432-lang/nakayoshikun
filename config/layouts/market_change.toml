@@ -1,0 +1,11 @@
+# jpx_市場区分の変更銘柄一覧.csv
+name = "market_change"
+[columns.code]
+aliases = ["コード", "銘柄コード"]
+type = "code"
+required = true
+[columns.date]
+aliases = ["変更日", "異動日", "所属変更日"]
+type = "datetime"
+[columns.text]
+aliases = ["変更後", "変更後市場区分", "新市場区分"]

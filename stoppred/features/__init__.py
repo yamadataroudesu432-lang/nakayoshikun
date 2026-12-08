@@ -1,0 +1,117 @@
+"""A → B の入口。data/raw/<target_date>/ を読み、特徴量の表（contracts.FEATURE_COLUMNS）を作る。
+
+    from stoppred.features import build
+    fs = build("2026-12-08", raw_dir="data/raw/2026-12-08")
+    fs.table     # 1行1銘柄。B は fs.table[fs.table.in_universe] を使う
+    fs.warnings  # 出力の warnings にそのまま載せる
+    fs.meta      # files / gates / universe_count / material_coverage / material_incomplete
+
+止めるときは contracts の例外（exit_code つき）を投げる:
+  MissingInputError(1) / DateGateError(2) / HolidayError(3) / LayoutError(5)
+"""
+from __future__ import annotations
+
+import tomllib
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+
+from stoppred.contracts import FEATURE_COLUMN_NAMES, FeatureSet, validate_features
+from stoppred.core.calendar import Calendar, to_date
+from stoppred.core.discover import discover
+from stoppred.core.layout import LayoutHistory
+from stoppred.core.universe import apply_universe
+from stoppred.features.material import build_material
+from stoppred.features.price import build_price
+from stoppred.features.sector import build_sector
+from stoppred.features.supply import build_supply
+from stoppred.loaders import CONFIG_DIR, load_all, load_toml
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def _strategy_universe(strategy: str, root: Path) -> dict[str, Any]:
+    with open(root / "strategies" / f"{strategy}.toml", "rb") as f:
+        return tomllib.load(f).get("universe", {})
+
+
+def build(target_date: date | str, raw_dir: str | Path | None = None, *,
+          strategy: str = "stop_next_day", root: str | Path = ROOT,
+          history_dir: str | Path | None = None, require_ready: bool = True,
+          strict: bool = False) -> FeatureSet:
+    root = Path(root)
+    config_dir = root / "config"
+    t = to_date(target_date)
+    cal = Calendar.load(config_dir / "holidays.csv")
+    cal.require_business_day(t)                         # 休場日なら終了コード3
+    raw = Path(raw_dir) if raw_dir else root / "data" / "raw" / t.isoformat()
+
+    inv = discover(raw, config_dir / "sources.toml", require_ready=require_ready)
+    hist = LayoutHistory(Path(history_dir or root / "data" / "history") / "layouts.json")
+    tables, ctx = load_all(inv, t, calendar=cal, history=hist, config_dir=config_dir,
+                           layout_dir=config_dir / "layouts")
+    cfg = ctx.cfg
+    kw = load_toml("material_keywords.toml", config_dir)
+
+    feat = build_price(tables["quote_today"], tables["limit_master"], tables["pts_night"],
+                       tables["pts_day"], tables["limit_hits"], cfg, ctx.trade_date)
+    mat, mat_meta = build_material(feat["code"], tables["disclosure"], tables["jpx_events"], kw,
+                                   cfg, trade_date=ctx.trade_date, target_date=t, calendar=cal)
+    sup = build_supply(feat["code"], tables["short_sale"], tables["margin"],
+                       trade_date=ctx.trade_date, target_date=t)
+    sec, sec_warn = build_sector(feat, tables["sector_index"])
+    for part in (mat, sup, sec):
+        feat = feat.merge(part, on="code", how="left")
+    ctx.warnings.extend(sec_warn)
+
+    feat = apply_universe(feat, _strategy_universe(strategy, root), events=tables["jpx_events"],
+                          calendar=cal, target_date=t, pts_night=tables["pts_night"])
+    feat = feat[list(FEATURE_COLUMN_NAMES)].sort_values("code").reset_index(drop=True)
+    validate_features(feat)
+
+    if mat_meta["material_incomplete"]:
+        ctx.warnings.append(f"適時開示のカバー率 {mat_meta['material_coverage']:.1%}（材料判定不完全）")
+        ctx.gate("material_coverage", "warn", f"{mat_meta['material_coverage']:.1%}")
+    else:
+        ctx.gate("material_coverage", "ok", f"{mat_meta['material_coverage']:.1%}")
+
+    if strict and any(g["status"] == "warn" for g in ctx.gates):
+        from stoppred.contracts import DateGateError
+        raise DateGateError("--strict: 警告のあるゲートがあるので止める "
+                            + "; ".join(g["detail"] for g in ctx.gates if g["status"] == "warn"))
+
+    hist.save()
+    meta = {
+        "files": ctx.files,
+        "inventory": inv.summary_lines(),
+        "gates": ctx.gates,
+        "universe_count": int(feat["in_universe"].sum()),
+        "layout_diffs": ctx.layout_diffs,
+        **mat_meta,
+    }
+    return FeatureSet(target_date=t.isoformat(), trade_date=ctx.trade_date.isoformat(),
+                      table=feat, warnings=list(dict.fromkeys(ctx.warnings)), meta=meta)
+
+
+def load_labels(target_date: date | str, raw_dir: str | Path | None = None, *,
+                root: str | Path = ROOT, require_ready: bool = False) -> pd.DataFrame:
+    """答え合わせ用の4本値（contracts.LOADER_TABLES['labels']）。B の judge が使う。
+
+    data/raw/<target_date>/ に置かれた答え側の jpxquote（前日終値＝この日の基準値段）を優先し、
+    無ければ jpx 日報（ファイル名の日付が target_date のもの）を使う。
+    """
+    root = Path(root)
+    config_dir = root / "config"
+    t = to_date(target_date)
+    cal = Calendar.load(config_dir / "holidays.csv")
+    raw = Path(raw_dir) if raw_dir else root / "data" / "raw" / t.isoformat()
+    inv = discover(raw, config_dir / "sources.toml", require_ready=require_ready)
+    tables, _ctx = load_all(inv, t, calendar=cal, config_dir=config_dir,
+                            layout_dir=config_dir / "layouts",
+                            only=["limit_master", "quote_today", "labels_daily"],
+                            labels_only=True)
+    lab = tables["labels"]
+    lab = lab.loc[lab["trade_date"].dt.normalize() == pd.Timestamp(t)]
+    return lab.drop_duplicates("code", keep="first").reset_index(drop=True)

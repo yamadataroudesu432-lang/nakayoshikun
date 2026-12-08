@@ -1,0 +1,34 @@
+# 入力側（A）の閾値。コードに数字を直書きしないためのファイル（設計書 15.2）。
+# 判定・順位の閾値（条件①〜④・確度・到達率）は B の config/rules.toml に置く。
+
+[gates]
+date_match_min = 0.50          # E01: 当日終値と翌日マスター base_px の一致率がこれ未満なら別営業日
+price_match_tolerance = 0.5    # 一致とみなす差（円）
+known_code_min = 0.90          # E05: コードがマスターに存在する率
+double_band_ratio = 2.0        # E02: 東証表との幅比がこれに近ければ2倍帯
+double_band_tolerance = 0.15
+double_band_sample = 200       # 比べる銘柄数
+double_band_share = 0.5        # サンプルのうち2倍帯がこの割合を超えたら止める
+
+[price]
+pts_price_field = "close"      # r に使う PTS の値段（close / vwap）
+night_value_min_yen = 1000000  # v3.4: 夜間PTS代金がこれ未満なら日中PTSで判定
+stop_match_tolerance = 0.001   # 終値＝ストップ値段とみなす差（円）
+no_trade_tolerance = 0.001     # PTS値段＝東証終値なら約定なし（E14）
+
+[material]
+window_start = "15:00"         # 前営業日 15:00 から
+window_end = "08:00"           # 当日 8:00 まで
+etf_categories = ["2101", "2102", "2103", "2104", "2105", "2106"]
+coverage_min = 0.50            # E19: 銘柄カバー率がこれ未満なら「材料判定不完全」
+event_lookback_days = 1        # 売買停止・自己株買付などは何営業日前から拾うか
+
+[sector]
+top_n = 3
+
+[supply]
+lending_keywords = ["貸借申込制限", "申込制限", "申込停止", "貸株"]
+
+[backtest]
+# r帯別到達率を集計するときの帯の下限（降順）。設計書 3.5 の表と同じ区切り
+r_bands = [1.00, 0.90, 0.50, 0.25, 0.00]

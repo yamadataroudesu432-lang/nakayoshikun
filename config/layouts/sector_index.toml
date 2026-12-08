@@ -1,0 +1,15 @@
+# jindex_市場指数.csv（UTF-8、131行×9列。区分 IndustryType の行が33業種）
+name = "sector_index"
+[columns.type]
+aliases = ["区分", "指数区分", "Type", "type", "Category", "category"]
+required = true
+[columns.index_name]
+aliases = ["指数名", "名称", "Name", "name", "IndexName"]
+required = true
+[columns.change_pct]
+aliases = ["前日比率", "前日比率(%)", "騰落率", "ChangeRate", "change_rate"]
+type = "number"
+required = true
+[columns.data_time]
+aliases = ["データ時刻", "DataTime", "時刻"]
+type = "datetime"

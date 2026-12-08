@@ -1,0 +1,36 @@
+# jax_全銘柄_デイ.csv（UTF-8、4,190行×9列、円の生値）
+name = "limit_master"
+min_rows = 3000
+
+[columns.code]
+aliases = ["symbol", "コード", "銘柄コード"]
+type = "code"
+required = true
+[columns.name]
+aliases = ["name", "銘柄名"]
+[columns.margin_class]
+aliases = ["margin_class", "信用区分"]
+[columns.lot_size]
+aliases = ["lot_size", "売買単位"]
+type = "number"
+[columns.base_px]
+aliases = ["base_px", "基準値段"]
+type = "price"
+required = true
+[columns.max_px]
+aliases = ["max_px", "上限値段", "制限値幅上限"]
+type = "price"
+required = true
+[columns.min_px]
+aliases = ["min_px", "下限値段", "制限値幅下限"]
+type = "price"
+required = true
+
+[[checks]]
+kind = "greater"
+cols = ["max_px", "base_px"]
+min_match = 0.99
+[[checks]]
+kind = "greater"
+cols = ["base_px", "min_px"]
+min_match = 0.99

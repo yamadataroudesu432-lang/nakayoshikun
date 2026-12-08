@@ -1,0 +1,22 @@
+import sys
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).parent))
+
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+@pytest.fixture
+def synth_raw(tmp_path):
+    from synth import make_raw
+    return make_raw(tmp_path / "raw" / "2026-12-08", with_result_quote=True)
+
+
+@pytest.fixture
+def synth_features(synth_raw, tmp_path):
+    from stoppred.features import build
+    return build("2026-12-08", synth_raw, history_dir=tmp_path / "hist")
