@@ -48,7 +48,7 @@ from stoppred.core.check_layout import check_layout      # check-layout コマ�
 
 - A: `config/sources.toml`（論理名は★）、`config/layouts/*.toml`、`config/features.toml`（入力側の閾値）、
   `config/material_keywords.toml`、`config/holidays.csv`、`config/price_limit_table.csv`
-- B: `config/rules.toml`（条件・確度・到達率表）、`config/outputs.toml`
+- B: `strategies/stop_next_day.toml` の判定の閾値（条件・確度・到達率表）、`config/outputs.toml`
 - ★: `strategies/stop_next_day.toml`（`[universe]` と `[pts]` は A が読む。判定の閾値も B がここに置く）、`schemas/predict.schema.json`、
   `stoppred/strategies/base.py`、`pyproject.toml`
 
