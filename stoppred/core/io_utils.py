@@ -191,6 +191,7 @@ def to_datetime(v, *, default_date: datetime | None = None) -> pd.Timestamp:
         hh, mm, *ss = s.split(":")
         return pd.Timestamp(default_date).normalize() + pd.Timedelta(
             hours=int(hh), minutes=int(mm), seconds=int(ss[0]) if ss else 0)
+    s = re.sub(r"\s*(JST|\+09:?00)$", "", s)        # 「2026-10-21 16:59:30 JST」（jindex の古い形式）
     m = re.match(r"^(\d{4}/\d{1,2}/\d{1,2})\s*[（(]", s)     # 「2026/12/22 （2026/11/18）」
     if m:
         s = m.group(1)

@@ -49,6 +49,7 @@ class Inventory:
     unmatched: list[FileInfo]                         # どの論理名にも当たらない
     ignored: list[FileInfo]                           # [ignore] に当たった
     warnings: list[str] = field(default_factory=list)
+    candidates: dict[str, list[FileInfo]] = field(default_factory=dict)   # 1本に絞る前の候補（日付で選び直す用）
 
     def get(self, logical: str) -> list[FileInfo]:
         return self.files.get(logical, [])
@@ -137,6 +138,7 @@ def discover(raw_dir: str | Path, sources_path: str | Path = DEFAULT_SOURCES, *,
             unique.append(fi)
 
     files: dict[str, list[FileInfo]] = {}
+    candidates: dict[str, list[FileInfo]] = {}
     used: set[Path] = set()
     ignored: list[FileInfo] = []
     warnings: list[str] = []
@@ -155,13 +157,14 @@ def discover(raw_dir: str | Path, sources_path: str | Path = DEFAULT_SOURCES, *,
         if not chosen:
             continue
         if not s.multi and len(chosen) > 1:
+            candidates[k] = sorted(chosen, key=lambda f: f.name)
             # 最新（mtime、同じなら名前の大きい方）を1本だけ使う
             chosen.sort(key=lambda f: (f.mtime, f.name))
             warnings.append(f"{k}: {len(chosen)} 本が当たったので最新の {chosen[-1].name} を使う")
             chosen = [chosen[-1]]
         chosen.sort(key=lambda f: f.name)
         files[k] = chosen
-        used.update(f.path for f in chosen)
+        used.update(f.path for f in candidates.get(k, chosen))
 
     unmatched = [fi for fi in unique if fi.path not in used]
-    return Inventory(raw, sources, files, duplicates, unmatched, ignored, warnings)
+    return Inventory(raw, sources, files, duplicates, unmatched, ignored, warnings, candidates)

@@ -94,3 +94,28 @@ def test_space_1207_20_of_20_through_loader():
                          "stop": stops})
     got = load_strategy("stop_next_day").label(pred, lab)
     assert (got["mark"].values == exp["的中"].values).sum() == 20
+
+
+def test_jindex_old_time_format():
+    from stoppred.core.io_utils import to_datetime
+    assert str(to_datetime("2026-10-21 16:59:30 JST")) == "2026-10-21 16:59:30"
+    assert str(to_datetime("202610291554")) == "2026-10-29 15:54:00"
+
+
+def test_pts_picks_file_of_trade_date(tmp_path):
+    """日付違いの Japannext 夜間ファイルが複数あるとき（11/19 フォルダの実例）は相場日のものを使う。"""
+    import shutil
+    for f in RAW.iterdir():
+        if f.is_file():
+            shutil.copy2(f, tmp_path / f.name)
+    night = tmp_path / "pts_Japannext_2026-12-04_FSA四本値_夜.csv"
+    other = tmp_path / "pts_Japannext_2026-12-03_FSA四本値_夜.csv"
+    other.write_bytes(night.read_bytes().replace(b"3265.5", b"3265.4"))   # 中身を変えて md5 重複を避ける
+    import os
+    os.utime(other, (night.stat().st_mtime + 100,) * 2)                   # 最新は 12/03 の方
+    inv = discover(tmp_path, ROOT / "config" / "sources.toml")
+    assert len(inv.candidates["pts_night"]) == 2
+    t, ctx = load_all(inv, "2026-12-07", config_dir=ROOT / "config",
+                      layout_dir=ROOT / "config" / "layouts", only=["limit_master", "pts_night"])
+    assert any("2026-12-04_FSA四本値_夜.csv を使う" in w for w in ctx.warnings)
+    assert len(t["pts_night"]) > 1000
