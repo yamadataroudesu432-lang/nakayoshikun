@@ -49,7 +49,7 @@ from stoppred.core.check_layout import check_layout      # check-layout コマ�
 - A: `config/sources.toml`（論理名は★）、`config/layouts/*.toml`、`config/features.toml`（入力側の閾値）、
   `config/material_keywords.toml`、`config/holidays.csv`、`config/price_limit_table.csv`
 - B: `config/rules.toml`（条件・確度・到達率表）、`config/outputs.toml`
-- ★: `strategies/stop_next_day.toml`（`[universe]` は A の universe.py が読む）、`schemas/predict.schema.json`、
+- ★: `strategies/stop_next_day.toml`（`[universe]` と `[pts]` は A が読む。判定の閾値も B がここに置く）、`schemas/predict.schema.json`、
   `stoppred/strategies/base.py`、`pyproject.toml`
 
 ## 未確定・要確認
@@ -59,4 +59,4 @@ from stoppred.core.check_layout import check_layout      # check-layout コマ�
 2. jpxquote の「売買代金」の単位（円か千円か）。`config/layouts/quote_today.toml` の scale。
 3. 当日のストップ値段は当日のマスターが無いので表で計算している（値幅拡大の日は配分ファイルで補う）。
 4. `jpx_制限値幅_該当銘柄.csv` は「配分の公式記録」とみなし、配分列が無ければ全行を配分扱いにしている。
-5. 設計書は「rules.toml に閾値」とあるが、rules.toml は B の担当なので入力側の閾値は features.toml に分けた。
+5. 判定の閾値は strategies/stop_next_day.toml に置く（B 案・了承済み）。どのパターンでも同じ入力側の閾値は config/features.toml。v3.4 の夜間PTS代金の閾値はパターンごとに変えるので stop_next_day.toml の [pts]。

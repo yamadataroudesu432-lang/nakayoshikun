@@ -1,5 +1,5 @@
 # ★ 項目は二人で決める。中身（閾値）は B が埋める（設計書 13.1・15.3）。
-# [universe] だけは core/universe.py（A）が読む。
+# [universe] と [pts] は A（core/universe.py・features/price.py）が読む。判定の閾値も B がここに置く。
 
 name = "stop_next_day"
 title = "翌日ストップ高・ストップ安"
@@ -12,6 +12,10 @@ rank = "hit_rate"             # 到達率見積り
 entry = "prev_close"          # 前日終値で建て
 exit = "close"                # 当日終値で決済
 output_sheets = ["予想記録", "提供スペース", "集計", "ストップ高予想", "ストップ安予想", "シミュレート結果", "説明"]
+
+[pts]
+# features/price.py（A）が読む。パターンごとに変えられる（R 2026-12-08）
+night_value_min_yen = 1000000  # v3.4: 夜間PTS代金がこれ未満なら日中PTSで判定
 
 [universe]
 # 設計書 2.4。市場区分は jpxquote の「市場区分」に含まれる文字で判定する。
