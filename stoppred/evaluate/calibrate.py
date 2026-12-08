@@ -2,7 +2,7 @@
 
 data/history/<パターン>/records.csv（judge が貯めた予想と結果）から、条件の組み合わせ別・r帯別の
 到達率（◎＋☆）を数え直し、strategies/<パターン>.toml の [hit_rate] の更新案を
-out/calibrate/calibrate_<パターン>_<最終日>.toml に書く。比較表（更新前・更新後・件数）も CSV で出す。
+out/calibrate_<パターン>_<最終日>.toml（設計書 10.3） に書く。比較表（更新前・更新後・件数）も CSV で出す。
 **設定ファイルは自動では書き換えない。** 人が比較表を見て、採るものだけを toml に写す。
 
 件数が min_n（既定は [hit_rate] combo_min_n）未満の行は「据え置き」とし、案の値も今の値のままにする。
@@ -121,7 +121,7 @@ def run_calibrate(strategy: str = "stop_next_day", *, root: str | Path = ROOT,
     res = CalibrateResult(combo=combo, r_band=band, extra=extra, lines=lines)
 
     if write:
-        out = Path(out_root or root / "out") / "calibrate"
+        out = Path(out_root or root / "out")
         out.mkdir(parents=True, exist_ok=True)
         tag = f"{strategy}_{days[-1] if days else 'empty'}"
         toml_path = out / f"calibrate_{tag}.toml"
