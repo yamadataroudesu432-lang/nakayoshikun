@@ -322,12 +322,11 @@ def test_enabled_plugins_change_order(st):
     assert up.code.iloc[0] == "657A"
 
 
-def test_hold_1week_template_is_not_registered():
+def test_hold_1week_is_registered():
     cfg = load_config("hold_1week")
     assert cfg.horizon_days == 5 and cfg.directions == ["up"]
-    assert "hold_1week" not in available()
-    with pytest.raises(StrategyNotFound):
-        load_strategy("hold_1week")
+    assert set(available()) >= {"stop_next_day", "hold_1week"}
+    assert load_strategy("hold_1week").name == "hold_1week"
 
 
 def test_pts_threshold_read_from_strategy_toml():
