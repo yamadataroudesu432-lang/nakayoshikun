@@ -1,0 +1,202 @@
+"""ローダーの共通部分と一括読み込み（設計書 11.1）。
+
+ローダーは論理名ごとに1つ（stoppred/loaders/<名前>.py の load(ctx, logical)）。
+必ず contracts.LOADER_TABLES の形の表を返す。
+
+  必須データ … ファイルが無ければ MissingInputError（終了コード1）、
+               レイアウトが外れたら LayoutError（終了コード5）
+  推奨データ … 無い・外れたら空の表で続け、warnings に書く（設計書 14.2）
+"""
+from __future__ import annotations
+
+import importlib
+import tomllib
+from dataclasses import dataclass, field
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+
+from stoppred.contracts import (LOADER_TABLES, LayoutError, MissingInputError, empty_table,
+                                validate_loader_table)
+from stoppred.core.calendar import Calendar, to_date
+from stoppred.core.discover import FileInfo, Inventory, Source
+from stoppred.core.io_utils import list_sheets, read_csv_raw, read_excel_raw
+from stoppred.core.layout import (DEFAULT_LAYOUT_DIR, LayoutHistory, LayoutResult, LayoutSpec,
+                                  apply_layout, load_layout)
+
+CONFIG_DIR = Path(__file__).resolve().parents[2] / "config"
+
+# 論理名 → 束ねた結果のキー（契約は pts_night/pts_day とも LOADER_TABLES["pts"]）
+TABLE_OF: dict[str, str] = {
+    "quote_today": "quote_today",
+    "limit_master": "limit_master",
+    "pts_night": "pts_night", "pts_day": "pts_day",
+    "short_sale_jax_night": "short_sale", "short_sale_jax_day": "short_sale",
+    "short_sale_jpx": "short_sale",
+    "limit_hits": "limit_hits",
+    "disclosure": "disclosure",
+    "halt": "jpx_events", "buyback": "jpx_events", "distribution": "jpx_events",
+    "alert": "jpx_events", "listing": "jpx_events", "market_change": "jpx_events",
+    "delisting": "jpx_events", "ex_rights": "jpx_events",
+    "sector_index": "sector_index",
+    "margin_balance": "margin", "lending_restriction": "margin",
+    "labels_daily": "labels",
+}
+
+def contract_of(logical: str) -> str:
+    key = TABLE_OF[logical]
+    return "pts" if key in ("pts_night", "pts_day") else key
+
+
+# 読む順（マスターを先に読み、コード存在率の検査に使う）
+LOAD_ORDER = [
+    "limit_master", "quote_today", "pts_night", "pts_day",
+    "short_sale_jax_night", "short_sale_jax_day", "short_sale_jpx", "limit_hits",
+    "disclosure", "halt", "buyback", "distribution", "alert",
+    "listing", "market_change", "delisting", "ex_rights",
+    "sector_index", "margin_balance", "lending_restriction", "labels_daily",
+]
+
+# 束ねた結果のキー（features が受け取る）
+BUNDLE_KEYS = ["quote_today", "limit_master", "pts_night", "pts_day", "short_sale",
+               "limit_hits", "disclosure", "jpx_events", "sector_index", "margin",
+               "labels"]
+
+
+def load_toml(name: str, config_dir: Path = CONFIG_DIR) -> dict[str, Any]:
+    with open(Path(config_dir) / name, "rb") as f:
+        return tomllib.load(f)
+
+
+@dataclass
+class LoadContext:
+    target_date: date                 # 予想する日（data/raw/<この日>/）
+    trade_date: date                  # 特徴量に使う相場日（前営業日）
+    inventory: Inventory
+    calendar: Calendar
+    cfg: dict[str, Any]               # config/features.toml
+    layout_dir: Path = DEFAULT_LAYOUT_DIR
+    history: LayoutHistory | None = None
+    known_codes: set[str] | None = None
+    warnings: list[str] = field(default_factory=list)
+    files: list[dict[str, Any]] = field(default_factory=list)
+    gates: list[dict[str, Any]] = field(default_factory=list)
+    layout_diffs: list[str] = field(default_factory=list)
+    extra: dict[str, Any] = field(default_factory=dict)
+
+    # -- 共通処理 -----------------------------------------------------------
+    def source(self, logical: str) -> Source:
+        return self.inventory.sources[logical]
+
+    def layout(self, logical: str) -> LayoutSpec:
+        return load_layout(self.source(logical).layout, self.layout_dir)
+
+    def read_raw(self, fi: FileInfo, logical: str, sheet: str | None = None) -> pd.DataFrame:
+        src = self.source(logical)
+        suffix = fi.path.suffix.lower()
+        if suffix in (".xlsx", ".xlsm", ".xls"):
+            sh = sheet if sheet is not None else self.resolve_sheet(fi, src.sheet)
+            return read_excel_raw(fi.path, sh)
+        df, _enc = read_csv_raw(fi.path, src.encodings)
+        return df
+
+    def resolve_sheet(self, fi: FileInfo, sheet: str | None) -> str | int:
+        if sheet in (None, "*"):
+            return 0
+        names = list_sheets(fi.path)
+        if sheet == "MMDD":
+            want = self.trade_date.strftime("%m%d")
+            if want in names:
+                return want
+            self.warnings.append(f"{fi.name}: シート {want} が無いので先頭シート {names[0]} を読む")
+            return 0
+        if sheet in names:
+            return sheet
+        raise LayoutError(f"{fi.name}: シート「{sheet}」が無い（あるのは {names}）",
+                          file=fi.name, column=None)
+
+    def apply(self, logical: str, raw: pd.DataFrame, fi: FileInfo, *,
+              spec: LayoutSpec | None = None, check_rows: bool = True,
+              check_known: bool = True, record: bool = True) -> LayoutResult:
+        spec = spec or self.layout(logical)
+        prev_rows = None
+        if check_rows and self.history is not None:
+            prev = self.history.prev(logical, before=self.target_date.isoformat())
+            prev_rows = prev["rows"] if prev else None
+        res = apply_layout(raw, spec, logical=logical, file=fi.name,
+                           target_date=self.trade_date, prev_rows=prev_rows,
+                           known_codes=self.known_codes if check_known else None,
+                           min_known_ratio=float(self.cfg["gates"]["known_code_min"]))
+        self.warnings.extend(res.warnings)
+        self.files.append({"logical": logical, "path": str(fi.path), "name": fi.name,
+                           "md5": fi.md5, "rows": int(len(res.df)),
+                           "header_row": res.header_row, "fingerprint": res.fingerprint})
+        if record and self.history is not None:
+            diff = self.history.record(logical, self.target_date.isoformat(), res)
+            if diff:
+                self.layout_diffs.append(diff)
+                self.warnings.append(f"[{logical}] レイアウトが前回から変わった（layout_diff.txt）")
+        return res
+
+    def gate(self, name: str, status: str, detail: str) -> None:
+        self.gates.append({"name": name, "status": status, "detail": detail})
+
+
+def _call_loader(ctx: LoadContext, logical: str) -> pd.DataFrame | None:
+    src = ctx.source(logical)
+    if not ctx.inventory.get(logical):
+        if src.required:
+            raise MissingInputError(f"必須ファイルがありません: {logical}（{src.patterns}）",
+                                    logical=logical)
+        ctx.warnings.append(f"[{logical}] ファイルなし（推奨データ。使わずに続行）")
+        return None
+    mod = importlib.import_module(f"stoppred.loaders.{src.loader}")
+    try:
+        df = mod.load(ctx, logical)
+    except LayoutError as e:
+        if src.required:
+            raise
+        ctx.warnings.append(f"[{logical}] レイアウト不一致のため不使用: {e}")
+        ctx.gate(f"layout:{logical}", "warn", str(e))
+        return None
+    validate_loader_table(contract_of(logical), df)
+    return df
+
+
+def load_all(inventory: Inventory, target_date: date | str, *, calendar: Calendar | None = None,
+             history: LayoutHistory | None = None, config_dir: Path = CONFIG_DIR,
+             layout_dir: Path = DEFAULT_LAYOUT_DIR, only: list[str] | None = None,
+             labels_only: bool = False) -> tuple[dict[str, pd.DataFrame], LoadContext]:
+    """data/raw/<target_date>/ の全論理名を読み、contracts の表に束ねて返す。"""
+    cal = calendar or Calendar.load(Path(config_dir) / "holidays.csv")
+    t = to_date(target_date)
+    ctx = LoadContext(target_date=t, trade_date=cal.prev_business_day(t), inventory=inventory,
+                      calendar=cal, cfg=load_toml("features.toml", config_dir),
+                      layout_dir=Path(layout_dir), history=history)
+    ctx.warnings.extend(inventory.warnings)
+    ctx.extra["labels_only"] = labels_only
+
+    parts: dict[str, list[pd.DataFrame]] = {}
+    for logical in LOAD_ORDER:
+        if logical not in inventory.sources:
+            continue
+        if only is not None and logical not in only:
+            continue
+        df = _call_loader(ctx, logical)
+        if logical == "limit_master" and df is not None:
+            ctx.known_codes = set(df["code"])
+            ctx.extra["limit_master_df"] = df
+        if df is not None:
+            parts.setdefault(TABLE_OF[logical], []).append(df)
+        # 予想側と答え側の jpxquote を振り分けた結果（quote_today ローダーが置く）
+        if logical == "quote_today" and "labels_quote" in ctx.extra:
+            parts.setdefault("labels", []).append(ctx.extra["labels_quote"])
+
+    out: dict[str, pd.DataFrame] = {}
+    for key in BUNDLE_KEYS:
+        cname = "pts" if key in ("pts_night", "pts_day") else key
+        dfs = [d for d in parts.get(key, []) if d is not None and len(d)]
+        out[key] = (pd.concat(dfs, ignore_index=True) if dfs else empty_table(LOADER_TABLES[cname]))
+    return out, ctx

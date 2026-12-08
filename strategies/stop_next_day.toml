@@ -1,0 +1,132 @@
+# ★ 項目は二人で決める。中身（閾値）は B が埋める（設計書 13.1・15.3）。
+# [universe] と [pts] は A（core/universe.py・features/price.py）が読む。判定の閾値も B がここに置く。
+
+name = "stop_next_day"
+title = "翌日ストップ高・ストップ安"
+horizon_days = 1
+directions = ["up", "down"]
+n = 10
+features = ["price", "material", "sector", "supply"]
+label = "stop_reach"          # ◎☆〇×
+rank = "hit_rate"             # 到達率見積り
+entry = "prev_close"          # 前日終値で建て
+exit = "close"                # 当日終値で決済
+rule_version = "v4"  # B
+function_name = "pick_up {conditions}（v4）"   # 出力の「関数名」列（B）
+output_sheets = ["予想記録", "提供スペース", "集計", "ストップ高予想", "ストップ安予想", "シミュレート結果", "説明"]
+
+[universe]
+# 設計書 2.4。市場区分は jpxquote の「市場区分」に含まれる文字で判定する。
+markets_include = ["プライム", "スタンダード", "グロース"]
+markets_exclude = ["外国", "ETF", "ETN", "REIT", "インフラ", "PRO Market", "出資", "ベンチャー"]
+pts_stock_type_include = []    # 空なら PTS の stock_type では絞らない（要確認: 実ファイルの値）
+min_base_px = 100              # v3.5
+ipo_business_days = 10         # 上場後10営業日以内は除外
+exclude_halted = true
+exclude_tob = true             # v3.2
+
+# ======================================================================
+# ここから下は B（判定・出力側）の中身。数字はすべてここに置き、コードに直書きしない。
+# 根拠は設計書 3.3〜3.6（予想記録680件 2026-10-08〜12-04）。起動時に範囲チェックする（E21）。
+# ======================================================================
+
+[pts]
+# v3.4: 夜間PTSの売買代金がこれ未満なら夜間PTSは使わず日中PTSで判定する（設計書 16章）。
+# A の features/price.py がこの値を読み、r と pts_session に反映する（パターンごとに変えられる。R 2026-12-08）。
+night_value_min_yen = 1000000
+
+[conditions]
+# ① r ≥ c1_r_min かつ 夜間PTS売買代金 ≥ c1_night_value_min_yen
+c1_r_min = 0.90
+c1_night_value_min_yen = 10000000
+# ② 当日が終値ストップ かつ r ≥ c2_r_min
+c2_r_min = 0.0
+# ③ （材料あり または 夜間PTS売買代金 ≥ c3_night_value_min_yen） かつ r ≥ c3_r_min
+c3_r_min = 0.25
+c3_night_value_min_yen = 10000000
+# 材料の数え方: "any" = 好材料・悪材料どちらでも / "direction" = S高は好材料・S安は悪材料だけ
+c3_material = "any"
+# ④ 空売り価格規制に抵触 かつ r ≥ c4_r_min（S安のみ）
+c4_r_min = 0.0
+c4_directions = ["down"]
+# v3.3 ストップ配分中なら条件名に付ける文字
+allocation_suffix = "・配分"
+
+[confidence]
+# ◎: ①を含む / r ≥ top_r_min / 配分　○: ②を含む / r ≥ mid_r_min　△: それ以外（④のみは必ず△）
+top_r_min = 1.00
+mid_r_min = 0.50
+
+[hit_rate]
+# 到達率見積り = (組み合わせ別 + r帯別) ÷ 2。組み合わせの n が combo_min_n 未満、または表に無ければ r帯だけ。
+combo_min_n = 10
+day_pts_factor = 0.5        # v3.4: 日中PTSだけで判定した行は半分（実績 2.9%）
+reference_rate = 0.024      # 参考（条件外の数合わせ）の到達率。条件該当より上には置かない
+
+# 組み合わせ別到達率（◎＋☆）。予想記録680件（10/9〜12/4）から数え直して一致を確認済み（tests/fixtures/records）
+# n を書かない行は件数が足りているとみなす
+[hit_rate.combo]
+"①②③" = { rate = 0.864, n = 22 }
+"①③"   = { rate = 0.625, n = 24 }
+"②③④" = { rate = 0.364, n = 11 }
+"②③"   = { rate = 0.383, n = 60 }
+"②"     = { rate = 0.277, n = 47 }
+"③"     = { rate = 0.268, n = 228 }
+"②④"   = { rate = 0.091, n = 22 }
+"③④"   = { rate = 0.071, n = 14 }
+"④"     = { rate = 0.033, n = 120 }
+
+# r帯別到達率（下限の大きい順）。どれにも入らない（r < 最後の min）なら below_rate
+[[hit_rate.r_bands]]
+min = 1.00
+rate = 0.825
+[[hit_rate.r_bands]]
+min = 0.90
+rate = 0.440
+[[hit_rate.r_bands]]
+min = 0.50
+rate = 0.296
+[[hit_rate.r_bands]]
+min = 0.25
+rate = 0.155
+[[hit_rate.r_bands]]
+min = 0.00
+rate = 0.076
+
+[hit_rate.below]
+rate = 0.0
+
+[ranking]
+sector_cap = 3              # v3.4: 同じ33業種は各方向この数まで
+fill_reference = true       # 条件該当が n 未満なら条件外を r 順に「参考」で補う
+reference_name_suffix = "（参考）"
+reference_confidence = "参考"
+
+# 補助スコア（plugins/<名前>.py の score 関数 × 加点幅）。初期値は全部 0（無効）。
+[scorers]
+sector_strength = 0.0       # 新A 業種
+short_squeeze = 0.0         # 新C 取組比率
+lending_restricted = 0.0    # 新D 貸株枯渇
+prev_stop_follow = 0.0      # 新E 前日S高の翌日
+
+# 補助スコアごとの設定（plugins/<名前>.py の score に params として渡す）
+[scorer_params.sector_strength]
+top_n = 3                   # S高は前日比率の上位、S安は下位から何業種まで
+[scorer_params.short_squeeze]
+ratio_min = 1.0             # 取組比率（売残÷買残）がこれ以上
+short_change_min = 0.0      # かつ 売残前日比がこれより大きい
+[scorer_params.prev_stop_follow]
+follow = 1.0                # 前日終値S高 → S高側に +follow
+fade = 1.0                  # 前日ザラ場タッチだけ → S安側に +fade
+
+[judge]
+stop_tolerance = 0.001      # 終値・高値・安値がストップ値段と等しいとみなす差（円）
+lot = 100                   # シミュレーションの株数
+
+[reason]
+# 定型文だけ（地合い・外部記事は書かない）。{material} は材料があれば "、好材料: …"
+template = "【個別要因】{conditions}。r={r:+.3f}、{pts}{material}"
+reference_template = "【参考】条件外。r={r:+.3f}、{pts}{material}"
+pts_template = "PTS {price}円（代金{value}万円）"
+pts_day_template = "日中PTS {price}円（代金{value}万円）"
+no_pts = "PTS約定なし"

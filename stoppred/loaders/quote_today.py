@@ -1,0 +1,85 @@
+"""抽出roid君1号_jpxquote［JPX株価_現在値］（2分割を結合）。
+
+フォルダに「予想に使う日（前営業日）」と「答え合わせの日（対象日）」の両方の jpxquote が
+置かれることがある（設計書 10.2）。ファイル名の日付は取得日なので信用せず（設計書 4章）、
+中身で振り分ける:
+  当日終値（現在値）  ＝ 翌日マスターの base_px → 予想側（quote_today）
+  前日終値            ＝ 翌日マスターの base_px → 答え側（labels）
+"""
+from __future__ import annotations
+
+from dataclasses import replace
+
+import pandas as pd
+
+from stoppred.contracts import DateGateError, LayoutError
+from stoppred.core.gates import classify_quote, date_gate
+
+COLS = ["code", "name", "market", "sector33", "prev_close", "open", "high", "low", "close",
+        "change", "volume", "value", "trade_date"]
+
+
+def _finish(df: pd.DataFrame, trade_date) -> pd.DataFrame:
+    for c in COLS:
+        if c not in df:
+            df[c] = float("nan") if c not in ("name", "market", "sector33", "trade_date") else None
+    df["trade_date"] = pd.to_datetime(df["trade_date"], errors="coerce").dt.normalize()
+    df["trade_date"] = df["trade_date"].fillna(pd.Timestamp(trade_date))
+    return df.drop_duplicates("code", keep="last")[COLS].reset_index(drop=True)
+
+
+def load(ctx, logical: str) -> pd.DataFrame:
+    spec = ctx.layout(logical)
+    per_file = replace(spec, min_rows=0)          # 行数（L5）は結合後に見る
+    master = ctx.extra.get("limit_master_df")
+    g = ctx.cfg["gates"]
+    groups: dict[str, list[pd.DataFrame]] = {"input": [], "result": [], "unknown": []}
+    rates = []
+    for fi in ctx.inventory.get(logical):
+        res = ctx.apply(logical, ctx.read_raw(fi, logical), fi, spec=per_file,
+                        check_rows=False, check_known=False, record=False)
+        df = res.df
+        if master is not None:
+            role, cr, pr = classify_quote(df, master, min_rate=g["date_match_min"],
+                                          tol=g["price_match_tolerance"])
+        else:
+            role, cr, pr = "input", float("nan"), float("nan")
+        rates.append((fi.name, role, cr, pr))
+        groups[role].append(df)
+
+    for name, role, cr, pr in rates:
+        ctx.gate("date_gate:quote", "warn" if role == "unknown" else "ok",
+                 f"{name}: 当日終値=基準 {cr:.1%} / 前日終値=基準 {pr:.1%} → {role}")
+    if groups["unknown"]:
+        ctx.warnings.append("jpxquote のうち別営業日と判定したファイルを使わない（E01）")
+    if not groups["input"] and ctx.extra.get("labels_only"):
+        _set_labels(ctx, groups)
+        return _finish(pd.DataFrame(columns=COLS), ctx.trade_date)
+    if not groups["input"]:
+        best = max((cr for _, _, cr, _ in rates), default=0.0)
+        date_gate(best, min_rate=g["date_match_min"],
+                  what="jpxquote の当日終値と翌日マスター base_px")
+        raise DateGateError("予想に使う日の jpxquote が見つからない")
+
+    df = pd.concat(groups["input"], ignore_index=True)
+    if len(df) < spec.min_rows:
+        raise LayoutError(f"[{logical}] 結合後の行数 {len(df)} が下限 {spec.min_rows} 未満"
+                          "（分割ファイルの片方欠け？）", logical=logical)
+    if ctx.history is not None:
+        prev = ctx.history.prev(logical, before=ctx.target_date.isoformat())
+        if prev and len(df) < prev["rows"] * spec.row_stop_ratio:
+            raise LayoutError(f"[{logical}] 行数 {len(df)} が前営業日 {prev['rows']} の半分未満",
+                              logical=logical)
+    out = _finish(df, ctx.trade_date)
+    _set_labels(ctx, groups)
+    return out
+
+
+def _set_labels(ctx, groups) -> None:
+    if not groups["result"]:
+        return
+    lab = pd.concat(groups["result"], ignore_index=True).drop_duplicates("code", keep="last")
+    lab = lab.dropna(subset=["prev_close", "close"]).copy()
+    lab["trade_date"] = pd.Timestamp(ctx.target_date)
+    ctx.extra["labels_quote"] = lab[["code", "trade_date", "prev_close", "open", "high", "low",
+                                     "close"]].reset_index(drop=True)

@@ -1,0 +1,20 @@
+# 抽出roid君1号_jpxdetail_*.xlsx［JPX詳細_適時開示］（12,542行×7列）
+name = "disclosure"
+min_rows = 0
+max_bad_ratio = 0.05
+
+[columns.code]
+aliases = ["コード", "銘柄コード", "証券コード"]
+type = "code"
+required = true
+[columns.disclosed_at]
+aliases = ["開示日時", "開示日", "日時", "公開日"]
+type = "datetime"
+required = true
+[columns.disclosed_time]
+aliases = ["開示時刻", "時刻"]
+[columns.category]
+aliases = ["分類", "分類コード", "開示分類"]
+[columns.title]
+aliases = ["表題", "タイトル", "件名"]
+required = true

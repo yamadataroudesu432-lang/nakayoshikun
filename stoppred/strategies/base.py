@@ -1,0 +1,87 @@
+"""★ 予想パターンの共通の型（設計書 13.2）。
+
+各パターンは次の4つだけを持つ。共通部品（core・loaders・features・evaluate・writers）は
+この4つ以外を呼ばない。
+
+  select(features, cfg)        -> 候補の表（1行 = 1銘柄×1方向）
+  score(candidates, cfg)       -> 点数と順位を付けた表（各方向 n 銘柄に絞る）
+  label(prediction, prices_after) -> 正解の表（horizon_days 後の値で判定）
+  reason(row)                  -> 定型の理由文
+
+候補・予想の表が必ず持つ列は PREDICTION_COLUMNS。足すのは自由、消すのは合意が要る。
+"""
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from dataclasses import dataclass, field
+from typing import Any
+
+import pandas as pd
+
+# 予想の表の最小の列（predict.schema.json の stop_high / stop_low の行と対応）
+PREDICTION_COLUMNS: tuple[str, ...] = (
+    "direction",     # "up" / "down"
+    "rank",          # 1始まり
+    "code", "name",
+    "base", "stop",  # 予想する日の基準値段・ストップ値段
+    "pts", "pts_value", "r",
+    "conditions",    # 例 "①③"、配分なら "②③・配分"
+    "confidence",    # ◎ ○ △ 参考
+    "hit_rate",      # 到達率見積り 0〜1
+    "material", "sector",
+    "reference",     # 参考（条件外の数合わせ）なら True
+    "reason",
+)
+
+# 答え合わせの表の最小の列
+LABEL_COLUMNS: tuple[str, ...] = (
+    "direction", "code",
+    "mark",          # ◎ ☆ 〇 ×
+    "return",        # 騰落率（当日終値 / 前日終値 - 1）
+    "pnl_100",       # 100株損益（円）
+    "reached",       # ◎ または ☆ なら True
+)
+
+
+@dataclass
+class StrategyConfig:
+    """strategies/<name>.toml を読んだもの（registry.py が作る）。"""
+    name: str
+    title: str
+    horizon_days: int
+    directions: list[str]
+    n: int
+    universe: dict[str, Any] = field(default_factory=dict)
+    features: list[str] = field(default_factory=list)
+    label: str = ""
+    rank: str = ""
+    entry: str = ""
+    exit: str = ""
+    output_sheets: list[str] = field(default_factory=list)
+    params: dict[str, Any] = field(default_factory=dict)   # strategies/<name>.toml の判定の閾値（B）
+    raw: dict[str, Any] = field(default_factory=dict)      # toml の全体
+
+
+class Strategy(ABC):
+    """予想パターンの基底クラス。"""
+
+    name: str = ""
+
+    def __init__(self, cfg: StrategyConfig):
+        self.cfg = cfg
+
+    @abstractmethod
+    def select(self, features: pd.DataFrame, cfg: StrategyConfig) -> pd.DataFrame:
+        """features（contracts.FEATURE_COLUMNS）から条件に合う候補を返す。"""
+
+    @abstractmethod
+    def score(self, candidates: pd.DataFrame, cfg: StrategyConfig) -> pd.DataFrame:
+        """候補に点数を付けて並べ、PREDICTION_COLUMNS を持つ表を返す。"""
+
+    @abstractmethod
+    def label(self, prediction: pd.DataFrame, prices_after: pd.DataFrame) -> pd.DataFrame:
+        """prices_after（contracts.LOADER_TABLES['labels']）で正解を付け、LABEL_COLUMNS を返す。"""
+
+    @abstractmethod
+    def reason(self, row: pd.Series) -> str:
+        """定型の理由文（地合い・外部記事は書かない）。"""

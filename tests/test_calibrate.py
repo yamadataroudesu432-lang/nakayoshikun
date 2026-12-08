@@ -1,0 +1,45 @@
+"""較正（B）。履歴から到達率表の更新案を作り、設定ファイルは書き換えないこと。"""
+import tomllib
+
+import pandas as pd
+
+from conftest import ROOT
+from stoppred.evaluate.calibrate import run_calibrate
+
+
+def _hist(tmp_path, n=30):
+    d = tmp_path / "hist" / "stop_next_day"
+    d.mkdir(parents=True)
+    rows = []
+    for i in range(n):
+        rows.append({"date": f"2026-12-{i % 5 + 1:02d}", "trade_date": "", "direction": "up",
+                     "rank": i % 10 + 1, "code": f"{1300 + i}", "name": "x",
+                     "conditions": "③" if i % 2 else "①③・配分", "confidence": "△",
+                     "r": 0.3 if i % 2 else 0.95, "hit_rate": 0.2, "pts_session": "night",
+                     "reference": False, "mark": "◎" if i % 3 == 0 else "×", "return": 0.01,
+                     "pnl_100": 1, "reached": i % 3 == 0})
+    rows.append({**rows[0], "code": "9999", "reference": True, "conditions": "", "mark": "☆"})
+    rows.append({**rows[0], "code": "9998", "mark": "－"})          # 結果なしは数えない
+    pd.DataFrame(rows).to_csv(d / "records.csv", index=False, encoding="utf-8-sig")
+    return tmp_path / "hist"
+
+
+def test_calibrate_proposal(tmp_path):
+    before = (ROOT / "strategies" / "stop_next_day.toml").read_bytes()
+    res = run_calibrate(history_dir=_hist(tmp_path), out_root=tmp_path / "out")
+    assert (ROOT / "strategies" / "stop_next_day.toml").read_bytes() == before   # 自動で書き換えない
+    c = res.combo.set_index("key")
+    assert c.loc["①③", "n"] == 15 and c.loc["①③", "status"] == "更新案"        # 配分は外して数える
+    assert c.loc["①②③", "status"].startswith("据え置き")
+    toml_path, csv_path = res.written
+    prop = tomllib.loads(toml_path.read_text(encoding="utf-8"))
+    assert prop["hit_rate"]["combo"]["③"]["rate"] == round(5 / 15, 3)
+    assert prop["hit_rate"]["combo"]["①②③"] == {"rate": 0.864, "n": 22}         # 据え置きは今の値
+    assert len(prop["hit_rate"]["r_bands"]) == 5
+    assert csv_path.exists()
+    assert res.extra.set_index("key").loc["reference_rate", "n"] == 1
+
+
+def test_calibrate_empty(tmp_path):
+    res = run_calibrate(history_dir=tmp_path / "none", out_root=tmp_path / "out")
+    assert (res.combo["n"] == 0).all() and "履歴なし" in res.lines[0]

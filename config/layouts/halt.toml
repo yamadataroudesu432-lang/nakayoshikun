@@ -1,0 +1,14 @@
+# jpx_売買停止情報.csv（cp932、74行×7列）。要確認: 見出し
+name = "halt"
+[columns.code]
+aliases = ["コード", "銘柄コード"]
+type = "code"
+required = true
+[columns.date]
+aliases = ["売買停止開始日時", "停止開始日時", "開始日時", "売買停止日", "停止日"]
+type = "datetime"
+[columns.end_date]
+aliases = ["売買再開日時", "再開日時", "停止終了日時", "終了日時", "売買再開日"]
+type = "datetime"
+[columns.text]
+aliases = ["理由", "停止理由", "売買停止理由"]

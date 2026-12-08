@@ -1,0 +1,102 @@
+"""他のプログラムから呼ぶ入口（B）。設計書 9章・11.3。
+
+    from stoppred import api
+    d = api.predict("2026-12-08")                       # predict.json と同じ形の dict（ファイルは書かない）
+    d = api.predict("2026-12-08", write=True)          # out/2026-12-08/stop_next_day/ にも書く
+    j = api.judge("2026-12-08")                        # judge.json と同じ形の dict
+
+止まったときは contracts.StopPredError（exit_code つき）を投げる。
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+from stoppred.contracts import EXIT_FEW_CANDIDATES, EXIT_OK, StopPredError
+from stoppred.core.calendar import to_date
+from stoppred.strategies.registry import load_strategy
+from stoppred.writers import WriteContext, load_outputs, write_all
+from stoppred.writers.json import payload
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def now_iso(tz: str = "+09:00", now: datetime | None = None) -> str:
+    sign = 1 if tz[0] == "+" else -1
+    hh, mm = tz[1:].split(":")
+    zone = timezone(sign * timedelta(hours=int(hh), minutes=int(mm)))
+    t = now.astimezone(zone) if now else datetime.now(zone)
+    return t.replace(microsecond=0).isoformat()
+
+
+def out_dir_for(target: date, strategy: str, root: Path = ROOT, out_root: str | Path | None = None) -> Path:
+    return Path(out_root or root / "out") / target.isoformat() / strategy
+
+
+@dataclass
+class RunResult:
+    exit_code: int
+    payload: dict[str, Any] | None
+    context: WriteContext
+
+
+def run_predict(target_date: date | str, strategy: str = "stop_next_day",
+                raw_dir: str | Path | None = None, *, root: str | Path = ROOT,
+                out_root: str | Path | None = None, n: int | None = None, strict: bool = False,
+                write: bool = True, now: datetime | None = None,
+                history_dir: str | Path | None = None, require_ready: bool = True) -> RunResult:
+    """予想を作る。止まっても例外は投げず、status.json を書いて終了コードを返す（CLI 用）。"""
+    from stoppred.features import build
+
+    root = Path(root)
+    t = to_date(target_date)
+    outputs = load_outputs(root)
+    st = load_strategy(strategy, root, overrides={"n": n} if n else None)
+    ctx = WriteContext(kind="predict", strategy=st.cfg, target_date=t.isoformat(),
+                       out_dir=out_dir_for(t, strategy, root, out_root), outputs=outputs,
+                       generated_at=now_iso(outputs["json"]["timezone"], now), root=root)
+    try:
+        fs = build(t, raw_dir, strategy=strategy, root=root, strict=strict,
+                   history_dir=history_dir, require_ready=require_ready)
+    except StopPredError as e:
+        ctx.exit_code, ctx.error = e.exit_code, e.to_status()
+        if write:
+            write_all(ctx)
+        return RunResult(e.exit_code, None, ctx)
+
+    pred = st.score(st.select(fs.table, st.cfg), st.cfg)
+    ctx.prediction = pred
+    ctx.trade_date = fs.trade_date
+    ctx.meta = fs.meta
+    ctx.warnings = list(dict.fromkeys(list(fs.warnings) + list(getattr(st, "warnings", []))))
+    ctx.exit_code = EXIT_FEW_CANDIDATES if getattr(st, "few_candidates", False) else EXIT_OK
+    if write:
+        write_all(ctx)
+    return RunResult(ctx.exit_code, payload(ctx), ctx)
+
+
+def predict(target_date: date | str, strategy: str = "stop_next_day",
+            raw_dir: str | Path | None = None, *, write: bool = False, **kw: Any) -> dict[str, Any]:
+    """predict.json と同じ形の dict を返す。止まったら StopPredError。"""
+    res = run_predict(target_date, strategy, raw_dir, write=write, **kw)
+    if res.payload is None:
+        err = res.context.error or {}
+        e = StopPredError(err.get("message", "予想を作れませんでした"))
+        e.exit_code = res.exit_code
+        raise e
+    return res.payload
+
+
+def judge(target_date: date | str, strategy: str = "stop_next_day",
+          raw_dir: str | Path | None = None, *, write: bool = False, **kw: Any) -> dict[str, Any]:
+    """judge.json と同じ形の dict を返す。止まったら StopPredError。"""
+    from stoppred.evaluate.judge import run_judge
+    res = run_judge(target_date, strategy, raw_dir, write=write, **kw)
+    if res.payload is None:
+        err = res.context.error or {}
+        e = StopPredError(err.get("message", "答え合わせができませんでした"))
+        e.exit_code = res.exit_code
+        raise e
+    return res.payload

@@ -1,0 +1,47 @@
+# pts_Japannext_<日付>_FSA四本値_夜.csv／_昼.csv（cp932、1,072行×17列）
+# 要確認: 実ファイルの見出し（英語か日本語か）。下の別名は推定。
+name = "pts"
+min_rows = 100
+max_bad_ratio = 0.02
+
+[columns.code]
+aliases = ["銘柄コード", "コード", "証券コード", "symbol", "Symbol", "code", "Code"]
+type = "code"
+required = true
+[columns.name]
+aliases = ["銘柄名", "銘柄", "name", "Name"]
+[columns.open]
+aliases = ["始値", "open", "Open"]
+type = "price"
+[columns.high]
+aliases = ["高値", "high", "High"]
+type = "price"
+[columns.low]
+aliases = ["安値", "low", "Low"]
+type = "price"
+[columns.close]
+aliases = ["終値", "close", "Close", "現在値"]
+type = "price"
+required = true
+[columns.vwap]
+aliases = ["VWAP", "vwap", "売買高加重平均価格"]
+type = "price"
+[columns.value]
+aliases = ["売買代金", "売買代金(円)", "turnover", "Turnover", "value", "trading_value"]
+type = "number"
+required = true
+min = 0
+[columns.volume]
+aliases = ["売買高", "出来高", "volume", "Volume"]
+type = "number"
+min = 0
+[columns.prev_close]
+aliases = ["前日終値", "基準値段", "prev_close", "PrevClose", "base_price"]
+type = "price"
+[columns.change]
+aliases = ["前日比", "change", "Change"]
+type = "number"
+[columns.section]
+aliases = ["section", "Section", "市場区分", "市場"]
+[columns.stock_type]
+aliases = ["stock_type", "StockType", "銘柄種別", "種別"]

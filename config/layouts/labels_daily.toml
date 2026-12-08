@@ -1,0 +1,32 @@
+# jpx_日報_株式相場表.csv（cp932、4,456行×19列。日付列なし → ファイル名の日付）
+# 基準値段＝後場終値−前日比。要確認: 見出し
+name = "labels_daily"
+min_rows = 3000
+header_search_rows = 15
+[columns.code]
+aliases = ["コード", "銘柄コード"]
+type = "code"
+required = true
+[columns.am_open]
+aliases = ["前場始値", "始値"]
+type = "price"
+[columns.am_high]
+aliases = ["前場高値", "高値"]
+type = "price"
+[columns.am_low]
+aliases = ["前場安値", "安値"]
+type = "price"
+[columns.pm_high]
+aliases = ["後場高値"]
+type = "price"
+[columns.pm_low]
+aliases = ["後場安値"]
+type = "price"
+[columns.close]
+aliases = ["後場終値", "終値"]
+type = "price"
+required = true
+[columns.change]
+aliases = ["前日比"]
+type = "number"
+required = true

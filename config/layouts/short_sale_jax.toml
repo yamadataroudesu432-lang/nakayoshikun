@@ -1,0 +1,13 @@
+# jax_空売り規制トリガー抵触_ナイト.csv／_デイ.csv（UTF-8。trigger_time に完全な日時）
+name = "short_sale_jax"
+min_rows = 0
+
+[columns.code]
+aliases = ["symbol", "コード", "銘柄コード"]
+type = "code"
+required = true
+[columns.trigger_time]
+aliases = ["trigger_time", "抵触時刻", "抵触日時"]
+type = "datetime"
+required = true
+check_date_window = true

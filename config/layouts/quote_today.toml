@@ -1,0 +1,59 @@
+# 抽出roid君1号_jpxquote_*.xlsx［JPX株価_現在値］（2分割を結合した後の全体に対して検査）
+# 列名は台帳 b17 の記載から。実ファイルで確認したら別名を足す（要確認: 売買代金の単位）。
+name = "quote_today"
+min_rows = 3000          # 全銘柄 4,484 行。片方欠けは 50% 未満で止まる
+max_bad_ratio = 0.01
+
+[columns.code]
+aliases = ["コード", "銘柄コード", "証券コード", "Code"]
+type = "code"
+required = true
+[columns.name]
+aliases = ["銘柄名", "名称", "銘柄"]
+[columns.market]
+aliases = ["市場区分", "市場・商品区分", "市場区分名", "市場"]
+required = true
+[columns.sector33]
+aliases = ["業種", "33業種", "33業種区分", "業種区分", "業種名"]
+required = true
+[columns.prev_close]
+aliases = ["前日終値", "基準値段", "PrevClose"]
+type = "price"
+required = true
+[columns.open]
+aliases = ["始値"]
+type = "price"
+[columns.high]
+aliases = ["高値"]
+type = "price"
+required = true
+[columns.low]
+aliases = ["安値"]
+type = "price"
+required = true
+[columns.close]
+aliases = ["現在値", "終値", "株価"]
+type = "price"
+required = true
+[columns.change]
+aliases = ["前日比"]
+type = "number"
+[columns.volume]
+aliases = ["売買高", "出来高"]
+type = "number"
+min = 0
+[columns.value]
+aliases = ["売買代金"]
+type = "number"
+scale = 1            # 要確認: 千円単位なら 1000
+min = 0
+[columns.trade_date]
+aliases = ["日付", "取引日", "日時", "取得日時", "更新日時"]
+type = "datetime"
+check_date_window = true
+
+[[checks]]           # L6: 現在値 − 前日終値 ＝ 前日比（台帳 b17 で不一致 0/3,656）
+kind = "diff_equals"
+cols = ["close", "prev_close", "change"]
+tolerance = 0.51
+min_match = 0.90

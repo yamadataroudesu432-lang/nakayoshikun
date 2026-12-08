@@ -1,0 +1,11 @@
+# jpx_自己株式立会外買付.csv（cp932、32行×6列）
+name = "buyback"
+[columns.code]
+aliases = ["コード", "銘柄コード"]
+type = "code"
+required = true
+[columns.date]
+aliases = ["実施日", "買付日", "取引日"]
+type = "datetime"
+[columns.text]
+aliases = ["約定数量", "申込数量", "買付価格"]

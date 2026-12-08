@@ -1,0 +1,59 @@
+# 出力の設定（B）。設計書 2.3・11.2。形式を足すときは stoppred/writers/<形式>.py を置いてここに名前を書く。
+# 出力先は out/YYYY-MM-DD/<パターン名>/。終わりの合図（_DONE / _JUDGED）は status が最後に置く。
+
+[predict]
+formats = ["json", "xlsx", "log", "status"]   # status は必ず最後
+# 候補が n 未満（終了コード4）でも参考で補った予想は出ているので _DONE を置くか。
+# false にすると設計書 11.2 の文字どおり、終了コード4でも _DONE を置かない（erume は配信しない）。
+done_on_few_candidates = true
+
+[judge]
+formats = ["json", "xlsx", "log", "status"]
+
+[files]
+predict_json = "predict.json"
+predict_xlsx = "predict.xlsx"
+judge_json = "judge.json"
+judge_xlsx = "judge.xlsx"
+log = "run.log"
+status = "status.json"
+done = "_DONE"
+judged = "_JUDGED"
+
+[json]
+schema = "schemas/predict.schema.json"
+schema_version = "1.0"
+timezone = "+09:00"
+
+# Excel の列見出し（内部名 → 表示名）。設計書 2.3 の列。並びもこの順。
+[columns]
+rank = "順位"
+code = "コード"
+name = "銘柄名"
+direction = "方向"
+base = "基準値段"
+stop = "予想ストップ値段"
+pts = "PTS値段"
+pts_value = "PTS売買代金"
+r = "r"
+conditions = "条件"
+confidence = "確度"
+hit_rate = "到達率見積り"
+material = "材料"
+sector = "業種"
+reason = "理由文"
+function = "関数名"
+
+# 答え合わせの列
+[judge_columns]
+mark = "結果"
+return = "騰落率"
+pnl_100 = "100株損益"
+prev_close = "前日終値"
+close = "当日終値"
+high = "高値"
+low = "安値"
+
+[labels]
+up = "S高"
+down = "S安"

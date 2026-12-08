@@ -1,0 +1,24 @@
+# ★ 二人で決める（設計書 15.3）
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "stoppred"
+version = "0.1.0"
+description = "翌営業日のストップ高10・ストップ安10を決定的な計算だけで出すツール（AI不使用）"
+requires-python = ">=3.11"
+dependencies = [
+  "pandas>=2.0",
+  "openpyxl>=3.1",
+  "xlrd>=2.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[tool.setuptools.packages.find]
+include = ["stoppred*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
