@@ -1,5 +1,8 @@
 # jpx_注意喚起情報.csv（cp932、7行×5列）
 name = "alert"
+# 日々の件数が大きく変わる一覧なので、前営業日比の行数チェック（L5）はしない
+row_warn_ratio = 0
+row_stop_ratio = 0
 [columns.code]
 aliases = ["証券コード", "コード", "銘柄コード"]
 type = "code"
