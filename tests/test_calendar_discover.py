@@ -70,3 +70,15 @@ def test_holiday_exit3(tmp_path):
     from stoppred.features import build
     with pytest.raises(HolidayError):
         build("2026-12-05", tmp_path)
+
+
+def test_dedupe_per_source_keeps_master_when_ignored_file_has_same_content(tmp_path):
+    """11/19 の実例: 夜に取った jax_JAX_全銘柄_デイ__193521_….csv と、無視リストの
+    jax_JAX_全銘柄_ナイト.csv（短い名前）が同じ中身。デイのマスターが消えてはいけない。"""
+    from stoppred.core.discover import discover
+    from conftest import ROOT
+    body = b"id,symbol,base_px\n1,1301,100\n"
+    (tmp_path / "jax_JAX_全銘柄_ナイト.csv").write_bytes(body)
+    (tmp_path / "jax_JAX_全銘柄_デイ__193521_f527f57f.csv").write_bytes(body)
+    inv = discover(tmp_path, ROOT / "config" / "sources.toml", require_ready=False)
+    assert [f.name for f in inv.get("limit_master")] == ["jax_JAX_全銘柄_デイ__193521_f527f57f.csv"]

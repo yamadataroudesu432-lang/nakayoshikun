@@ -8,4 +8,4 @@ required = true
 aliases = ["変更日", "異動日", "所属変更日"]
 type = "datetime"
 [columns.text]
-aliases = ["変更後", "変更後市場区分", "新市場区分"]
+aliases = ["変更後", "変更後市場区分", "新市場区分", "市場区分"]   # 実ファイルは「市場区分」「以前の市場区分」

@@ -68,7 +68,9 @@ layout = "short_sale_jpx"
 
 [limit_hits]
 patterns = ["jpx_制限値幅_該当銘柄*.csv"]
-required = true
+# ストップ配分（v3.3）。11/27 以前の取得には入っていない日が多いので、無い日は「配分なし」扱いで警告して続行
+# （ストップ引け自体は quote の終値＝ストップ値段で分かる。配分だけ ◎ にできない）
+required = false
 loader = "jpx_events"
 layout = "limit_hits"
 
@@ -125,19 +127,19 @@ layout = "lending_restriction"
 
 # ---------------- 除外用 ----------------
 [listing]
-patterns = ["jpx_新規上場銘柄一覧*.csv"]
+patterns = ["jpx_新規上場銘柄一覧*.csv", "jpx_new_listings_JPX 新規上場.csv"]   # 下は 12/04 以前の旧名（取得元URL 列付き）
 required = false
 loader = "jpx_events"
 layout = "listing"
 
 [market_change]
-patterns = ["jpx_市場区分の変更銘柄一覧*.csv"]
+patterns = ["jpx_市場区分の変更銘柄一覧*.csv", "jpx_market_transfers_JPX 市場区分変更.csv"]
 required = false
 loader = "jpx_events"
 layout = "market_change"
 
 [delisting]
-patterns = ["jpx_上場廃止銘柄一覧*.csv"]
+patterns = ["jpx_上場廃止銘柄一覧*.csv", "jpx_delistings_JPX 上場廃止.csv"]
 required = false
 loader = "jpx_events"
 layout = "delisting"

@@ -26,6 +26,13 @@ def load_pts(ctx, logical: str) -> pd.DataFrame:
     東証終値（＝翌日マスターの base_px）とは 1.7% しか一致しない。なので一致率では止めず、
     「夜間終値と base_px のずれの中央値」を記録だけする（12/04 は 0.56%）。"""
     fi = ctx.inventory.get(logical)[0]
+    # 日付違いの Japannext ファイルが何本もある日（例: 11/17夜・11/18夜）は、相場日のものを選ぶ
+    same_day = [c for c in ctx.inventory.candidates.get(logical, [])
+                if _date_in_name(c.name) == ctx.trade_date]
+    if same_day and _date_in_name(fi.name) != ctx.trade_date:
+        ctx.warnings.append(f"[{logical}] 相場日 {ctx.trade_date} の {same_day[-1].name} を使う"
+                            f"（最新の {fi.name} ではなく）")
+        fi = same_day[-1]
     d = _date_in_name(fi.name)
     if d is not None and d != ctx.trade_date:
         raise DateGateError(f"[{logical}] {fi.name}: ファイル名の日付 {d} が相場日 {ctx.trade_date} と違う（E10）",

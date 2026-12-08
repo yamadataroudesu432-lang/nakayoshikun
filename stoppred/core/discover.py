@@ -49,6 +49,7 @@ class Inventory:
     unmatched: list[FileInfo]                         # どの論理名にも当たらない
     ignored: list[FileInfo]                           # [ignore] に当たった
     warnings: list[str] = field(default_factory=list)
+    candidates: dict[str, list[FileInfo]] = field(default_factory=dict)   # 1本に絞る前の候補（日付で選び直す用）
 
     def get(self, logical: str) -> list[FileInfo]:
         return self.files.get(logical, [])
@@ -125,18 +126,26 @@ def discover(raw_dir: str | Path, sources_path: str | Path = DEFAULT_SOURCES, *,
                        and not p.name.startswith("."))
     infos = [FileInfo(p, md5_of(p), p.stat().st_size, p.stat().st_mtime) for p in all_files]
 
-    # md5 重複排除：同じ中身は1本だけ（名前の短い方を残す＝決定的）
-    seen: dict[str, FileInfo] = {}
-    unique: list[FileInfo] = []
+    # md5 重複排除：同じ中身は1本だけ（名前の短い方を残す＝決定的）。
+    # 論理名ごとに行う。全体で行うと、別の種類のファイルと中身が偶然同じとき（11/19 の実例:
+    # 夜に取った jax_JAX_全銘柄_デイ__193521_….csv と未明の jax_JAX_全銘柄_ナイト.csv が同じ中身）
+    # 短い名前の方（無視リストのナイト）だけが残り、デイのマスターが消えてしまう。
+    unique = sorted(infos, key=lambda f: (len(f.name), f.name))
     duplicates: list[tuple[FileInfo, FileInfo]] = []
-    for fi in sorted(infos, key=lambda f: (len(f.name), f.name)):   # 短い名前（原本）を残す
-        if fi.md5 in seen:
-            duplicates.append((fi, seen[fi.md5]))
-        else:
-            seen[fi.md5] = fi
-            unique.append(fi)
+
+    def dedupe(hits: list[FileInfo]) -> list[FileInfo]:
+        seen: dict[str, FileInfo] = {}
+        out = []
+        for fi in sorted(hits, key=lambda f: (len(f.name), f.name)):   # 短い名前（原本）を残す
+            if fi.md5 in seen:
+                duplicates.append((fi, seen[fi.md5]))
+            else:
+                seen[fi.md5] = fi
+                out.append(fi)
+        return out
 
     files: dict[str, list[FileInfo]] = {}
+    candidates: dict[str, list[FileInfo]] = {}
     used: set[Path] = set()
     ignored: list[FileInfo] = []
     warnings: list[str] = []
@@ -150,18 +159,21 @@ def discover(raw_dir: str | Path, sources_path: str | Path = DEFAULT_SOURCES, *,
         for pat in s.patterns:              # 上のパターンが優先
             hits = [fi for fi in unique if fi.path not in used and _match(fi.name, pat)]
             if hits:
+                used.update(f.path for f in hits)          # 重複で落とした分も「使用済み」
+                hits = dedupe(hits)
                 chosen = hits
                 break
         if not chosen:
             continue
         if not s.multi and len(chosen) > 1:
+            candidates[k] = sorted(chosen, key=lambda f: f.name)
             # 最新（mtime、同じなら名前の大きい方）を1本だけ使う
             chosen.sort(key=lambda f: (f.mtime, f.name))
             warnings.append(f"{k}: {len(chosen)} 本が当たったので最新の {chosen[-1].name} を使う")
             chosen = [chosen[-1]]
         chosen.sort(key=lambda f: f.name)
         files[k] = chosen
-        used.update(f.path for f in chosen)
+        used.update(f.path for f in candidates.get(k, chosen))
 
     unmatched = [fi for fi in unique if fi.path not in used]
-    return Inventory(raw, sources, files, duplicates, unmatched, ignored, warnings)
+    return Inventory(raw, sources, files, duplicates, unmatched, ignored, warnings, candidates)
