@@ -230,6 +230,10 @@ def run_backtest(start: date | str, end: date | str, strategy: Strategy, *,
         if lab.empty:
             skipped.append({"date": d.isoformat(), "reason": f"{label_day} の正解データなし"})
             continue
+        if cfg.horizon_days > 1:
+            # 何日も持つパターン（hold_1week など）は建てた日 d の4本値も渡す（始値で建てるため）
+            entry = labels_for(d, raw_root, cal, root)
+            lab = pd.concat([entry, lab], ignore_index=True)
         assert_forward(fs.trade_date, lab["trade_date"].max())       # E20
         res = strategy.label(pred, lab)
         m = pred.merge(res, on=["direction", "code"], how="left")

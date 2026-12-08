@@ -57,8 +57,12 @@ def run_judge(target_date: date | str, strategy: str = "stop_next_day",
     t = to_date(target_date)
     outputs = load_outputs(root)
     st = load_strategy(strategy, root)
-    out_dir = out_dir_for(t, strategy, root, out_root)
-    ctx = WriteContext(kind="judge", strategy=st.cfg, target_date=t.isoformat(), out_dir=out_dir,
+    cal = Calendar.load(root / "config" / "holidays.csv")
+    # 何日も持つパターンは t が決済日。予想した日（建てた日）は horizon_days−1 営業日前で、
+    # 予想・答え合わせとも out/<予想した日>/<パターン>/ に置く。翌日パターンは t のまま。
+    pred_t = cal.add_business_days(t, -(st.cfg.horizon_days - 1)) if st.cfg.horizon_days > 1 else t
+    out_dir = out_dir_for(pred_t, strategy, root, out_root)
+    ctx = WriteContext(kind="judge", strategy=st.cfg, target_date=pred_t.isoformat(), out_dir=out_dir,
                        outputs=outputs, generated_at=now_iso(outputs["json"]["timezone"], now), root=root)
     try:
         Calendar.load(root / "config" / "holidays.csv").require_business_day(t)
@@ -70,6 +74,11 @@ def run_judge(target_date: date | str, strategy: str = "stop_next_day",
         lab = load_labels(t, raw_dir, root=root)
         if lab.empty:
             raise MissingInputError(f"{t} の4本値（答え側の jpxquote か日報）がありません")
+        if pred_t != t:
+            entry = load_labels(pred_t, None, root=root)
+            if entry.empty:
+                ctx.warnings.append(f"{pred_t} の4本値が無いので、建値は予想の基準値段で代用")
+            lab = pd.concat([entry, lab], ignore_index=True)
         if ctx.trade_date:
             assert_forward(ctx.trade_date, lab["trade_date"].max())          # E20
     except StopPredError as e:
@@ -86,6 +95,6 @@ def run_judge(target_date: date | str, strategy: str = "stop_next_day",
     ctx.exit_code = EXIT_OK
     if write:
         write_all(ctx)
-        append_history(history_path(strategy, root, history_dir), t.isoformat(), ctx.trade_date,
+        append_history(history_path(strategy, root, history_dir), pred_t.isoformat(), ctx.trade_date,
                        pred, labels)
     return RunResult(ctx.exit_code, payload(ctx), ctx)

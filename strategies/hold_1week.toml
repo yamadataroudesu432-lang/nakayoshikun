@@ -1,8 +1,8 @@
-# 1週間保有の予想（将来追加。雛形だけ。設計書 13.1・13.3）
-# 実装（stoppred/strategies/hold_1week/ の STRATEGY）はまだ無いので、registry は読み込まない。
-# 足す手順: 1) この toml を埋める 2) stoppred/strategies/hold_1week/__init__.py に select/score/label/reason
-#           3) python -m stoppred backtest --strategy hold_1week --from … --to … で検証
-#           4) 出力は out/YYYY-MM-DD/hold_1week/。erume は JSON の strategy 項目でテンプレートを選ぶ
+# 1週間保有の予想（設計書 13.1・13.3）。B。
+# 実装は stoppred/strategies/hold_1week/。AI・機械学習は使わず、下の点数表の足し算だけで並べる。
+# 予想する日（D）の始値で建て、D から数えて5営業日目の終値で決済したときの騰落率で答え合わせする。
+# 閾値・重みはすべてこのファイル。最初の値は検証前の仮置き（rule_version = "v0-draft"）で、
+# backtest --strategy hold_1week の結果を見て人が決め直す（自動では書き換えない）。
 
 name = "hold_1week"
 title = "1週間保有"
@@ -14,7 +14,8 @@ label = "return_over_horizon" # 5営業日後の終値で騰落率
 rank = "expected_return"      # 期待騰落率など（パターン側で定義）
 entry = "next_open"           # 翌日始値で建て
 exit = "close_after_horizon"  # 5営業日後の終値で決済
-rule_version = "draft"
+rule_version = "v0-draft"
+function_name = "hold_1week {conditions}"
 output_sheets = ["予想記録", "集計", "説明"]
 
 [universe]
@@ -32,8 +33,41 @@ exclude_tob = true
 # features/price.py（A）が読む。夜間PTS代金がこれ未満なら日中PTSで判定（パターンごとに変えられる）
 night_value_min_yen = 1000000
 
-# ここから下はパターンの中身（実装を書くときに決める）
 [select]
+# 候補にする条件（すべて満たすもの）
+min_value_yen = 100000000      # 当日の東証売買代金 1億円以上（13.1 の「売買代金1億円以上」）
+min_day_return = 0.0           # 当日の騰落率（終値÷基準値段−1）がこれより大きい
+max_day_return = 0.25          # 上がりすぎ（ほぼS高）は外す。終値ストップ高の銘柄も外す
+exclude_closed_stop_high = true
+min_r_up = 0.0                 # 夜間PTS（または日中PTS）が当日終値より下がっていない
+exclude_material_bad = true
+
 [score]
+# 点数 = 下の各項目の合計。どれも 0〜1 に揃えてから重みを掛ける
+w_day_return = 1.0             # 当日の騰落率 ÷ max_day_return（0〜1）
+w_r_up = 0.5                   # r_up を 0〜1 に切る
+w_value = 0.5                  # 売買代金の順位（候補の中で大きいほど 1 に近い）
+w_sector = 0.5                 # 33業種の前日比率の順位が sector_top 以内なら 1
+sector_top = 5
+w_supply = 0.3                 # 取組比率が supply_ratio_max 以下（売り長）かつ売残前日比 > 0 なら 1
+supply_ratio_max = 1.0
+w_material = 0.5               # 好材料あり
+max_per_sector = 3             # 同じ33業種は3銘柄まで（stop_next_day と同じ考え方）
+
+[confidence]
+# 点数の合計で確度を決める
+top_score_min = 2.0            # ◎
+mid_score_min = 1.3            # ○（それ未満は △）
+
+[hit_rate]
+# 到達率見積り（5営業日後に reach_return 以上上がっている率）。検証前の仮置き。
+# backtest の結果を見て確度ごとの実測に置き換える。
+"◎" = 0.30
+"○" = 0.20
+"△" = 0.12
+
 [judge]
 lot = 100
+reach_return = 0.05            # 騰落率がこれ以上なら到達（☆）。big_return 以上は ◎
+big_return = 0.10
+stop_tolerance = 0.0001        # stop_next_day と同じ。ここでは使わないが judge 共通の項目

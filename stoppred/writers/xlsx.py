@@ -183,7 +183,7 @@ def write(ctx) -> list[Path]:
         return []
     p = _merged(ctx)
     if p.empty:
-        p = pd.DataFrame(columns=list(ctx.outputs["columns"]) + ["direction", "reference"])
+        p = pd.DataFrame(columns=list(dict.fromkeys(list(ctx.outputs["columns"]) + ["direction", "reference"])))
     path = ctx.path("predict_xlsx" if ctx.kind == "predict" else "judge_xlsx")
     tmp = path.with_name(path.stem + ".tmp.xlsx")
     sheets = ctx.strategy.output_sheets or list(BUILDERS)
