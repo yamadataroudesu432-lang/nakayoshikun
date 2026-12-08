@@ -59,34 +59,41 @@ RAW_1207 = FIXTURES / "2026-12-07"
 SPACE_1207 = FIXTURES / "records" / "提供スペース_20261207.csv"
 
 
-def _have_1207_labels() -> bool:
-    """12/07 の答え側の4本値（前日終値＝12/07 の基準値段）が置かれているか。
-    2026-12-07 フォルダの jpx_日報 は 12/04 の相場（予想側）なので数えない。"""
-    if not any(RAW_1207.glob("*jpxquote*")) and not any(RAW_1207.glob("*日報*")):
-        return False
-    from stoppred.features import load_labels
-    try:
-        return not load_labels("2026-12-07", RAW_1207, root=ROOT).empty
-    except Exception:
-        return False
+QUOTE_1207 = RAW_1207 / "抽出roid君1号_jpxquote_20261207_163213.xlsx"
 
 
-HAVE_1207_PRICES = _have_1207_labels()
+def _quote_1207() -> pd.DataFrame:
+    """12/07 大引け後の jpxquote（提供スペースの20銘柄）から答え合わせ用の4本値を作る。
+
+    A のローダー（load_labels）を通す確認は A のテストで行う。ここでは B の ◎☆〇× の定義を
+    実データの4本値で確かめるため、シート「JPX株価_現在値」を直接読む（数字は 3桁区切りの文字列）。
+    """
+    q = pd.read_excel(QUOTE_1207, sheet_name="JPX株価_現在値", dtype=str)
+    num = lambda c: pd.to_numeric(q[c].str.replace(",", "", regex=False), errors="coerce")  # noqa: E731
+    return pd.DataFrame({"code": q["証券コード"], "trade_date": pd.Timestamp("2026-12-07"),
+                         "prev_close": num("前日終値"), "open": num("始値"), "high": num("高値"),
+                         "low": num("安値"), "close": num("現在値")})
 
 
-@pytest.mark.skipif(not SPACE_1207.exists() or not HAVE_1207_PRICES,
-                    reason="12/07 の答え側の4本値（12/07 大引け後に取った jpxquote か、12/07 の jpx_日報）が未着")
+@pytest.mark.skipif(not SPACE_1207.exists() or not QUOTE_1207.exists(),
+                    reason="12/07 の jpxquote か提供スペースが未着")
 def test_1207_space_20_of_20():
-    """工程5の完了条件。提供スペース_20261207.csv の列: 日付, 方向（上昇/下落）, コード, 銘柄名, 前日終値, 的中（◎☆〇×）, 騰落率, 備考。
-    ストップ値段は前日終値から東証の値幅表で出す（12/07 は値幅拡大の銘柄なし）。"""
+    """工程5の完了条件: 12/07 の提供スペース20行が手判定と20/20一致する。
+
+    提供スペース_20261207.csv の列: 日付, 方向（上昇/下落）, コード, 銘柄名, 前日終値, 的中, 騰落率, 備考。
+    注意: この CSV の「前日終値」列の中身は 12/07 の終値（元の Excel で騰落率を =(E-N)/N で出すための値）。
+    ストップ値段は jpxquote の前日終値（＝12/07 の基準値段）から東証の値幅表で出す。
+    """
     from stoppred.core.price_limit import stop_prices
-    from stoppred.features import load_labels
     exp = pd.read_csv(SPACE_1207, dtype={"コード": str}, encoding="utf-8-sig")
-    up = exp["方向"] == "上昇"
-    stops = [stop_prices(float(b))[0 if u else 1] for b, u in zip(exp["前日終値"], up)]
-    pred = pd.DataFrame({"direction": up.map({True: "up", False: "down"}), "code": exp["コード"],
+    lab = _quote_1207()
+    m = exp.merge(lab, left_on="コード", right_on="code", how="left")
+    assert m["prev_close"].notna().all()
+    assert (m["close"].values == exp["前日終値"].astype(float).values).all()   # 列の中身の確認
+    up = m["方向"] == "上昇"
+    stops = [stop_prices(float(b))[0 if u else 1] for b, u in zip(m["prev_close"], up)]
+    pred = pd.DataFrame({"direction": up.map({True: "up", False: "down"}), "code": m["コード"],
                          "stop": stops})
-    lab = load_labels("2026-12-07", RAW_1207, root=ROOT)
     got = load_strategy("stop_next_day").label(pred, lab)
     assert (got["mark"].values == exp["的中"].values).sum() == 20
 

@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import pandas as pd
 
+from stoppred.contracts import LayoutError
+
 from stoppred.core.io_utils import to_datetime
 
 COLS = ["code", "disclosed_at", "category", "title"]
@@ -11,8 +13,14 @@ COLS = ["code", "disclosed_at", "category", "title"]
 def load(ctx, logical: str) -> pd.DataFrame:
     frames = []
     for fi in ctx.inventory.get(logical):
-        res = ctx.apply(logical, ctx.read_raw(fi, logical), fi)
+        try:
+            res = ctx.apply(logical, ctx.read_raw(fi, logical), fi)
+        except LayoutError as e:              # 「JPX詳細」だけの空ファイルなど、1本だけ読めないときは飛ばす
+            ctx.warnings.append(f"[{logical}] {fi.name} は読めないので使わない: {e}")
+            continue
         frames.append(res.df)
+    if not frames:
+        raise LayoutError(f"[{logical}] 読める jpxdetail が無い", logical=logical)
     df = pd.concat(frames, ignore_index=True)
     if "disclosed_time" in df:
         # 日付と時刻が別の列なら合わせる

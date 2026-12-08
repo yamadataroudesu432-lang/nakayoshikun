@@ -66,10 +66,31 @@ def test_other_tables_load(loaded):
     assert len(t["pts_night"]) > 1000
     assert len(t["short_sale"]) > 0 and len(t["jpx_events"]) > 0 and len(t["margin"]) > 0
     assert not any("レイアウト不一致" in w for w in ctx.warnings)
+    assert len(t["disclosure"]) > 0                       # jpxdetail（空の1本は飛ばす）
     g = {x["name"]: x for x in ctx.gates}["date_gate:pts_night"]
     assert g["status"] == "ok"
 
 
-def test_daily_report_is_not_used_as_labels():
-    """日報は 12/04 の相場（予想側）なので、12/07 の答えには使わない。"""
-    assert load_labels("2026-12-07", RAW, root=ROOT).empty
+def test_labels_1207_from_quote_not_daily_report():
+    """答え（12/07 の4本値）は 12/07 大引け後の jpxquote から。日報は 12/04（予想側）なので使わない。"""
+    lab = load_labels("2026-12-07", RAW, root=ROOT)
+    assert len(lab) >= 20 and (lab["trade_date"] == "2026-12-07").all()
+    row = lab.set_index("code").loc["4371"]
+    assert row["prev_close"] == 1510 and row["close"] == 1610   # 前日終値＝12/04 終値（S高引け）
+
+
+def test_space_1207_20_of_20_through_loader():
+    """B の test_judge と同じ判定を、A のローダー（load_labels）経由の4本値で行う。"""
+    import pandas as pd
+    from stoppred.strategies.registry import load_strategy
+    space = ROOT / "tests" / "fixtures" / "records" / "提供スペース_20261207.csv"
+    exp = pd.read_csv(space, dtype={"コード": str}, encoding="utf-8-sig")
+    lab = load_labels("2026-12-07", RAW, root=ROOT)
+    m = exp.merge(lab, left_on="コード", right_on="code", how="left")
+    assert m["prev_close"].notna().all()
+    up = m["方向"] == "上昇"
+    stops = [stop_prices(float(b))[0 if u else 1] for b, u in zip(m["prev_close"], up)]
+    pred = pd.DataFrame({"direction": up.map({True: "up", False: "down"}), "code": m["コード"],
+                         "stop": stops})
+    got = load_strategy("stop_next_day").label(pred, lab)
+    assert (got["mark"].values == exp["的中"].values).sum() == 20

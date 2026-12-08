@@ -148,9 +148,6 @@ def _call_loader(ctx: LoadContext, logical: str) -> pd.DataFrame | None:
     src = ctx.source(logical)
     use_fallback = (not ctx.inventory.get(logical) and src.fallback
                     and bool(ctx.inventory.get(src.fallback)))
-    if use_fallback:
-        ctx.warnings.append(f"[{logical}] ファイルなし → {src.fallback} で代用")
-        ctx.gate(f"fallback:{logical}", "warn", f"{logical} の代わりに {src.fallback} を使う")
     if not ctx.inventory.get(logical) and not use_fallback:
         if src.required:
             raise MissingInputError(f"必須ファイルがありません: {logical}（{src.patterns}）",
