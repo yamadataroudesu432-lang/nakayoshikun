@@ -7,9 +7,18 @@
 
 予想・正解の定義はパターン（strategies/base.py の select/score/label）から受け取る。
 正解の相場日が特徴量の相場日より後でなければ SameDayLeakError（E20）。
+
+バックテストだけの2つの補い（日次の predict では使わない。設計書14章「推測して読まない」）:
+  1. 組み合わせ表 config/backtest_compose.toml: 「この日のこの論理名は別の日のフォルダから取る」を明示で書く。
+     書いた分だけ組み合わせ、出所は rows の sources_from 列・backtest_<tag>_provenance.csv・status.json・run.log に出す。
+  2. 値幅表代用: JAX マスターが無い日に限り、日報の終値を基準値段にして東証の値幅表でマスターを作る。
+     その日の行は price_table_substitute=True。集計（by_*）は印なしの行だけで出し、印付きは by_substitute に別に数える。
 """
 from __future__ import annotations
 
+import json
+import shutil
+import tempfile
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -31,6 +40,8 @@ class BacktestResult:
     by_r_band: pd.DataFrame
     by_direction: pd.DataFrame
     skipped: list[dict] = field(default_factory=list)
+    by_substitute: pd.DataFrame = field(default_factory=pd.DataFrame)
+    provenance: list[dict] = field(default_factory=list)
 
     def write(self, out_dir: str | Path, tag: str) -> list[Path]:
         out = Path(out_dir)
@@ -38,11 +49,96 @@ class BacktestResult:
         paths = []
         for name, df in (("rows", self.rows), ("by_conditions", self.by_conditions),
                          ("by_r_band", self.by_r_band), ("by_direction", self.by_direction),
-                         ("skipped", pd.DataFrame(self.skipped))):
+                         ("by_substitute", self.by_substitute),
+                         ("skipped", pd.DataFrame(self.skipped)),
+                         ("provenance", pd.DataFrame(self.provenance))):
             p = out / f"backtest_{tag}_{name}.csv"
             df.to_csv(p, index=False, encoding="utf-8-sig")
             paths.append(p)
-        return paths
+        st = out / f"backtest_{tag}_status.json"
+        st.write_text(json.dumps({"provenance": self.provenance, "skipped": self.skipped,
+                                  "rows": int(len(self.rows)),
+                                  "substitute_rows": int(self.rows.get("price_table_substitute",
+                                                                       pd.Series(dtype=bool)).sum())},
+                                 ensure_ascii=False, indent=2), encoding="utf-8")
+        log = out / f"backtest_{tag}_run.log"
+        log.write_text("\n".join(_log_lines(self.provenance, self.skipped)) + "\n", encoding="utf-8")
+        return paths + [st, log]
+
+
+def _log_lines(provenance: list[dict], skipped: list[dict]) -> list[str]:
+    lines = []
+    for pv in provenance:
+        parts = [f"{k}←{v}" for k, v in pv.get("sources_from", {}).items()]
+        mark = "  [値幅表代用]" if pv.get("price_table_substitute") else ""
+        lines.append(f"{pv['date']}: 組み合わせ {', '.join(parts) or 'なし'}{mark}")
+    for sk in skipped:
+        lines.append(f"{sk['date']}: 飛ばした（{sk['reason']}）")
+    return lines
+
+
+def load_compose(root: Path) -> dict[str, dict[str, str]]:
+    """config/backtest_compose.toml の [days."YYYY-MM-DD"] 論理名 = "取りに行くフォルダ名"。"""
+    p = root / "config" / "backtest_compose.toml"
+    if not p.exists():
+        return {}
+    import tomllib
+    cfg = tomllib.loads(p.read_text(encoding="utf-8"))
+    return {str(d): {k: str(v) for k, v in m.items()} for d, m in cfg.get("days", {}).items()}
+
+
+def _synth_master(daily_path: Path, out_path: Path) -> int:
+    """日報（予想に使う日の相場）の終値を基準値段にし、東証の値幅表で max/min を出したマスターを書く。"""
+    from stoppred.core.io_utils import read_csv_raw, to_number
+    from stoppred.core.layout import norm_header
+    from stoppred.core.price_limit import stop_prices
+    raw, _ = read_csv_raw(daily_path, ["cp932", "utf-8-sig"])
+    head = [norm_header(h) for h in raw.iloc[0]]
+    ic, iclose, iam = head.index("証券コード"), head.index("後場終値"), head.index("前場終値")
+    rows = []
+    for _, r in raw.iloc[1:].iterrows():
+        code = str(r.iloc[ic]).strip()
+        px = to_number(r.iloc[iclose])
+        if px != px:
+            px = to_number(r.iloc[iam])
+        if len(code) != 4 or px != px or px <= 0:
+            continue
+        hi, lo = stop_prices(px)
+        rows.append({"symbol": code, "base_px": px, "max_px": hi, "min_px": lo})
+    pd.DataFrame(rows).to_csv(out_path, index=False, encoding="utf-8-sig")
+    return len(rows)
+
+
+def compose_dir(d: date, d_dir: Path, raw_root: Path, compose: dict, root: Path,
+                tmp_root: Path) -> tuple[Path, dict]:
+    """組み合わせ表と値幅表代用を当てたフォルダ（tmp）を作る。何も当てないときは d_dir をそのまま返す。"""
+    from stoppred.core.discover import discover
+    srcs = root / "config" / "sources.toml"
+    plan = compose.get(d.isoformat(), {})
+    inv = discover(d_dir, srcs, require_ready=False)
+    need_sub = not inv.get("limit_master") and bool(inv.get("labels_daily")) and "limit_master" not in plan
+    pv = {"date": d.isoformat(), "sources_from": {}, "price_table_substitute": False}
+    if not plan and not need_sub:
+        return d_dir, pv
+    out = tmp_root / d.isoformat()
+    out.mkdir(parents=True, exist_ok=True)
+    drop = {f.path for k in plan for f in (inv.candidates.get(k) or inv.get(k))}
+    for f in d_dir.iterdir():
+        if f.is_file() and f not in drop:
+            shutil.copy2(f, out / f.name)
+    for logical, other in plan.items():
+        o_inv = discover(raw_root / other, srcs, require_ready=False)
+        files = o_inv.get(logical)
+        if not files:
+            raise FileNotFoundError(f"組み合わせ表: {other} に {logical} が無い")
+        for f in (o_inv.candidates.get(logical) or files):
+            shutil.copy2(f.path, out / f.name)
+        pv["sources_from"][logical] = f"{other}/{files[0].name}"
+    if need_sub:
+        n = _synth_master(inv.get("labels_daily")[0].path, out / "jax_JAX_全銘柄_デイ__値幅表代用.csv")
+        pv["price_table_substitute"] = True
+        pv["sources_from"]["limit_master"] = f"値幅表代用（日報の終値から {n} 銘柄）"
+    return out, pv
 
 
 def labels_for(day: date, raw_root: Path, cal: Calendar, root: Path) -> pd.DataFrame:
@@ -102,6 +198,9 @@ def run_backtest(start: date | str, end: date | str, strategy: Strategy, *,
     cfg = strategy.cfg
     rows: list[pd.DataFrame] = []
     skipped: list[dict] = []
+    provenance: list[dict] = []
+    compose = load_compose(root)
+    tmp_root = Path(tempfile.mkdtemp(prefix="stoppred_bt_"))
 
     for d in cal.business_days_between(to_date(start), to_date(end)):
         d_dir = raw_root / d.isoformat()
@@ -109,7 +208,14 @@ def run_backtest(start: date | str, end: date | str, strategy: Strategy, *,
             skipped.append({"date": d.isoformat(), "reason": "入力フォルダなし"})
             continue
         try:
-            fs = build(d, d_dir, strategy=cfg.name, root=root, history_dir=history_dir,
+            use_dir, pv = compose_dir(d, d_dir, raw_root, compose, root, tmp_root)
+        except FileNotFoundError as e:
+            skipped.append({"date": d.isoformat(), "reason": str(e)})
+            continue
+        if pv["sources_from"]:
+            provenance.append(pv)
+        try:
+            fs = build(d, use_dir, strategy=cfg.name, root=root, history_dir=history_dir,
                        require_ready=False)
         except StopPredError as e:
             skipped.append({"date": d.isoformat(), "reason": f"exit {e.exit_code}: {e}"})
@@ -128,7 +234,10 @@ def run_backtest(start: date | str, end: date | str, strategy: Strategy, *,
         res = strategy.label(pred, lab)
         m = pred.merge(res, on=["direction", "code"], how="left")
         m.insert(0, "date", d.isoformat())
+        m["price_table_substitute"] = pv["price_table_substitute"]
+        m["sources_from"] = "; ".join(f"{k}←{v}" for k, v in pv["sources_from"].items())
         rows.append(m)
+    shutil.rmtree(tmp_root, ignore_errors=True)
 
     allrows = pd.concat(rows, ignore_index=True) if rows else pd.DataFrame(
         columns=["date", "direction", "code", "conditions", "r", "confidence", "mark", "reached"])
@@ -137,10 +246,16 @@ def run_backtest(start: date | str, end: date | str, strategy: Strategy, *,
         allrows["r_band"] = allrows["r"].astype(float).map(lambda r: _band(r, bands))
     else:
         allrows["r_band"] = []
+    if "price_table_substitute" not in allrows:
+        allrows["price_table_substitute"] = pd.Series(dtype=bool)
+    allrows["price_table_substitute"] = allrows["price_table_substitute"].fillna(False).astype(bool)
+    main = allrows.loc[~allrows["price_table_substitute"]]
     return BacktestResult(
         rows=allrows,
-        by_conditions=_summary(allrows, "conditions"),
-        by_r_band=_summary(allrows, "r_band"),
-        by_direction=_summary(allrows, "direction"),
+        by_conditions=_summary(main, "conditions"),
+        by_r_band=_summary(main, "r_band"),
+        by_direction=_summary(main, "direction"),
         skipped=skipped,
+        by_substitute=_summary(allrows, "price_table_substitute"),
+        provenance=provenance,
     )

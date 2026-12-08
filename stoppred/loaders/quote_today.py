@@ -47,6 +47,22 @@ def _read_files(ctx, logical: str, src_logical: str, per_file) -> list[tuple[str
     return out
 
 
+def _role_by_date(ctx, df: pd.DataFrame) -> str:
+    """マスターが無いときの振り分け: jpxquote の日付列（多数決）が相場日なら input、対象日なら result。
+    日付列が無い（日報など）ときは従来どおり input とみなす。"""
+    if "trade_date" not in df or df["trade_date"].isna().all():
+        return "input"
+    d = pd.to_datetime(df["trade_date"], errors="coerce").dt.normalize().mode()
+    if d.empty:
+        return "input"
+    d = d.iloc[0].date()
+    if d == ctx.target_date:
+        return "result"
+    if d == ctx.trade_date:
+        return "input"
+    return "unknown"
+
+
 def _classify(ctx, named, groups, rates) -> None:
     master = ctx.extra.get("limit_master_df")
     g = ctx.cfg["gates"]
@@ -55,7 +71,7 @@ def _classify(ctx, named, groups, rates) -> None:
             role, cr, pr = classify_quote(df, master, min_rate=g["date_match_min"],
                                           tol=g["price_match_tolerance"])
         else:
-            role, cr, pr = "input", float("nan"), float("nan")
+            role, cr, pr = _role_by_date(ctx, df), float("nan"), float("nan")
         rates.append((name, role, cr, pr))
         groups[role].append(df)
         ctx.gate("date_gate:quote", "warn" if role == "unknown" else "ok",

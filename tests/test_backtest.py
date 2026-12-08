@@ -96,3 +96,29 @@ def test_check_layout(synth_raw):
     ok, lines = check_layout(synth_raw, "2026-12-08")
     assert ok
     assert any(l.startswith("✓ limit_master") for l in lines)
+
+
+def test_compose_and_price_table_substitute(tmp_path):
+    """組み合わせ表で別の日のフォルダから取る・マスターが無い日は値幅表で代用して印を付ける。"""
+    import shutil
+    from stoppred.core.calendar import Calendar
+    from stoppred.evaluate.backtest import compose_dir
+    raw = tmp_path / "raw"
+    src = ROOT / "tests" / "fixtures" / "2026-12-07"
+    a = raw / "2026-12-07"; a.mkdir(parents=True)
+    b = raw / "2026-12-06"; b.mkdir()
+    for f in src.iterdir():
+        if f.is_file() and "全銘柄_デイ" not in f.name:      # a はマスター無し
+            shutil.copy2(f, a / f.name)
+    shutil.copy2(src / "pts_Japannext_2026-12-04_FSA四本値_夜.csv",
+                 b / "pts_Japannext_2026-12-04_FSA四本値_昼.csv")
+    from datetime import date
+    out, pv = compose_dir(date(2026, 12, 7), a, raw, {"2026-12-07": {"pts_day": "2026-12-06"}},
+                          ROOT, tmp_path / "tmp")
+    names = {f.name for f in out.iterdir()}
+    assert "pts_Japannext_2026-12-04_FSA四本値_昼.csv" in names
+    assert "pts_Japannext_2026-12-07_FSA四本値_昼.csv" not in names
+    assert pv["sources_from"]["pts_day"].startswith("2026-12-06/")
+    assert pv["price_table_substitute"] is True
+    m = pd.read_csv(out / "jax_JAX_全銘柄_デイ__値幅表代用.csv", dtype={"symbol": str}).set_index("symbol")
+    assert m.loc["4371", "base_px"] == 1510 and m.loc["4371", "max_px"] == 1910
