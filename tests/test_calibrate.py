@@ -43,3 +43,15 @@ def test_calibrate_proposal(tmp_path):
 def test_calibrate_empty(tmp_path):
     res = run_calibrate(history_dir=tmp_path / "none", out_root=tmp_path / "out")
     assert (res.combo["n"] == 0).all() and "履歴なし" in res.lines[0]
+
+
+def test_calibrate_from_records(tmp_path):
+    """過去の予想記録から数え直すと、組み合わせ別・参考の到達率が toml（設計書 3.3・3.5）と一致する。"""
+    rec = ROOT / "tests" / "fixtures" / "records" / "予想記録.csv"
+    res = run_calibrate(records=rec, start="2026-10-09", out_root=tmp_path, write=False)
+    c = res.combo.set_index("key")
+    for key in ("①②③", "①③", "②③", "②", "③", "④"):
+        assert round(float(c.loc[key, "rate_new"]), 3) == c.loc[key, "rate_old"], key
+    ex = res.extra.set_index("key")
+    assert ex.loc["reference_rate", "n"] == 83
+    assert round(float(ex.loc["reference_rate", "rate_new"]), 3) == 0.024

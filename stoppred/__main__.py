@@ -55,6 +55,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--from", dest="start", default=None)
     p.add_argument("--to", dest="end", default=None)
     p.add_argument("--min-n", type=int, default=None, help="この件数未満の行は更新しない")
+    p.add_argument("--records", default=None, help="履歴の代わりに過去の予想記録 CSV を使う")
     _common(p)
 
     p = sub.add_parser("check-layout", help="抽出roid君の新しい出力を本番の前に検査する")
@@ -122,7 +123,7 @@ def cmd_calibrate(args) -> int:
     from stoppred.evaluate.calibrate import run_calibrate
     root = _root(args)
     res = run_calibrate(args.strategy, root=root, start=args.start, end=args.end,
-                        min_n=args.min_n, out_root=args.out)
+                        min_n=args.min_n, out_root=args.out, records=args.records)
     for line in res.lines:
         print(line)
     for p in res.written:
