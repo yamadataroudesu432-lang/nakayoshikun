@@ -149,6 +149,10 @@ def _call_loader(ctx: LoadContext, logical: str) -> pd.DataFrame | None:
     use_fallback = (not ctx.inventory.get(logical) and src.fallback
                     and bool(ctx.inventory.get(src.fallback)))
     if not ctx.inventory.get(logical) and not use_fallback:
+        if src.required and logical == "limit_master" and ctx.extra.get("labels_only"):
+            # 答え合わせ（load_labels）だけならマスターは無くてよい。jpxquote の日付列で振り分ける
+            ctx.warnings.append("[limit_master] ファイルなし（答え合わせのみなので jpxquote の日付列で判定）")
+            return None
         if src.required:
             raise MissingInputError(f"必須ファイルがありません: {logical}（{src.patterns}）",
                                     logical=logical)

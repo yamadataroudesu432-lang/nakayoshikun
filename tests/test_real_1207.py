@@ -119,3 +119,15 @@ def test_pts_picks_file_of_trade_date(tmp_path):
                       layout_dir=ROOT / "config" / "layouts", only=["limit_master", "pts_night"])
     assert any("2026-12-04_FSA四本値_夜.csv を使う" in w for w in ctx.warnings)
     assert len(t["pts_night"]) > 1000
+
+
+def test_b_points_labels_without_master(tmp_path):
+    """B の指摘3点: ①マスター無しでも load_labels が4本値を返す ②「取得なし」だけの 160554 は飛ばす
+    ③ 161649 の ETF（1305・1306、市場区分が空）も前日終値付きで読める。"""
+    import shutil
+    for f in RAW.glob("*jpxquote*.xlsx"):
+        shutil.copy2(f, tmp_path / f.name)
+    lab = load_labels("2026-12-07", tmp_path, root=ROOT)
+    assert len(lab) >= 20
+    etf = lab.set_index("code").loc[["1305", "1306"]]
+    assert etf["prev_close"].tolist() == [4163.0, 411.2]
