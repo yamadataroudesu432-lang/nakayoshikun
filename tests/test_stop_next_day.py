@@ -330,11 +330,20 @@ def test_hold_1week_template_is_not_registered():
         load_strategy("hold_1week")
 
 
-def test_pts_threshold_same_as_features_toml():
+def test_pts_threshold_read_from_strategy_toml():
     """夜間PTS代金100万円の閾値は stop_next_day.toml の [pts] が正（設計書 16章）。
-    A の features/price.py が切り替えるまでは config/features.toml と同じ値であること。"""
+    A は [pts] から読むように切り替え済みなので、config/features.toml には同じキーを置かない。"""
     import tomllib
     from conftest import ROOT
     with open(ROOT / "config" / "features.toml", "rb") as f:
-        a = tomllib.load(f)["price"]["night_value_min_yen"]
-    assert load_config("stop_next_day").params["pts"]["night_value_min_yen"] == a
+        assert "night_value_min_yen" not in tomllib.load(f)["price"]
+    assert load_config("stop_next_day").params["pts"]["night_value_min_yen"] == 1_000_000
+
+
+def test_every_strategy_toml_has_pts():
+    """A の features.build は strategies/<名前>.toml の [pts] を読むので、雛形にも必要。"""
+    import tomllib
+    from conftest import ROOT
+    for p in (ROOT / "strategies").glob("*.toml"):
+        with open(p, "rb") as f:
+            assert "night_value_min_yen" in tomllib.load(f).get("pts", {}), p.name

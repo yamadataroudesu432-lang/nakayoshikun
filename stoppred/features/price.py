@@ -9,7 +9,8 @@ from stoppred.core.price_limit import apply_stops
 
 def build_price(quote: pd.DataFrame, master: pd.DataFrame, pts_night: pd.DataFrame,
                 pts_day: pd.DataFrame, limit_hits: pd.DataFrame, cfg: dict,
-                trade_date) -> pd.DataFrame:
+                trade_date, *, night_value_min_yen: float) -> pd.DataFrame:
+    """night_value_min_yen は strategies/<名前>.toml の [pts]（パターンごとの値）。"""
     pc = cfg["price"]
     tol = float(pc["stop_match_tolerance"])
     f = quote[["code", "name", "market", "sector33", "prev_close", "open", "high", "low",
@@ -55,7 +56,7 @@ def build_price(quote: pd.DataFrame, master: pd.DataFrame, pts_night: pd.DataFra
 
     # PTS（v3.4: 夜間代金が閾値未満なら日中で判定）
     field = pc["pts_price_field"]
-    min_night = float(pc["night_value_min_yen"])
+    min_night = float(night_value_min_yen)
 
     def pick(pts: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
         if pts is None or pts.empty:

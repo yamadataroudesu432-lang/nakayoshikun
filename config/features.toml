@@ -1,5 +1,5 @@
 # 入力側（A）の閾値。コードに数字を直書きしないためのファイル（設計書 15.2）。
-# 判定・順位の閾値（条件①〜④・確度・到達率）は B の config/rules.toml に置く。
+# 判定・順位の閾値（条件①〜④・確度・到達率）は B の strategies/stop_next_day.toml に置く。
 
 [gates]
 date_match_min = 0.50          # E01: 当日終値と翌日マスター base_px の一致率がこれ未満なら別営業日
@@ -12,7 +12,7 @@ double_band_share = 0.5        # サンプルのうち2倍帯がこの割合を�
 
 [price]
 pts_price_field = "close"      # r に使う PTS の値段（close / vwap）
-night_value_min_yen = 1000000  # v3.4: 夜間PTS代金がこれ未満なら日中PTSで判定
+# v3.4 の夜間PTS代金の閾値はパターンごとに変える（R 2026-12-08）→ strategies/<名前>.toml の [pts]
 stop_match_tolerance = 0.001   # 終値＝ストップ値段とみなす差（円）
 no_trade_tolerance = 0.001     # PTS値段＝東証終値なら約定なし（E14）
 

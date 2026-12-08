@@ -1,5 +1,5 @@
 # ★ 項目は二人で決める。中身（閾値）は B が埋める（設計書 13.1・15.3）。
-# [universe] だけは core/universe.py（A）が読む。
+# [universe] と [pts] は A（core/universe.py・features/price.py）が読む。判定の閾値も B がここに置く。
 
 name = "stop_next_day"
 title = "翌日ストップ高・ストップ安"
@@ -32,8 +32,7 @@ exclude_tob = true             # v3.2
 
 [pts]
 # v3.4: 夜間PTSの売買代金がこれ未満なら夜間PTSは使わず日中PTSで判定する（設計書 16章）。
-# 判定は A の features/price.py が r と pts_session に反映する。いまは config/features.toml の
-# [price] night_value_min_yen を読んでいるので、A が切り替えるまでは両方を同じ値にしておく（テストで確認）。
+# A の features/price.py がこの値を読み、r と pts_session に反映する（パターンごとに変えられる。R 2026-12-08）。
 night_value_min_yen = 1000000
 
 [conditions]

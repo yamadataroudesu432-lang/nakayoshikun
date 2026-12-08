@@ -32,9 +32,9 @@ from stoppred.loaders import CONFIG_DIR, load_all, load_toml
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def _strategy_universe(strategy: str, root: Path) -> dict[str, Any]:
+def _strategy_toml(strategy: str, root: Path) -> dict[str, Any]:
     with open(root / "strategies" / f"{strategy}.toml", "rb") as f:
-        return tomllib.load(f).get("universe", {})
+        return tomllib.load(f)
 
 
 def build(target_date: date | str, raw_dir: str | Path | None = None, *,
@@ -54,9 +54,11 @@ def build(target_date: date | str, raw_dir: str | Path | None = None, *,
                            layout_dir=config_dir / "layouts")
     cfg = ctx.cfg
     kw = load_toml("material_keywords.toml", config_dir)
+    st = _strategy_toml(strategy, root)
 
     feat = build_price(tables["quote_today"], tables["limit_master"], tables["pts_night"],
-                       tables["pts_day"], tables["limit_hits"], cfg, ctx.trade_date)
+                       tables["pts_day"], tables["limit_hits"], cfg, ctx.trade_date,
+                       night_value_min_yen=st["pts"]["night_value_min_yen"])
     mat, mat_meta = build_material(feat["code"], tables["disclosure"], tables["jpx_events"], kw,
                                    cfg, trade_date=ctx.trade_date, target_date=t, calendar=cal)
     sup = build_supply(feat["code"], tables["short_sale"], tables["margin"],
@@ -66,7 +68,7 @@ def build(target_date: date | str, raw_dir: str | Path | None = None, *,
         feat = feat.merge(part, on="code", how="left")
     ctx.warnings.extend(sec_warn)
 
-    feat = apply_universe(feat, _strategy_universe(strategy, root), events=tables["jpx_events"],
+    feat = apply_universe(feat, st.get("universe", {}), events=tables["jpx_events"],
                           calendar=cal, target_date=t, pts_night=tables["pts_night"])
     feat = feat[list(FEATURE_COLUMN_NAMES)].sort_values("code").reset_index(drop=True)
     validate_features(feat)
