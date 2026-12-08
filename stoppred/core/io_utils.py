@@ -191,6 +191,9 @@ def to_datetime(v, *, default_date: datetime | None = None) -> pd.Timestamp:
         hh, mm, *ss = s.split(":")
         return pd.Timestamp(default_date).normalize() + pd.Timedelta(
             hours=int(hh), minutes=int(mm), seconds=int(ss[0]) if ss else 0)
+    m = re.match(r"^(\d{4}/\d{1,2}/\d{1,2})\s*[（(]", s)     # 「2026/12/22 （2026/11/18）」
+    if m:
+        s = m.group(1)
     m = re.fullmatch(r"(\d{4})年(\d{1,2})月(\d{1,2})日(.*)", s)
     if m:
         s = f"{m.group(1)}-{m.group(2)}-{m.group(3)} {m.group(4).strip()}".strip()

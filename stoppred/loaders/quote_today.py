@@ -35,10 +35,22 @@ def load(ctx, logical: str) -> pd.DataFrame:
     g = ctx.cfg["gates"]
     groups: dict[str, list[pd.DataFrame]] = {"input": [], "result": [], "unknown": []}
     rates = []
-    for fi in ctx.inventory.get(logical):
-        res = ctx.apply(logical, ctx.read_raw(fi, logical), fi, spec=per_file,
-                        check_rows=False, check_known=False, record=False)
-        df = res.df
+    src_logical = logical
+    files = ctx.inventory.get(logical)
+    if not files and ctx.source(logical).fallback:
+        # jpxquote が無い日は jpx 日報で代用する（4本値・前日比・代金・業種がそろう）
+        src_logical = ctx.source(logical).fallback
+        files = ctx.inventory.get(src_logical)
+        spec = ctx.layout(src_logical)
+        per_file = spec
+    for fi in files:
+        if src_logical == logical:
+            res = ctx.apply(logical, ctx.read_raw(fi, logical), fi, spec=per_file,
+                            check_rows=False, check_known=False, record=False)
+            df = res.df
+        else:
+            from stoppred.loaders.labels import to_ohlc
+            df = to_ohlc(ctx.apply(src_logical, ctx.read_raw(fi, src_logical), fi).df)
         if master is not None:
             role, cr, pr = classify_quote(df, master, min_rate=g["date_match_min"],
                                           tol=g["price_match_tolerance"])

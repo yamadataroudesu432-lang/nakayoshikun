@@ -1,14 +1,15 @@
 # jpx_制限値幅_該当銘柄.csv（ストップ配分の公式記録＋連続営業日数。date 列あり）
-# 要確認: 見出し。台帳では「type=1 連続1日」と書かれている。
+# 実ファイル（2026-12-07）: 日付(date),銘柄コード(code),ストップ情報種別(type of closing price),ストップ配分連続日
 name = "limit_hits"
 min_rows = 0
+allow_empty_code = true     # 該当なしの日は「日付だけの1行」になる
 
 [columns.code]
-aliases = ["コード", "銘柄コード", "code", "symbol"]
+aliases = ["銘柄コード(code)", "コード", "銘柄コード", "code", "symbol"]
 type = "code"
 required = true
 [columns.date]
-aliases = ["date", "日付", "売買日"]
+aliases = ["日付(date)", "date", "日付", "売買日"]
 type = "datetime"
 check_date_window = true
 [columns.direction]
@@ -16,7 +17,7 @@ aliases = ["区分", "方向", "値幅区分", "ストップ高安"]
 [columns.allocation]
 aliases = ["ストップ配分", "比例配分", "配分"]
 [columns.type]
-aliases = ["type", "種別"]
+aliases = ["ストップ情報種別(type of closing price)", "type", "種別"]
 [columns.consecutive_days]
-aliases = ["連続営業日数", "連続日数", "days"]
+aliases = ["ストップ配分連続日(consecutive business date)", "連続営業日数", "連続日数", "days"]
 type = "number"

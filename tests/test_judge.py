@@ -59,11 +59,23 @@ RAW_1207 = FIXTURES / "2026-12-07"
 SPACE_1207 = FIXTURES / "records" / "提供スペース_20261207.csv"
 
 
-HAVE_1207_PRICES = any(RAW_1207.glob("*jpxquote*")) or any(RAW_1207.glob("*日報*"))
+def _have_1207_labels() -> bool:
+    """12/07 の答え側の4本値（前日終値＝12/07 の基準値段）が置かれているか。
+    2026-12-07 フォルダの jpx_日報 は 12/04 の相場（予想側）なので数えない。"""
+    if not any(RAW_1207.glob("*jpxquote*")) and not any(RAW_1207.glob("*日報*")):
+        return False
+    from stoppred.features import load_labels
+    try:
+        return not load_labels("2026-12-07", RAW_1207, root=ROOT).empty
+    except Exception:
+        return False
+
+
+HAVE_1207_PRICES = _have_1207_labels()
 
 
 @pytest.mark.skipif(not SPACE_1207.exists() or not HAVE_1207_PRICES,
-                    reason="12/07 の4本値（tests/fixtures/2026-12-07/ の jpxquote か jpx_日報）が未着")
+                    reason="12/07 の答え側の4本値（12/07 大引け後に取った jpxquote か、12/07 の jpx_日報）が未着")
 def test_1207_space_20_of_20():
     """工程5の完了条件。提供スペース_20261207.csv の列: 日付, 方向（上昇/下落）, コード, 銘柄名, 前日終値, 的中（◎☆〇×）, 騰落率, 備考。
     ストップ値段は前日終値から東証の値幅表で出す（12/07 は値幅拡大の銘柄なし）。"""

@@ -21,18 +21,55 @@ def date_from_name(name: str):
     return pd.Timestamp(f"{m.group(1)}-{m.group(2)}-{m.group(3)}") if m else None
 
 
-def load(ctx, logical: str) -> pd.DataFrame:
-    fi = ctx.inventory.get(logical)[0]
-    td = date_from_name(fi.name)
-    if td is None:
-        raise LayoutError(f"[{logical}] {fi.name}: ファイル名に相場日が無い（日報は日付列が無いので必須）",
-                          logical=logical, file=fi.name)
-    df = ctx.apply(logical, ctx.read_raw(fi, logical), fi).df.copy()
+def to_ohlc(df: pd.DataFrame) -> pd.DataFrame:
+    """日報の前場・後場を1日の4本値にする。後場が無い銘柄は前場終値を終値にする。"""
+    df = df.copy()
+    nan = pd.Series(np.nan, index=df.index)
+    col = lambda c: df[c] if c in df else nan          # noqa: E731
     hi = [c for c in ("am_high", "pm_high") if c in df]
     lo = [c for c in ("am_low", "pm_low") if c in df]
     df["high"] = df[hi].max(axis=1) if hi else np.nan
     df["low"] = df[lo].min(axis=1) if lo else np.nan
-    df["open"] = df["am_open"] if "am_open" in df else np.nan
+    df["open"] = col("am_open").fillna(col("pm_open"))
+    df["close"] = df["close"].fillna(col("am_close"))
     df["prev_close"] = df["close"] - df["change"]
+    return df
+
+
+def role_of(ctx, df: pd.DataFrame) -> str:
+    """翌日マスターの base_px と比べて input（当日終値＝基準）／result（前日終値＝基準）／unknown。"""
+    master = ctx.extra.get("limit_master_df")
+    if master is None:
+        return "unknown"
+    from stoppred.core.gates import classify_quote
+    g = ctx.cfg["gates"]
+    role, cr, pr = classify_quote(df, master, min_rate=g["date_match_min"],
+                                  tol=g["price_match_tolerance"])
+    ctx.gate("date_gate:labels_daily", "ok" if role != "unknown" else "warn",
+             f"日報: 当日終値=基準 {cr:.1%} / 前日終値=基準 {pr:.1%} → {role}")
+    return role
+
+
+def load(ctx, logical: str) -> pd.DataFrame:
+    """答え側の日報だけを labels にする。
+
+    どの日の相場かは中身（翌日マスターとの一致）で決める。input と判定したら予想側の
+    データなので答えには使わない（quote_today の代用で使う）。マスターが無く判定できない
+    ときだけファイル名の日付に頼る。
+    """
+    fi = ctx.inventory.get(logical)[0]
+    df = to_ohlc(ctx.apply(logical, ctx.read_raw(fi, logical), fi).df)
+    role = role_of(ctx, df)
+    if role == "result":
+        td = pd.Timestamp(ctx.target_date)
+    elif role == "input":
+        ctx.warnings.append(f"[{logical}] {fi.name} は予想に使う日（{ctx.trade_date}）の相場なので"
+                            "答え合わせには使わない")
+        return pd.DataFrame(columns=COLS)
+    else:
+        td = date_from_name(fi.name)
+        if td is None:
+            raise LayoutError(f"[{logical}] {fi.name}: 相場日が分からない（マスターと合わず、"
+                              "ファイル名にも日付が無い）", logical=logical, file=fi.name)
     df["trade_date"] = td
     return df.dropna(subset=["prev_close", "close"])[COLS].reset_index(drop=True)

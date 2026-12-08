@@ -1,0 +1,75 @@
+"""12/07 の実データ（抽出roid君1号の 2026-12-07 フォルダ）で入力側を確かめる。
+
+このフォルダは 12/07 21:56 ごろの取得で、中身は「12/04 の相場（予想に使う日）」が中心。
+ただし日中PTS（pts_Japannext_2026-12-07_FSA四本値_昼.csv）は 12/07 のもので、
+12/07 を予想する入力としては日付が合わない（E10）。そのため build はここで止まるのが正しい。
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from stoppred.contracts import DateGateError
+from stoppred.core.discover import discover
+from stoppred.core.price_limit import stop_prices
+from stoppred.features import build, load_labels
+from stoppred.loaders import LOAD_ORDER, load_all
+
+ROOT = Path(__file__).resolve().parents[1]
+RAW = ROOT / "tests" / "fixtures" / "2026-12-07"
+
+pytestmark = pytest.mark.skipif(not (RAW / "jax_JAX_全銘柄_デイ.csv").exists(),
+                                reason="12/07 の実データが未配置")
+
+
+@pytest.fixture(scope="module")
+def loaded():
+    inv = discover(RAW, ROOT / "config" / "sources.toml")
+    assert inv.missing_required() == []
+    only = [k for k in LOAD_ORDER if k != "pts_day"]
+    return load_all(inv, "2026-12-07", config_dir=ROOT / "config",
+                    layout_dir=ROOT / "config" / "layouts", only=only)
+
+
+def test_build_stops_on_day_pts_of_wrong_date(tmp_path):
+    with pytest.raises(DateGateError, match="pts_day"):
+        build("2026-12-07", RAW, root=ROOT, history_dir=tmp_path)
+
+
+def test_quote_from_daily_report_matches_master(loaded):
+    t, ctx = loaded
+    gates = {g["name"]: g for g in ctx.gates}
+    assert gates["fallback:quote_today"]["status"] == "warn"
+    assert "→ input" in gates["date_gate:quote"]["detail"]
+    q = t["quote_today"].merge(t["limit_master"][["code", "base_px"]], on="code")
+    traded = q.dropna(subset=["close"])
+    assert len(traded) > 4000
+    # 終値と翌日の基準値段が違うのは 15 件。14 件は ETF（海外指数連動などで基準値段の決め方が別）、
+    # 1 件（9327）は最終気配（ウ192）が基準値段になったもの。どちらも東証の規則どおり。
+    # ストップ値段はマスターの base_px から出すので、予想には影響しない。
+    diff = traded.loc[traded["close"] != traded["base_px"], "code"]
+    assert len(diff) <= 15 and (1 - len(diff) / len(traded)) > 0.995
+
+
+def test_stop_high_list_of_1204(loaded):
+    q = loaded[0]["quote_today"].dropna(subset=["close", "prev_close"])
+    hi = [stop_prices(p)[0] for p in q["prev_close"]]
+    closed = sorted(q.loc[[c == h for c, h in zip(q["close"], hi)], "code"])
+    touched = sorted(q.loc[[x >= h and c < h for x, c, h in zip(q["high"], q["close"], hi)], "code"])
+    assert closed == ["3747", "3858", "4260", "4288", "4371", "4395", "4498"]
+    assert touched == ["3042", "338A", "3909", "4069"]
+
+
+def test_other_tables_load(loaded):
+    t, ctx = loaded
+    assert len(t["pts_night"]) > 1000
+    assert len(t["short_sale"]) > 0 and len(t["jpx_events"]) > 0 and len(t["margin"]) > 0
+    assert not any("レイアウト不一致" in w for w in ctx.warnings)
+    g = {x["name"]: x for x in ctx.gates}["date_gate:pts_night"]
+    assert g["status"] == "ok"
+
+
+def test_daily_report_is_not_used_as_labels():
+    """日報は 12/04 の相場（予想側）なので、12/07 の答えには使わない。"""
+    assert load_labels("2026-12-07", RAW, root=ROOT).empty

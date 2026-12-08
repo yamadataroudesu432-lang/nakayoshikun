@@ -1,7 +1,7 @@
 # jpx_市場区分の変更銘柄一覧.csv
 name = "market_change"
 [columns.code]
-aliases = ["コード", "銘柄コード"]
+aliases = ["証券コード", "コード", "銘柄コード"]
 type = "code"
 required = true
 [columns.date]

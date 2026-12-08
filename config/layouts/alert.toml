@@ -1,11 +1,11 @@
 # jpx_注意喚起情報.csv（cp932、7行×5列）
 name = "alert"
 [columns.code]
-aliases = ["コード", "銘柄コード"]
+aliases = ["証券コード", "コード", "銘柄コード"]
 type = "code"
 required = true
 [columns.date]
-aliases = ["実施年月日", "実施日", "日付"]
+aliases = ["注意喚起の 実施日", "実施年月日", "実施日", "日付"]
 type = "datetime"
 [columns.text]
-aliases = ["実施理由", "事由", "理由"]
+aliases = ["注意喚起の実施事由", "実施理由", "事由", "理由"]
