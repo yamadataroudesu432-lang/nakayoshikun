@@ -119,19 +119,20 @@ def rank(candidates: pd.DataFrame, cfg, warnings: list[str] | None = None,
     c = c.sort_values(["reference", "score", "r", "_pv", "code"],
                       ascending=[True, False, False, False, True], kind="mergesort")
 
-    # 反対の方向で条件に当たった銘柄は、参考として出さない（S安予想の銘柄をS高の参考に置かない）
-    cond_codes = {d: set(c.loc[(c["direction"] == d) & ~c["reference"], "code"]) for d in cfg.directions}
+    # 反対の方向で条件に当たった銘柄・先の方向で選んだ銘柄は、参考として出さない
+    # （同じ銘柄が S高 と S安 の両方に載らないように）
+    used = set(c.loc[~c["reference"], "code"])
     out = []
     for d in cfg.directions:
         g = c.loc[c["direction"] == d]
-        others = set().union(*(v for k, v in cond_codes.items() if k != d))
-        g = g.loc[~(g["reference"] & g["code"].isin(others))]
+        g = g.loc[~(g["reference"] & g["code"].isin(used))]
         sectors: dict[str, int] = {}
         picked = _take(g.loc[~g["reference"]], cfg.n, rk["sector_cap"], sectors)
         if len(picked) < cfg.n and rk.get("fill_reference", True):
             picked += _take(g.loc[g["reference"]], cfg.n - len(picked), rk["sector_cap"], sectors)
         sel = g.loc[picked].copy()
         sel["rank"] = range(1, len(sel) + 1)
+        used |= set(sel["code"])
         out.append(sel)
         n_cond = int((~sel["reference"]).sum())
         if n_cond < cfg.n:
