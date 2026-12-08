@@ -3,6 +3,27 @@
 # 書いた分だけ組み合わせる。出所は backtest の rows.sources_from・provenance.csv・status.json・run.log に出る。
 # 作り方: python -m stoppred.tools.plan_compose <raw_root> --write（中身で日付を決める。ファイル名の日付は PTS だけ使う）
 
+[days."2026-10-08"]
+labels = "2026-10-09"
+
+[days."2026-10-09"]
+labels = "2026-10-13"
+
+[days."2026-10-19"]
+labels = "2026-10-20"
+
+[days."2026-10-20"]
+labels = "2026-10-21"
+
+[days."2026-10-28"]
+labels = "2026-10-29"
+
+[days."2026-10-29"]
+labels = "2026-10-30"
+
+[days."2026-10-30"]
+labels = "2026-11-02"
+
 [days."2026-11-02"]
 limit_master = "2026-11-02"
 labels_daily = "2026-11-02"
@@ -56,3 +77,18 @@ pts_day = "2026-11-10"
 short_sale_jpx = "2026-11-09"
 short_sale_jax_night = "2026-11-10"
 labels = "2026-11-11"
+
+[days."2026-11-18"]
+labels = "2026-11-19"
+
+[days."2026-11-19"]
+labels = "2026-11-22"
+
+[days."2026-11-24"]
+labels = "2026-11-25"
+
+[days."2026-12-02"]
+labels = "2026-12-04"
+
+[days."2026-12-03"]
+labels = "2026-12-06"
