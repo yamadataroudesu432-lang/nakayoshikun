@@ -73,6 +73,7 @@ calibrate は `out/calibrate_*.toml`（更新案）と `out/calibrate_*_compare.
 
 `scripts/` に、毎日の予想と答え合わせを流すスクリプトがある。予想する日は JST の今日で、休場日は終了コード3で何もしない。
 結果と終了コードは `out/daily.log` に追記される。
+流すパターンは環境変数 `STRATEGIES`（既定 `stop_next_day hold_1week`）。judge は予想が無いパターン（始めの5営業日の hold_1week など）を飛ばす。
 
 | スクリプト | いつ | 中身 |
 | --- | --- | --- |
