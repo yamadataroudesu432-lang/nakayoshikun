@@ -28,6 +28,10 @@ exclude_halted = true
 exclude_tob = true
 # min_value_yen = 100000000   # 売買代金1億円以上（A の universe.py に項目を足すときに相談）
 
+[pts]
+# features/price.py（A）が読む。夜間PTS代金がこれ未満なら日中PTSで判定（パターンごとに変えられる）
+night_value_min_yen = 1000000
+
 # ここから下はパターンの中身（実装を書くときに決める）
 [select]
 [score]

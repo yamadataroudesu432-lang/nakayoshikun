@@ -338,3 +338,12 @@ def test_pts_threshold_read_from_strategy_toml():
     with open(ROOT / "config" / "features.toml", "rb") as f:
         assert "night_value_min_yen" not in tomllib.load(f)["price"]
     assert load_config("stop_next_day").params["pts"]["night_value_min_yen"] == 1_000_000
+
+
+def test_every_strategy_toml_has_pts():
+    """A の features.build は strategies/<名前>.toml の [pts] を読むので、雛形にも必要。"""
+    import tomllib
+    from conftest import ROOT
+    for p in (ROOT / "strategies").glob("*.toml"):
+        with open(p, "rb") as f:
+            assert "night_value_min_yen" in tomllib.load(f).get("pts", {}), p.name
