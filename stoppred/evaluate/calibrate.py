@@ -109,10 +109,30 @@ def history_from_records(path: str | Path, suffix: str = "・配分") -> pd.Data
     return out.reset_index(drop=True)
 
 
+def history_from_backtest(path: str | Path) -> pd.DataFrame:
+    """backtest の rows.csv（backtest_<パターン>_<期間>_rows.csv）を履歴の形に直す。
+
+    値幅表で代用した日（price_table_substitute=True）と、結果の無い行（－）は除く。
+    """
+    df = pd.read_csv(path, dtype={"code": str, "date": str, "conditions": str}, encoding="utf-8-sig")
+    df["conditions"] = df["conditions"].fillna("")
+    if "price_table_substitute" in df:
+        sub = df["price_table_substitute"].astype(str).str.lower().isin(["true", "1"])
+        df = df.loc[~sub]
+    df = df.loc[df["mark"].isin(VALID)].copy()
+    df["reached"] = df["mark"].isin(["◎", "☆"])
+    df["reference"] = df["reference"].astype(str).str.lower().isin(["true", "1"])
+    if "pts_session" not in df:
+        df["pts_session"] = "none"
+    return df[["date", "direction", "code", "conditions", "r", "mark", "reached", "reference",
+               "pts_session"]].reset_index(drop=True)
+
+
 def run_calibrate(strategy: str = "stop_next_day", *, root: str | Path = ROOT,
                   start: str | None = None, end: str | None = None, min_n: int | None = None,
                   out_root: str | Path | None = None, history_dir: str | Path | None = None,
-                  write: bool = True, records: str | Path | None = None) -> CalibrateResult:
+                  write: bool = True, records: str | Path | None = None,
+                  backtest_rows: str | Path | None = None) -> CalibrateResult:
     root = Path(root)
     cfg = load_config(strategy, root)
     h_cfg = cfg.params["hit_rate"]
@@ -120,8 +140,13 @@ def run_calibrate(strategy: str = "stop_next_day", *, root: str | Path = ROOT,
     min_n = int(min_n if min_n is not None else h_cfg["combo_min_n"])
     mins = [float(b["min"]) for b in h_cfg["r_bands"]]
 
-    if records:                                   # 過去の運用の予想記録から（初回の較正用）
-        h = history_from_records(records, suffix)
+    if records or backtest_rows:                  # 過去の予想記録・バックテストの結果から
+        parts = []
+        if records:
+            parts.append(history_from_records(records, suffix))
+        if backtest_rows:
+            parts.append(history_from_backtest(backtest_rows))
+        h = pd.concat(parts, ignore_index=True)
         if start:
             h = h.loc[h["date"] >= start]
         if end:
