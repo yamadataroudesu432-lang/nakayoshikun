@@ -18,7 +18,7 @@ from typing import Any
 
 import pandas as pd
 
-from stoppred.contracts import (LOADER_TABLES, LayoutError, MissingInputError, empty_table,
+from stoppred.contracts import (DateGateError, LOADER_TABLES, LayoutError, MissingInputError, empty_table,
                                 validate_loader_table)
 from stoppred.core.calendar import Calendar, to_date
 from stoppred.core.discover import FileInfo, Inventory, Source
@@ -146,7 +146,9 @@ class LoadContext:
 
 def _call_loader(ctx: LoadContext, logical: str) -> pd.DataFrame | None:
     src = ctx.source(logical)
-    if not ctx.inventory.get(logical):
+    use_fallback = (not ctx.inventory.get(logical) and src.fallback
+                    and bool(ctx.inventory.get(src.fallback)))
+    if not ctx.inventory.get(logical) and not use_fallback:
         if src.required:
             raise MissingInputError(f"必須ファイルがありません: {logical}（{src.patterns}）",
                                     logical=logical)
@@ -155,6 +157,12 @@ def _call_loader(ctx: LoadContext, logical: str) -> pd.DataFrame | None:
     mod = importlib.import_module(f"stoppred.loaders.{src.loader}")
     try:
         df = mod.load(ctx, logical)
+    except DateGateError as e:
+        if src.required:
+            raise
+        ctx.warnings.append(f"[{logical}] 別の日のデータのため不使用: {e}")
+        ctx.gate(f"date_gate:{logical}", "warn", str(e))
+        return None
     except LayoutError as e:
         if src.required:
             raise

@@ -1,18 +1,18 @@
-# jpx_個別銘柄信用取引残高表.csv（cp932、329行×17列）。要確認: 見出し
+# jpx_個別銘柄信用取引残高表.csv（cp932、329行×17列）。実ファイル: 証券コード,銘柄種別,合計売残高,合計売残高_前日比,…,取組比率
 name = "margin_balance"
 header_search_rows = 15
 [columns.code]
-aliases = ["コード", "銘柄コード"]
+aliases = ["証券コード", "コード", "銘柄コード"]
 type = "code"
 required = true
 [columns.short_balance]
-aliases = ["売残高", "売り残高", "信用売残高", "売残"]
+aliases = ["合計売残高", "売残高", "売り残高", "信用売残高", "売残"]
 type = "number"
 [columns.long_balance]
-aliases = ["買残高", "買い残高", "信用買残高", "買残"]
+aliases = ["合計買残高", "買残高", "買い残高", "信用買残高", "買残"]
 type = "number"
 [columns.short_change]
-aliases = ["売残高前日比", "売残前日比", "売り残高前日比"]
+aliases = ["合計売残高_前日比", "売残高前日比", "売残前日比", "売り残高前日比"]
 type = "number"
 [columns.short_long_ratio]
 aliases = ["取組比率", "取組倍率"]

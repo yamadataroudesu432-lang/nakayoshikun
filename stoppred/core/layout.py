@@ -64,6 +64,9 @@ class ColumnSpec:
     check_date_window: bool = False
 
 
+_EMPTY = ("", "nan", "None", "-", "－", "―", "‐", "—")   # 「-」は値なし（信用残の前日比など）
+
+
 @dataclass
 class LayoutSpec:
     name: str
@@ -76,6 +79,8 @@ class LayoutSpec:
     date_window_days: int = 7
     checks: list[dict[str, Any]] = field(default_factory=list)
     keep_extra: bool = False          # True なら対応の無い列も元の名前で残す
+    skip_rows_after_header: int = 0   # 見出しの直後の英語見出し行など（JPX の xls）
+    allow_empty_code: bool = False    # コードが空の行を外れに数えずに落とす（「該当なし」の1行など）
 
     @property
     def required_columns(self) -> list[str]:
@@ -106,6 +111,8 @@ def load_layout(name: str, layout_dir: str | Path = DEFAULT_LAYOUT_DIR) -> Layou
         date_window_days=int(raw.get("date_window_days", 7)),
         checks=list(raw.get("checks", [])),
         keep_extra=bool(raw.get("keep_extra", False)),
+        skip_rows_after_header=int(raw.get("skip_rows_after_header", 0)),
+        allow_empty_code=bool(raw.get("allow_empty_code", False)),
     )
 
 
@@ -175,7 +182,7 @@ def apply_layout(raw: pd.DataFrame, spec: LayoutSpec, *, logical: str, file: str
         aliases = {c: spec.columns[c].aliases for c in missing}
         raise fail(f"必須列が無い {missing}（探した別名: {aliases}）", column=",".join(missing))
     header = [str(v) for v in raw.iloc[hrow].tolist()]
-    body = raw.iloc[hrow + 1:].reset_index(drop=True)
+    body = raw.iloc[hrow + 1 + spec.skip_rows_after_header:].reset_index(drop=True)
 
     warnings: list[str] = []
     out: dict[str, pd.Series] = {}
@@ -199,11 +206,12 @@ def apply_layout(raw: pd.DataFrame, spec: LayoutSpec, *, logical: str, file: str
         if cname not in found:
             continue
         s = body.iloc[:, found[cname]]
-        nonempty = s.map(lambda v: str(v).strip() not in ("", "nan", "None"))
+        nonempty = s.map(lambda v: str(v).strip() not in _EMPTY).astype(bool)
         if c.type == "code":
             conv = s.map(normalize_code)
-            bad = nonempty & conv.isna()
-            bad |= ~nonempty                    # コードの空も外れ
+            bad = (nonempty & conv.isna()).astype(bool)
+            if not spec.allow_empty_code:
+                bad |= ~nonempty                # コードの空も外れ
         elif c.type in ("price", "number", "int"):
             conv = s.map(to_number).astype(float) * c.scale
             bad = nonempty & conv.isna()

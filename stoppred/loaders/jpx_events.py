@@ -62,6 +62,23 @@ def _limit_hits(ctx, logical: str) -> pd.DataFrame:
     return df[HIT_COLS].reset_index(drop=True)
 
 
+def _halt_times(df: pd.DataFrame) -> pd.DataFrame:
+    """売買停止: 「日付」と「開始時刻」「再開時刻」が別の列なら日時にする。"""
+    from stoppred.core.io_utils import to_datetime
+    if "date" not in df:
+        return df
+    day = pd.to_datetime(df["date"], errors="coerce").dt.normalize()
+    if "start_time" in df:
+        st = [to_datetime(t, default_date=d) if pd.notna(d) else pd.NaT
+              for d, t in zip(day, df["start_time"])]
+        df["date"] = pd.to_datetime(pd.Series(st, index=df.index), errors="coerce").fillna(day)
+    if "resume_time" in df and ("end_date" not in df or df["end_date"].isna().all()):
+        rt = [to_datetime(t, default_date=d) if pd.notna(d) else pd.NaT
+              for d, t in zip(day, df["resume_time"])]
+        df["end_date"] = pd.to_datetime(pd.Series(rt, index=df.index), errors="coerce")
+    return df
+
+
 def load(ctx, logical: str) -> pd.DataFrame:
     if logical == "limit_hits":
         return _limit_hits(ctx, logical)
@@ -70,6 +87,8 @@ def load(ctx, logical: str) -> pd.DataFrame:
     else:
         fi = ctx.inventory.get(logical)[0]
         df = ctx.apply(logical, ctx.read_raw(fi, logical), fi, check_known=False).df.copy()
+    if logical == "halt":
+        df = _halt_times(df)
     df["event"] = logical
     for c in ("date", "end_date"):
         df[c] = pd.to_datetime(df[c], errors="coerce") if c in df else pd.NaT

@@ -37,6 +37,7 @@ class Source:
     sheet: str | None = None
     multi: bool = False
     encodings: list[str] = field(default_factory=list)
+    fallback: str | None = None                       # ファイルが無いとき代わりに読む論理名
 
 
 @dataclass
@@ -53,7 +54,8 @@ class Inventory:
         return self.files.get(logical, [])
 
     def missing_required(self) -> list[str]:
-        return [k for k, s in self.sources.items() if s.required and not self.files.get(k)]
+        return [k for k, s in self.sources.items() if s.required and not self.files.get(k)
+                and not (s.fallback and self.files.get(s.fallback))]
 
     def summary_lines(self) -> list[str]:
         """run.log の先頭に出す入力一覧（✓／⚠／✗）。"""
@@ -90,6 +92,7 @@ def load_sources(path: str | Path = DEFAULT_SOURCES) -> tuple[dict[str, Source],
             sheet=v.get("sheet"),
             multi=bool(v.get("multi", False)),
             encodings=list(v.get("encodings", default_enc)),
+            fallback=v.get("fallback"),
         )
     return sources, cfg
 

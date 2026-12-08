@@ -28,28 +28,58 @@ def _finish(df: pd.DataFrame, trade_date) -> pd.DataFrame:
     return df.drop_duplicates("code", keep="last")[COLS].reset_index(drop=True)
 
 
-def load(ctx, logical: str) -> pd.DataFrame:
-    spec = ctx.layout(logical)
-    per_file = replace(spec, min_rows=0)          # 行数（L5）は結合後に見る
+def _read_files(ctx, logical: str, src_logical: str, per_file) -> list[tuple[str, pd.DataFrame]]:
+    """jpxquote（または代用の日報）を1本ずつ読む。読めないファイル（「取得なし」だけ等）は飛ばす。"""
+    out = []
+    for fi in ctx.inventory.get(src_logical):
+        try:
+            if src_logical == logical:
+                df = ctx.apply(logical, ctx.read_raw(fi, logical), fi, spec=per_file,
+                               check_rows=False, check_known=False, record=False).df
+            else:
+                from stoppred.loaders.labels import to_ohlc
+                df = to_ohlc(ctx.apply(src_logical, ctx.read_raw(fi, src_logical), fi).df)
+        except LayoutError as e:
+            ctx.warnings.append(f"[{logical}] {fi.name} は読めないので使わない: {e}")
+            ctx.gate(f"layout:{logical}", "warn", f"{fi.name}: {e}")
+            continue
+        out.append((fi.name, df))
+    return out
+
+
+def _classify(ctx, named, groups, rates) -> None:
     master = ctx.extra.get("limit_master_df")
     g = ctx.cfg["gates"]
-    groups: dict[str, list[pd.DataFrame]] = {"input": [], "result": [], "unknown": []}
-    rates = []
-    for fi in ctx.inventory.get(logical):
-        res = ctx.apply(logical, ctx.read_raw(fi, logical), fi, spec=per_file,
-                        check_rows=False, check_known=False, record=False)
-        df = res.df
+    for name, df in named:
         if master is not None:
             role, cr, pr = classify_quote(df, master, min_rate=g["date_match_min"],
                                           tol=g["price_match_tolerance"])
         else:
             role, cr, pr = "input", float("nan"), float("nan")
-        rates.append((fi.name, role, cr, pr))
+        rates.append((name, role, cr, pr))
         groups[role].append(df)
-
-    for name, role, cr, pr in rates:
         ctx.gate("date_gate:quote", "warn" if role == "unknown" else "ok",
                  f"{name}: 当日終値=基準 {cr:.1%} / 前日終値=基準 {pr:.1%} → {role}")
+
+
+def load(ctx, logical: str) -> pd.DataFrame:
+    spec = ctx.layout(logical)
+    per_file = replace(spec, min_rows=0)          # 行数（L5）は結合後に見る
+    g = ctx.cfg["gates"]
+    groups: dict[str, list[pd.DataFrame]] = {"input": [], "result": [], "unknown": []}
+    rates: list = []
+    fallback = ctx.source(logical).fallback
+    _classify(ctx, _read_files(ctx, logical, logical, per_file), groups, rates)
+    if not groups["input"] and fallback and ctx.inventory.get(fallback):
+        # 予想側の jpxquote が無い日は jpx 日報で代用する（4本値・前日比・代金・業種がそろう）。
+        # 日報も中身で照合し、予想側と判定されたものだけを使う。
+        n_input = len(groups["input"])
+        _classify(ctx, _read_files(ctx, logical, fallback, None), groups, rates)
+        if len(groups["input"]) > n_input:
+            spec = ctx.layout(fallback)
+            ctx.warnings.append(f"[{logical}] 予想側の jpxquote が無いので {fallback}（jpx 日報）で代用")
+            ctx.gate(f"fallback:{logical}", "warn", f"{logical} の代わりに {fallback} を使う")
+
     if groups["unknown"]:
         ctx.warnings.append("jpxquote のうち別営業日と判定したファイルを使わない（E01）")
     if not groups["input"] and ctx.extra.get("labels_only"):

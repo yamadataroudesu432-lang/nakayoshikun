@@ -20,38 +20,41 @@ default_encodings = ["utf-8-sig", "cp932"]
 patterns = ["抽出roid君1号_jpxquote_*.xlsx"]
 sheet = "JPX株価_現在値"
 required = true
+# jpxquote が無い日は jpx 日報（前場・後場の4本値）で代用する（中身の日付は照合ゲートで確かめる）
+fallback = "labels_daily"
 multi = true
 loader = "quote_today"
 layout = "quote_today"
 
 [limit_master]
-patterns = ["jax_全銘柄_デイ*.csv"]
+patterns = ["jax_JAX_全銘柄_デイ*.csv", "jax_全銘柄_デイ*.csv"]
 required = true
 loader = "limit_master"
 layout = "limit_master"
 
 [pts_night]
-patterns = ["pts_Japannext_*_FSA四本値_夜*.csv", "pts_Japannext_*売買代金別*.csv"]
-encodings = ["cp932", "utf-8-sig"]
+patterns = ["pts_Japannext_*_FSA四本値_夜.csv", "pts_FSA四本値_夜.csv"]
+encodings = ["utf-8-sig", "cp932"]
 required = true
 loader = "pts_night"
 layout = "pts"
 
 [pts_day]
-patterns = ["pts_Japannext_*_FSA四本値_昼*.csv"]
-encodings = ["cp932", "utf-8-sig"]
+# 昼U（DAYU、値幅2倍）・昼X は使わない（設計書 3.1）
+patterns = ["pts_Japannext_*_FSA四本値_昼.csv", "pts_FSA四本値_昼.csv"]
+encodings = ["utf-8-sig", "cp932"]
 required = true
 loader = "pts_day"
 layout = "pts"
 
 [short_sale_jax_night]
-patterns = ["jax_空売り規制トリガー抵触_ナイト*.csv"]
+patterns = ["jax_JAX_空売り規制トリガー抵触_ナイト*.csv", "jax_空売り規制トリガー抵触_ナイト*.csv"]
 required = true
 loader = "short_sale"
 layout = "short_sale_jax"
 
 [short_sale_jax_day]
-patterns = ["jax_空売り規制トリガー抵触_デイ*.csv", "jax_空売り規制トリガー_デイ*.csv"]
+patterns = ["jax_JAX_空売り規制トリガー抵触_デイ*.csv", "jax_空売り規制トリガー抵触_デイ*.csv"]
 required = false
 loader = "short_sale"
 layout = "short_sale_jax"
@@ -115,7 +118,7 @@ loader = "margin"
 layout = "margin_balance"
 
 [lending_restriction]
-patterns = ["jax_PTS信用取引禁止銘柄*.csv"]
+patterns = ["jax_JAX_PTS信用取引禁止銘柄*.csv", "jax_PTS信用取引禁止銘柄*.csv"]
 required = false
 loader = "margin"
 layout = "lending_restriction"
@@ -161,5 +164,6 @@ patterns = [
   "*DAYU*", "*銘柄ディレクトリ_昼*",
   "jpx_売買代金ランキング*",
   "odx_*", "jsda_*", "exstats_*", "offexch_*", "pts_全銘柄*",
-  "merge*", "jquote*", "jpxnews*", "pricerange*", "jax_全銘柄_ナイト*",
+  "merge*", "jquote*", "jpxnews*", "pricerange*", "jax_全銘柄_ナイト*", "jax_JAX_全銘柄_ナイト*",
+  "*FSA四本値_昼U*", "*FSA四本値_昼X*", "*FSA四本値_JGB*",
 ]

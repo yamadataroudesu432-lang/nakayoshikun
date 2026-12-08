@@ -1,20 +1,21 @@
 # jpx_日報_株式相場表.csv（cp932、4,456行×19列。日付列なし → ファイル名の日付）
-# 基準値段＝後場終値−前日比。要確認: 見出し
+# 基準値段＝後場終値−前日比。実ファイル: 証券コード,銘柄名,市場,業種,注記,売買単位,前場始値…後場終値,最終気配,前日比,VWAP,売買高(千株),売買代金(千円)
+# 後場が無い銘柄（前場のみ約定）は後場終値が空になる
 name = "labels_daily"
 min_rows = 3000
 header_search_rows = 15
 [columns.code]
-aliases = ["コード", "銘柄コード"]
+aliases = ["証券コード", "コード", "銘柄コード"]
 type = "code"
 required = true
 [columns.am_open]
-aliases = ["前場始値", "始値"]
+aliases = ["前場始値"]
 type = "price"
 [columns.am_high]
-aliases = ["前場高値", "高値"]
+aliases = ["前場高値"]
 type = "price"
 [columns.am_low]
-aliases = ["前場安値", "安値"]
+aliases = ["前場安値"]
 type = "price"
 [columns.pm_high]
 aliases = ["後場高値"]
@@ -30,3 +31,25 @@ required = true
 aliases = ["前日比"]
 type = "number"
 required = true
+[columns.pm_open]
+aliases = ["後場始値"]
+type = "price"
+[columns.am_close]
+aliases = ["前場終値"]
+type = "price"
+[columns.name]
+aliases = ["銘柄名"]
+[columns.market]
+aliases = ["市場"]
+[columns.sector33]
+aliases = ["業種"]
+[columns.value]
+aliases = ["売買代金(千円)"]
+type = "number"
+scale = 1000
+min = 0
+[columns.volume]
+aliases = ["売買高(千株)"]
+type = "number"
+scale = 1000
+min = 0

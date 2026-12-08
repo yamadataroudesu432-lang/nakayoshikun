@@ -1,15 +1,16 @@
 # pts_Japannext_<日付>_FSA四本値_夜.csv／_昼.csv（cp932、1,072行×17列）
-# 要確認: 実ファイルの見出し（英語か日本語か）。下の別名は推定。
+# 実ファイル（2026-12-07）で確認: sector,seccode,trading_unit,fullname,open,high,low,close,change,vwap,
+# trading_volume,trading_value,section,stock_type,fund_type,origin（Japannext_ 版は先頭に 証券コード）
 name = "pts"
 min_rows = 100
 max_bad_ratio = 0.02
 
 [columns.code]
-aliases = ["銘柄コード", "コード", "証券コード", "symbol", "Symbol", "code", "Code"]
+aliases = ["seccode", "銘柄コード", "コード", "証券コード", "symbol", "Symbol", "code", "Code"]
 type = "code"
 required = true
 [columns.name]
-aliases = ["銘柄名", "銘柄", "name", "Name"]
+aliases = ["fullname", "銘柄名", "銘柄", "name", "Name"]
 [columns.open]
 aliases = ["始値", "open", "Open"]
 type = "price"
@@ -27,12 +28,12 @@ required = true
 aliases = ["VWAP", "vwap", "売買高加重平均価格"]
 type = "price"
 [columns.value]
-aliases = ["売買代金", "売買代金(円)", "turnover", "Turnover", "value", "trading_value"]
+aliases = ["trading_value", "売買代金", "売買代金(円)", "turnover", "Turnover", "value"]
 type = "number"
 required = true
 min = 0
 [columns.volume]
-aliases = ["売買高", "出来高", "volume", "Volume"]
+aliases = ["trading_volume", "売買高", "出来高", "volume", "Volume"]
 type = "number"
 min = 0
 [columns.prev_close]

@@ -1,8 +1,8 @@
 # jax_PTS信用取引禁止銘柄.csv（cp932、70行×5列）
 name = "lending_restriction"
 [columns.code]
-aliases = ["コード", "銘柄コード", "symbol"]
+aliases = ["symbol", "コード", "銘柄コード"]
 type = "code"
 required = true
 [columns.text]
-aliases = ["理由", "規制理由", "措置内容", "内容"]
+aliases = ["reason", "理由", "規制理由", "措置内容", "内容"]

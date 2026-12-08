@@ -1,11 +1,11 @@
 # jpx_立会外分売.csv（cp932、8行×6列）
 name = "distribution"
 [columns.code]
-aliases = ["コード", "銘柄コード"]
+aliases = ["証券コード", "コード", "銘柄コード"]
 type = "code"
 required = true
 [columns.date]
-aliases = ["実施日", "分売実施日", "実施予定日"]
+aliases = ["実施日_実施日", "実施日", "分売実施日", "実施予定日"]
 type = "datetime"
 [columns.text]
-aliases = ["目的", "分売の目的", "分売価格"]
+aliases = ["分売目的_分売目的", "目的", "分売の目的"]

@@ -1,12 +1,13 @@
 # jpx_新規上場銘柄一覧.csv
 name = "listing"
+allow_empty_code = true
 [columns.code]
-aliases = ["コード", "銘柄コード"]
+aliases = ["証券コード", "コード", "銘柄コード"]
 type = "code"
 required = true
 [columns.date]
-aliases = ["上場日", "上場予定日"]
+aliases = ["上場日 （上場承認日）_上場日 （上場承認日）", "上場日", "上場予定日"]
 type = "datetime"
 required = true
 [columns.text]
-aliases = ["市場区分", "市場"]
+aliases = ["コード_市場区分", "市場区分", "市場"]
