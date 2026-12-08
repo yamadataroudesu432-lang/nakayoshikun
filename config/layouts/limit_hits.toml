@@ -2,6 +2,9 @@
 # 実ファイル（2026-12-07）: 日付(date),銘柄コード(code),ストップ情報種別(type of closing price),ストップ配分連続日
 name = "limit_hits"
 min_rows = 0
+# 日々の件数が大きく変わる一覧なので、前営業日比の行数チェック（L5）はしない
+row_warn_ratio = 0
+row_stop_ratio = 0
 allow_empty_code = true     # 該当なしの日は「日付だけの1行」になる
 
 [columns.code]

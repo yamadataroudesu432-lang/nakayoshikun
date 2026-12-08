@@ -47,7 +47,7 @@ def load_pts(ctx, logical: str) -> pd.DataFrame:
     if logical == "pts_night" and master is not None and df["close"].notna().any():
         m = df[["code", "close"]].merge(master[["code", "base_px"]], on="code")
         dev = (m["close"] / m["base_px"] - 1).abs().median() if len(m) else float("nan")
-        lim = ctx.cfg["gates"].get("pts_night_close_dev_max", 0.03)
+        lim = ctx.cfg["gates"].get("pts_night_close_dev_max", 0.015)   # 正しい日 0.56%（12/04）、別の日 2.3%（10/21 の名前なし）
         ok = not (dev > lim)
         ctx.gate("date_gate:pts_night", "ok" if ok else "warn",
                  f"{fi.name}: 夜間終値と翌日基準値段のずれ（中央値）{dev:.2%}（{len(m)}銘柄）")

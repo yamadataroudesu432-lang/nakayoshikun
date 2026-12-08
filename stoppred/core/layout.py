@@ -261,7 +261,7 @@ def apply_layout(raw: pd.DataFrame, spec: LayoutSpec, *, logical: str, file: str
         ratio = rows / prev_rows
         if ratio < spec.row_stop_ratio:
             raise fail(f"行数 {rows} が前営業日 {prev_rows} の {ratio:.0%}（{spec.row_stop_ratio:.0%} 未満）")
-        if abs(ratio - 1) > spec.row_warn_ratio:
+        if spec.row_warn_ratio > 0 and abs(ratio - 1) > spec.row_warn_ratio:
             warnings.append(f"[{logical}] 行数 {rows} が前営業日 {prev_rows} の {ratio:.0%}")
 
     # L6: 値の検算

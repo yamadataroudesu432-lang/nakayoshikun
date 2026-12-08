@@ -27,7 +27,7 @@ pytestmark = pytest.mark.skipif(not (RAW / "jax_JAX_全銘柄_デイ.csv").exist
 def loaded():
     inv = discover(RAW, ROOT / "config" / "sources.toml")
     assert inv.missing_required() == []
-    only = [k for k in LOAD_ORDER if k != "pts_day"]
+    only = [k for k in LOAD_ORDER if k not in ("pts_day", "short_sale_jpx")]   # どちらも 12/07 分しか無い（E10）
     return load_all(inv, "2026-12-07", config_dir=ROOT / "config",
                     layout_dir=ROOT / "config" / "layouts", only=only)
 
@@ -35,6 +35,14 @@ def loaded():
 def test_build_stops_on_day_pts_of_wrong_date(tmp_path):
     with pytest.raises(DateGateError, match="pts_day"):
         build("2026-12-07", RAW, root=ROOT, history_dir=tmp_path)
+
+
+def test_short_sale_jpx_sheet_of_other_day_is_not_read():
+    """空売り（JPX xls）のシートは 1207 だけ。相場日 12/04 のシート 1204 が無いので読まずに止める（答えの日の混入を防ぐ）。"""
+    inv = discover(RAW, ROOT / "config" / "sources.toml")
+    with pytest.raises(DateGateError, match="1204"):
+        load_all(inv, "2026-12-07", config_dir=ROOT / "config", layout_dir=ROOT / "config" / "layouts",
+                 only=["limit_master", "short_sale_jpx"])
 
 
 def test_quote_from_daily_report_matches_master(loaded):

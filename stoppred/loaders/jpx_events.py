@@ -85,8 +85,14 @@ def load(ctx, logical: str) -> pd.DataFrame:
     if logical == "ex_rights":
         df = _ex_rights(ctx, logical)
     else:
-        fi = ctx.inventory.get(logical)[0]
-        df = ctx.apply(logical, ctx.read_raw(fi, logical), fi, check_known=False).df.copy()
+        from dataclasses import replace
+        files = ctx.inventory.get(logical)
+        spec = ctx.layout(logical)
+        if len(files) > 1:
+            spec = replace(spec, min_rows=0)          # 分かれた表（_1・_2）は1本ずつだと行数が少ない
+        df = pd.concat([ctx.apply(logical, ctx.read_raw(fi, logical), fi, spec=spec,
+                                  check_known=False, check_rows=len(files) == 1).df
+                        for fi in files], ignore_index=True)
     if logical == "halt":
         df = _halt_times(df)
     df["event"] = logical

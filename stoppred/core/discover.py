@@ -67,6 +67,9 @@ class Inventory:
                 for f in fs:
                     lines.append(f"✓ {k:22s} {f.name}  md5={f.md5}  {f.size:,}B")
             else:
+                if s.fallback and self.files.get(s.fallback):
+                    lines.append(f"⚠ {k:22s} （ファイルなし → {s.fallback} で代用）")
+                    continue
                 mark = "✗" if s.required else "⚠"
                 lines.append(f"{mark} {k:22s} （ファイルなし{'・必須' if s.required else ''}）")
         for dropped, kept in self.duplicates:
