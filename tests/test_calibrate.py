@@ -55,3 +55,22 @@ def test_calibrate_from_records(tmp_path):
     ex = res.extra.set_index("key")
     assert ex.loc["reference_rate", "n"] == 83
     assert round(float(ex.loc["reference_rate", "rate_new"]), 3) == 0.024
+
+
+def test_calibrate_from_backtest_rows(tmp_path):
+    """backtest の rows.csv から較正できる。値幅表代用の行と結果なし（－）は数えない。"""
+    import pandas as pd
+    from stoppred.evaluate.calibrate import history_from_backtest, run_calibrate
+    rows = pd.DataFrame({
+        "date": ["2026-11-04"] * 4, "direction": ["up", "up", "down", "up"],
+        "code": ["1001", "1002", "1003", "1004"], "conditions": ["①③", "③", "④", "③"],
+        "r": [1.0, 0.3, 0.1, 0.3], "mark": ["◎", "×", "－", "☆"],
+        "reference": [False] * 4, "pts_session": ["night"] * 4,
+        "price_table_substitute": [False, False, False, True],
+    })
+    p = tmp_path / "rows.csv"
+    rows.to_csv(p, index=False, encoding="utf-8-sig")
+    h = history_from_backtest(p)
+    assert list(h["code"]) == ["1001", "1002"] and list(h["reached"]) == [True, False]
+    res = run_calibrate(backtest_rows=p, write=False)
+    assert "2 件" in res.lines[0] or "条件該当 2 件" in res.lines[0]
