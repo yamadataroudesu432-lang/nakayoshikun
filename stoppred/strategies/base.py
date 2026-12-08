@@ -58,7 +58,7 @@ class StrategyConfig:
     entry: str = ""
     exit: str = ""
     output_sheets: list[str] = field(default_factory=list)
-    params: dict[str, Any] = field(default_factory=dict)   # rules.toml 等から渡す閾値
+    params: dict[str, Any] = field(default_factory=dict)   # strategies/<name>.toml の判定の閾値（B）
     raw: dict[str, Any] = field(default_factory=dict)      # toml の全体
 
 

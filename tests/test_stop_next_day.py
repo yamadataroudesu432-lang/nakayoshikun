@@ -1,0 +1,237 @@
+"""翌日S高S安パターン（B）。見本の特徴量表（tests/b_sample.py）と A の合成データで確かめる。
+
+実データ（予想記録680件・tests/fixtures/2026-12-07/）が届いたら、確度の再現率 90% 以上のテストを有効にする。
+"""
+import copy
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from b_sample import row, sample_features, table
+from conftest import FIXTURES
+from stoppred.strategies.base import LABEL_COLUMNS, PREDICTION_COLUMNS
+from stoppred.strategies.registry import StrategyNotFound, available, load_config, load_strategy
+from stoppred.strategies.stop_next_day import rank as R
+from stoppred.strategies.stop_next_day.reason import fmt_man, fmt_price
+from stoppred.strategies.stop_next_day.rules import RuleConfigError, check_params, confidence_of
+
+
+@pytest.fixture
+def st():
+    return load_strategy("stop_next_day")
+
+
+@pytest.fixture
+def pred(st):
+    return st.score(st.select(sample_features(), st.cfg), st.cfg)
+
+
+def by(pred, d, code):
+    return pred.loc[(pred.direction == d) & (pred.code == code)].iloc[0]
+
+
+# ---------------- registry ----------------
+def test_registry_loads_toml():
+    cfg = load_config("stop_next_day")
+    assert cfg.n == 10 and cfg.horizon_days == 1 and cfg.directions == ["up", "down"]
+    assert "conditions" in cfg.params and "universe" not in cfg.params
+    assert "stop_next_day" in available()
+
+
+def test_registry_override_and_missing():
+    st = load_strategy("stop_next_day", overrides={"n": 3})
+    assert st.cfg.n == 3
+    with pytest.raises(StrategyNotFound):
+        load_strategy("no_such_strategy")
+
+
+# ---------------- 範囲チェック（E21） ----------------
+@pytest.mark.parametrize("path,value", [
+    (("conditions", "c1_r_min"), 5.0),
+    (("confidence", "mid_r_min"), 1.5),          # top より大きい
+    (("hit_rate", "day_pts_factor"), 2.0),
+    (("ranking", "sector_cap"), 0),
+    (("conditions", "c3_material"), "both"),
+])
+def test_check_params_rejects(path, value):
+    p = copy.deepcopy(load_config("stop_next_day").params)
+    p[path[0]][path[1]] = value
+    with pytest.raises(RuleConfigError):
+        check_params(p)
+
+
+def test_check_params_rejects_unsorted_bands():
+    p = copy.deepcopy(load_config("stop_next_day").params)
+    p["hit_rate"]["r_bands"].reverse()
+    with pytest.raises(RuleConfigError):
+        check_params(p)
+
+
+# ---------------- 条件と確度 ----------------
+def test_conditions(pred):
+    assert by(pred, "up", "4498").conditions == "①②③"
+    assert by(pred, "up", "1887").conditions == "①③"
+    assert by(pred, "up", "3858").conditions == "②③・配分"
+    assert by(pred, "up", "657A").conditions == "③"
+    assert by(pred, "down", "2354").conditions == "②④"
+    assert by(pred, "down", "7003").conditions == "④"
+
+
+def test_confidence(pred):
+    assert by(pred, "up", "4498").confidence == "◎"
+    assert by(pred, "up", "1887").confidence == "◎"       # ①を含む
+    assert by(pred, "up", "3858").confidence == "◎"       # 配分
+    assert by(pred, "up", "657A").confidence == "△"
+    assert by(pred, "up", "7007").confidence == "○"       # r ≥ 0.50
+    assert by(pred, "down", "2354").confidence == "○"     # ②
+    assert by(pred, "down", "7003").confidence == "△"     # ④のみは必ず△
+
+
+def test_confidence_table():
+    cf = {"top_r_min": 1.0, "mid_r_min": 0.5}
+    assert confidence_of("③", 1.0, False, cf) == "◎"
+    assert confidence_of("③", 0.99, False, cf) == "○"
+    assert confidence_of("③", 0.49, False, cf) == "△"
+    assert confidence_of("②③", 0.0, False, cf) == "○"
+    assert confidence_of("④", 1.2, True, cf) == "△"
+
+
+def test_universe_outside_never_picked(pred):
+    assert "1306" not in set(pred.code)
+
+
+# ---------------- 到達率と順位 ----------------
+def test_hit_rate_formula():
+    h = load_config("stop_next_day").params["hit_rate"]
+    assert R.hit_rate("①③", 0.95, "night", h) == pytest.approx((0.625 + 0.440) / 2)
+    assert R.hit_rate("①②③", 1.0, "night", h) == pytest.approx((0.864 + 0.825) / 2)
+    assert R.hit_rate("③", 0.30, "day", h) == pytest.approx((0.268 + 0.155) / 2 * 0.5)
+    assert R.hit_rate("①④", 0.95, "night", h) == pytest.approx(0.440)    # 表に無い → r帯だけ
+    assert R.band_rate(-0.1, h) == 0.0
+
+
+def test_combo_min_n():
+    h = copy.deepcopy(load_config("stop_next_day").params["hit_rate"])
+    h["combo"]["③"]["n"] = 5
+    assert R.hit_rate("③", 0.30, "night", h) == pytest.approx(0.155)
+
+
+def test_order_and_columns(pred):
+    up = pred.loc[pred.direction == "up"]
+    assert list(up.code[:3]) == ["4498", "1887", "3858"]
+    assert list(up["rank"]) == list(range(1, len(up) + 1))
+    assert up.hit_rate.iloc[0] > up.hit_rate.iloc[1]
+    assert set(PREDICTION_COLUMNS) <= set(pred.columns)
+
+
+def test_sector_cap(pred):
+    up = pred.loc[pred.direction == "up"]
+    assert "9999" not in set(up.code)                     # 4つ目の情報・通信業
+    assert (up.sector == "情報・通信業").sum() == 3
+
+
+def test_reference_fill(st, pred):
+    up = pred.loc[pred.direction == "up"]
+    refs = up.loc[up.reference]
+    assert len(up) == 8                                   # 条件5 + 参考3（業種上限で1002 は落ちない）
+    assert list(refs.code) == ["1001", "1002", "1003"]
+    assert (refs.confidence == "参考").all() and refs.name.str.endswith("（参考）").all()
+    assert refs.hit_rate.max() < up.loc[~up.reference].hit_rate.min()
+    assert up.loc[~up.reference, "rank"].max() < refs["rank"].min()
+    assert st.few_candidates
+
+
+def test_deterministic(st):
+    f = sample_features()
+    a = st.score(st.select(f, st.cfg), st.cfg)
+    b = st.score(st.select(f.sample(frac=1, random_state=3), st.cfg), st.cfg)
+    pd.testing.assert_frame_equal(a, b)
+
+
+def test_n_limits(st):
+    rows = [row(f"{2000 + i}", sector33=f"業種{i}", r_up=0.3 + i * 0.01,
+                material_good=True, pts_traded=True) for i in range(15)]
+    p = st.score(st.select(table(rows), st.cfg), st.cfg)
+    up = p.loc[p.direction == "up"]
+    assert len(up) == 10 and not up.reference.any()
+    assert up.code.iloc[0] == "2014"
+
+
+# ---------------- 補助スコア ----------------
+def test_scorer_plugin(tmp_path, st):
+    (tmp_path / "boost.py").write_text(
+        "def score(row, direction):\n    return 1.0 if row['code'] == '657A' else 0.0\n", encoding="utf-8")
+    (tmp_path / "broken.py").write_text(
+        "def score(row, direction):\n    raise RuntimeError('x')\n", encoding="utf-8")
+    cfg = copy.deepcopy(st.cfg)
+    cfg.params["scorers"] = {"boost": 0.9, "broken": 0.1, "missing": 0.1}
+    warns = []
+    res = R.rank(st.select(sample_features(), cfg), cfg, warns, plugins_dir=tmp_path)
+    up = res.loc[res.direction == "up"]
+    assert up.code.iloc[0] == "657A"
+    assert any("broken" in w for w in warns) and any("missing" in w for w in warns)
+
+
+# ---------------- 理由文 ----------------
+def test_reason(pred):
+    assert by(pred, "up", "1887").reason == "【個別要因】①③。r=+0.950、PTS 574円（代金1,520万円）"
+    assert by(pred, "up", "3858").reason.endswith("、好材料: 上方修正")
+    assert by(pred, "up", "7007").reason.startswith("【個別要因】③。r=+0.600、日中PTS 780円")
+    assert by(pred, "up", "1003").reason == "【参考】条件外。r=+0.050、PTS約定なし"
+    assert by(pred, "up", "1887").function == "pick_up ①③（v4）"
+
+
+def test_formatters():
+    assert fmt_price(578) == "578" and fmt_price(1234.0) == "1,234" and fmt_price(10.5) == "10.5"
+    assert fmt_man(15_200_000) == "1,520" and fmt_man(4_999) == "0" and fmt_man(5_000) == "1"
+
+
+# ---------------- 正解ラベル ----------------
+def test_label(st):
+    p = pd.DataFrame({"direction": ["up", "up", "up", "up", "down", "up"],
+                      "code": ["A1", "A2", "A3", "A4", "B1", "C1"],
+                      "stop": [578.0, 2190.0, 120.0, 120.0, 600.0, 100.0]})
+    after = pd.DataFrame({
+        "code": ["A1", "A2", "A3", "A4", "B1"],
+        "trade_date": pd.Timestamp("2026-12-08"),
+        "prev_close": [498.0, 1790.0, 100.0, 100.0, 700.0],
+        "open": [500.0, 1800.0, 100.0, 100.0, 690.0],
+        "high": [578.0, 2190.0, 110.0, 100.0, 700.0],
+        "low": [490.0, 1790.0, 99.0, 95.0, 600.0],
+        "close": [578.0, 2000.0, 101.0, 100.0, 600.0],
+    })
+    lab = st.label(p, after).set_index("code")
+    assert list(lab.loc[["A1", "A2", "A3", "A4", "B1", "C1"], "mark"]) == ["◎", "☆", "〇", "×", "◎", "－"]
+    assert lab.loc["A1", "pnl_100"] == pytest.approx(8000)
+    assert lab.loc["B1", "pnl_100"] == pytest.approx(10000)      # S安は下がれば利益
+    assert lab.loc["A2", "return"] == pytest.approx(2000 / 1790 - 1)
+    assert bool(lab.loc["A2", "reached"]) and not bool(lab.loc["A3", "reached"])
+    assert not bool(lab.loc["C1", "reached"])
+    assert set(LABEL_COLUMNS) <= set(lab.reset_index().columns)
+
+
+# ---------------- A の合成データを通す（合流の予行） ----------------
+def test_with_synth_features(synth_features, st):
+    p = st.score(st.select(synth_features.table, st.cfg), st.cfg)
+    up = p.loc[p.direction == "up"]
+    assert up.code.iloc[0] == "7001" and up.confidence.iloc[0] == "◎"
+    for code in ("7004", "7005", "7006", "7011"):              # universe 外
+        assert code not in set(p.code)
+    assert len(up) == 10 and len(p.loc[p.direction == "down"]) == 10
+
+
+# ---------------- 実データ（届いたら有効になる） ----------------
+RECORDS = FIXTURES / "records" / "予想記録.csv"
+
+
+@pytest.mark.skipif(not RECORDS.exists(), reason="予想記録680件（tests/fixtures/records/予想記録.csv）が未着")
+def test_confidence_reproduction_90pct(st):
+    rec = pd.read_csv(RECORDS, dtype=str)
+    rec = rec.dropna(subset=["条件", "r", "確度"])
+    rec = rec.loc[rec["確度"].isin(["◎", "○", "△"])]
+    cf = st.cfg.params["confidence"]
+    got = [confidence_of(c.replace("・配分", ""), float(r), "配分" in c, cf)
+           for c, r in zip(rec["条件"], rec["r"])]
+    rate = (pd.Series(got, index=rec.index) == rec["確度"]).mean()
+    assert rate >= 0.90, f"確度の再現率 {rate:.1%}"
