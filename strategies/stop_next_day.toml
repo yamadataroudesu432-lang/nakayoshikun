@@ -103,6 +103,16 @@ short_squeeze = 0.0         # 新C 取組比率
 lending_restricted = 0.0    # 新D 貸株枯渇
 prev_stop_follow = 0.0      # 新E 前日S高の翌日
 
+# 補助スコアごとの設定（plugins/<名前>.py の score に params として渡す）
+[scorer_params.sector_strength]
+top_n = 3                   # S高は前日比率の上位、S安は下位から何業種まで
+[scorer_params.short_squeeze]
+ratio_min = 1.0             # 取組比率（売残÷買残）がこれ以上
+short_change_min = 0.0      # かつ 売残前日比がこれより大きい
+[scorer_params.prev_stop_follow]
+follow = 1.0                # 前日終値S高 → S高側に +follow
+fade = 1.0                  # 前日ザラ場タッチだけ → S安側に +fade
+
 [judge]
 stop_tolerance = 0.001      # 終値・高値・安値がストップ値段と等しいとみなす差（円）
 lot = 100                   # シミュレーションの株数

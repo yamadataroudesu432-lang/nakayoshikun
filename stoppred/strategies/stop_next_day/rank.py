@@ -44,7 +44,7 @@ def hit_rate(combo: str, r: float, pts_session: str, h: dict[str, Any]) -> float
 
 
 # ---------------------------------------------------------------------------
-# 補助スコア（plugins/<名前>.py の score(row, direction) -> float）
+# 補助スコア（plugins/<名前>.py の score(row, direction, params) -> float）
 # ---------------------------------------------------------------------------
 def load_scorer(name: str, plugins_dir: Path = PLUGINS_DIR) -> Callable[..., float]:
     path = plugins_dir / f"{name}.py"
@@ -57,7 +57,8 @@ def load_scorer(name: str, plugins_dir: Path = PLUGINS_DIR) -> Callable[..., flo
 
 
 def scorer_points(c: pd.DataFrame, scorers: dict[str, float], warnings: list[str],
-                  plugins_dir: Path = PLUGINS_DIR) -> pd.Series:
+                  plugins_dir: Path = PLUGINS_DIR,
+                  scorer_params: dict[str, dict[str, Any]] | None = None) -> pd.Series:
     """有効な（加点幅が0でない）プラグインの加点を合計。例外は加点0でログに残し、予想は止めない。"""
     total = pd.Series(0.0, index=c.index)
     for name, weight in scorers.items():
@@ -68,11 +69,12 @@ def scorer_points(c: pd.DataFrame, scorers: dict[str, float], warnings: list[str
         except Exception as e:  # noqa: BLE001
             warnings.append(f"補助スコア {name} を読めないので加点0: {e}")
             continue
+        params = (scorer_params or {}).get(name, {})
         pts = []
         failed = 0
         for _, row in c.iterrows():
             try:
-                pts.append(float(fn(row, row["direction"])) * weight)
+                pts.append(float(fn(row, row["direction"], params)) * weight)
             except Exception:  # noqa: BLE001
                 pts.append(0.0)
                 failed += 1
@@ -112,7 +114,8 @@ def rank(candidates: pd.DataFrame, cfg, warnings: list[str] | None = None,
         float(h["reference_rate"]) if ref else hit_rate(cb, r, s, h)
         for cb, r, s, ref in zip(c["combo"], c["r"], c["pts_session"], c["reference"])
     ]
-    c["bonus"] = scorer_points(c.loc[~c["reference"]], p.get("scorers", {}), warnings, plugins_dir) \
+    c["bonus"] = scorer_points(c.loc[~c["reference"]], p.get("scorers", {}), warnings, plugins_dir,
+                              p.get("scorer_params", {})) \
         .reindex(c.index).fillna(0.0)
     c["score"] = (c["hit_rate"] + c["bonus"]).clip(0.0, 1.0)
     c["_pv"] = c["pts_value"].fillna(-1.0)

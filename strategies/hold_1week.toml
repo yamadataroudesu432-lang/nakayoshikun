@@ -1,0 +1,35 @@
+# 1週間保有の予想（将来追加。雛形だけ。設計書 13.1・13.3）
+# 実装（stoppred/strategies/hold_1week/ の STRATEGY）はまだ無いので、registry は読み込まない。
+# 足す手順: 1) この toml を埋める 2) stoppred/strategies/hold_1week/__init__.py に select/score/label/reason
+#           3) python -m stoppred backtest --strategy hold_1week --from … --to … で検証
+#           4) 出力は out/YYYY-MM-DD/hold_1week/。erume は JSON の strategy 項目でテンプレートを選ぶ
+
+name = "hold_1week"
+title = "1週間保有"
+horizon_days = 5              # 5営業日後の終値で判定
+directions = ["up"]
+n = 10
+features = ["price", "sector", "supply"]
+label = "return_over_horizon" # 5営業日後の終値で騰落率
+rank = "expected_return"      # 期待騰落率など（パターン側で定義）
+entry = "next_open"           # 翌日始値で建て
+exit = "close_after_horizon"  # 5営業日後の終値で決済
+rule_version = "draft"
+output_sheets = ["予想記録", "集計", "説明"]
+
+[universe]
+# core/universe.py（A）が読む。stop_next_day と同じ考え方で、売買代金の下限などを足す想定
+markets_include = ["プライム", "スタンダード", "グロース"]
+markets_exclude = ["外国", "ETF", "ETN", "REIT", "インフラ", "PRO Market", "出資", "ベンチャー"]
+pts_stock_type_include = []
+min_base_px = 100
+ipo_business_days = 10
+exclude_halted = true
+exclude_tob = true
+# min_value_yen = 100000000   # 売買代金1億円以上（A の universe.py に項目を足すときに相談）
+
+# ここから下はパターンの中身（実装を書くときに決める）
+[select]
+[score]
+[judge]
+lot = 100

@@ -161,9 +161,9 @@ def test_n_limits(st):
 # ---------------- 補助スコア ----------------
 def test_scorer_plugin(tmp_path, st):
     (tmp_path / "boost.py").write_text(
-        "def score(row, direction):\n    return 1.0 if row['code'] == '657A' else 0.0\n", encoding="utf-8")
+        "def score(row, direction, params=None):\n    return 1.0 if row['code'] == '657A' else 0.0\n", encoding="utf-8")
     (tmp_path / "broken.py").write_text(
-        "def score(row, direction):\n    raise RuntimeError('x')\n", encoding="utf-8")
+        "def score(row, direction, params=None):\n    raise RuntimeError('x')\n", encoding="utf-8")
     cfg = copy.deepcopy(st.cfg)
     cfg.params["scorers"] = {"boost": 0.9, "broken": 0.1, "missing": 0.1}
     warns = []
@@ -235,3 +235,41 @@ def test_confidence_reproduction_90pct(st):
            for c, r in zip(rec["条件"], rec["r"])]
     rate = (pd.Series(got, index=rec.index) == rec["確度"]).mean()
     assert rate >= 0.90, f"確度の再現率 {rate:.1%}"
+
+
+# ---------------- 同梱のプラグイン（新A・C・D・E） ----------------
+@pytest.mark.parametrize("name", ["sector_strength", "short_squeeze", "lending_restricted",
+                                  "prev_stop_follow"])
+def test_bundled_plugins_load(name):
+    fn = R.load_scorer(name)
+    assert fn(pd.Series({"code": "1"}), "up", {}) == 0.0
+
+
+def test_bundled_plugins_values():
+    p = load_config("stop_next_day").params["scorer_params"]
+    assert R.load_scorer("sector_strength")(pd.Series({"sector_rank_up": 2.0}), "up", p["sector_strength"]) == 1
+    assert R.load_scorer("sector_strength")(pd.Series({"sector_rank_down": 4.0}), "down", p["sector_strength"]) == 0
+    sq = R.load_scorer("short_squeeze")
+    assert sq(pd.Series({"short_long_ratio": 1.5, "short_change": 100.0}), "up", p["short_squeeze"]) == 1
+    assert sq(pd.Series({"short_long_ratio": 1.5, "short_change": -1.0}), "up", p["short_squeeze"]) == 0
+    assert R.load_scorer("lending_restricted")(pd.Series({"lending_restricted": True}), "up", {}) == 1
+    e = R.load_scorer("prev_stop_follow")
+    assert e(pd.Series({"closed_stop_high": True}), "up", p["prev_stop_follow"]) == 1
+    assert e(pd.Series({"touched_stop_high": True}), "down", p["prev_stop_follow"]) == 1
+
+
+def test_enabled_plugins_change_order(st):
+    cfg = copy.deepcopy(st.cfg)
+    cfg.params["scorers"]["lending_restricted"] = 0.9
+    f = sample_features()
+    f.loc[f.code == "657A", "lending_restricted"] = True
+    up = st.score(st.select(f, cfg), cfg).query("direction == 'up'")
+    assert up.code.iloc[0] == "657A"
+
+
+def test_hold_1week_template_is_not_registered():
+    cfg = load_config("hold_1week")
+    assert cfg.horizon_days == 5 and cfg.directions == ["up"]
+    assert "hold_1week" not in available()
+    with pytest.raises(StrategyNotFound):
+        load_strategy("hold_1week")
