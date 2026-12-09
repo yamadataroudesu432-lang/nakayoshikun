@@ -4,6 +4,7 @@
 同じ入力からは必ず同じ20銘柄が出る。設計の全体は [docs/設計書.md](docs/設計書.md)（第10章がこの説明書の元）。
 
 毎日やることは「データを日付フォルダに置く → predict を実行 → 大引け後に judge を実行」の3つだけ。
+抽出ロイド君（extractor-droid-no1）と同じ PC で動かすなら、データを置く手間は `collect` がやる（2章・7章）。
 
 ## 1. 初回の準備
 
@@ -16,11 +17,28 @@
 
 | 時刻（JST） | 操作 | コマンド |
 | --- | --- | --- |
-| 0:30〜6:30 | 抽出roid君1号の出力を `data/raw/<予想する日>/` に置き、最後に `_READY` を置く | — |
+| 前営業日 17:30 | 抽出ロイド君「ストップ予想 大引け後」（自動トリガー） | — |
+| 5:30 | 抽出ロイド君「ストップ予想 予想直前」（自動トリガー。前営業日の夜間PTSが出るまで待つ） | — |
+| 6:00 | 抽出ロイド君の取得記録から `data/raw/<予想する日>/` を作り `_READY` を置く | `python -m stoppred collect --date 2026-12-08` |
 | 同上 | 予想を作る | `python -m stoppred predict --date 2026-12-08` |
-| 15:30〜21:00 | 当日分の jpxquote 2本を同じフォルダに追加 | — |
+| 17:30 | 抽出ロイド君「ストップ予想 大引け後」（当日の jpxquote。2時間前後） | — |
+| 19:00〜 | 当日の jpxquote・日報を同じフォルダに足す | `python -m stoppred collect --for judge --date 2026-12-08` |
 | 同上 | 答え合わせ | `python -m stoppred judge --date 2026-12-08` |
 | 週1回（土曜） | 到達率表の更新案を出す | `python -m stoppred calibrate` |
+
+抽出ロイド君とつながず手でファイルを置く場合は、`data/raw/<予想する日>/` に置いて最後に `_READY` を置けば collect は要らない（collect は手で置いたフォルダには触らない）。
+
+### collect（抽出ロイド君 → 予想日のフォルダ）
+抽出ロイド君は実行ごとに `output/manifest/<開始日時>_<モード>.json`（取得記録）を残す。collect はこれだけを頼りにする。
+原本のフォルダ名（保存した瞬間の日付）は見ないので、0時をまたいだ取得も1回分として扱える。zip にまとめる必要もない。
+
+- 予想日 T の前営業日 D の 15:30 以降に始まり、T の 8:30 までに終わった取得を使う（それより後の取得は答えが混ざるので使わない）。
+- 同じファイルの版違い（`__HHMMSS_xxxxxxxx` 付き）は新しい方だけ。`config/sources.toml` の論理名に当たるものだけをコピーする。
+- D の 16:30 以降に取った `jax_JAX_全銘柄_ナイト.csv` があれば、T のマスター（limit_master）に固定する（`collect.json` の `pins`）。夜間の取引が始まった後のナイトは基準値段＝D の終値で、T の値幅表として使える。
+- 「ストップ予想 予想直前」の取得記録が無ければ `_READY` を置かない（`--wait-min` の間は待つ）。必須ファイルが欠けていても `_READY` は置き、predict に理由を書かせる。
+- `--for judge` は T の 15:30 以降の取得から当日の jpxquote・日報だけを足す。予想に使った同じ名前のファイルは上書きせず `__judge` を付けて置く。
+- 設定は `config/collect.toml`。抽出ロイド君の output の場所は `extractor_out`（既定 `../extractor-droid-no1/output`）か環境変数 `STOPPRED_EXTRACTOR_OUT` か `--extractor-out`。
+- 集めた結果は `data/raw/<日付>/collect.json`（どの取得記録のどのファイルを使ったか・抽出ロイド君の警告）に残る。
 
 抽出roid君1号の出力名や列が変わったときは、本番の前に `python -m stoppred check-layout --raw <フォルダ>` で検査する。
 
@@ -28,7 +46,7 @@
 
 | ファイル | 中身 |
 | --- | --- |
-| `predict.json` | 予想20銘柄（erume が読む。形は `schemas/predict.schema.json`） |
+| `predict.json` | 予想20銘柄（erume の `scripts/from_predictor.py` が読み、的中記録ブックの予想記録シートに書く。形は `schemas/predict.schema.json`） |
 | `predict.xlsx` | 7シート（予想記録・提供スペース・集計・ストップ高予想・ストップ安予想・シミュレート結果・説明） |
 | `judge.json` / `judge.xlsx` | ◎☆〇×・騰落率・100株損益を付けたもの |
 | `run.log` | 使ったファイル名・md5・相場日・universe 件数・各ゲート（✓／⚠／✗）・警告・予想の一覧 |
@@ -77,15 +95,18 @@ calibrate は `out/calibrate_*.toml`（更新案）と `out/calibrate_*_compare.
 
 | スクリプト | いつ | 中身 |
 | --- | --- | --- |
-| `daily_predict.sh` / `.bat` | 平日 6:00 | `data/raw/<今日>/_READY` を最大30分待ってから predict（`WAIT_MIN` で変更） |
-| `daily_judge.sh` / `.bat` | 平日 16:00 | judge（当日分の jpxquote が入っていること） |
+| `daily_predict.sh` / `.bat` | 平日 6:00 | collect（「予想直前」の終わりを最大30分待つ。`WAIT_MIN`）→ predict。手で置く運用は `COLLECT=0` で `_READY` だけ待つ |
+| `daily_judge.sh` / `.bat` | 平日 19:00 | collect --for judge（「大引け後」の jpxquote の終わりを最大150分待つ。`JUDGE_WAIT_MIN`）→ judge |
+
+抽出ロイド君側は、設定「自動取得と営業日」の「時刻ごとのモード」（`trigger_plan`）に `[["05:30", "batch_stop_pre"], ["17:30", "batch_stop"]]` を入れて `python app.py` を起動しておく（またはタスク スケジューラから `python cli.py run --mode batch_stop_pre` と `--mode batch_stop`）。
+erume 側は、朝 6:30 に `node scripts/deliver.mjs --kind morning --from-predictor --wait-min 10 --register --approval-dir logs`、夜 20:00 に `--kind result --from-predictor --wait-min 90 …` を流すと、_DONE / _JUDGED を待って予想記録シート・配信画像を作り、7:00 / 22:00 の一斉配信を登録する（erume の README「仲良し君の予想から自動で配信」）。judge.json には答え合わせの4本値（prev_close・open・high・low・close）も載せ、erume が「一時S高（○円）」などを書くのに使う。
 
 Linux / macOS は `scripts/crontab.example` を `crontab -e` に貼り、パスを置き換える（土曜の calibrate も入っている）。
 Windows はタスク スケジューラに登録する。コマンド プロンプトで次のように実行する（パスは置き換える）。
 
 ```
 schtasks /Create /TN "仲良し君 予想" /TR "C:\path\to\nakayoshikun\scripts\daily_predict.bat" /SC WEEKLY /D MON,TUE,WED,THU,FRI /ST 06:00
-schtasks /Create /TN "仲良し君 答え合わせ" /TR "C:\path\to\nakayoshikun\scripts\daily_judge.bat" /SC WEEKLY /D MON,TUE,WED,THU,FRI /ST 16:00
+schtasks /Create /TN "仲良し君 答え合わせ" /TR "C:\path\to\nakayoshikun\scripts\daily_judge.bat" /SC WEEKLY /D MON,TUE,WED,THU,FRI /ST 19:00
 ```
 
 初回の較正は、過去の運用の予想記録からもできる:

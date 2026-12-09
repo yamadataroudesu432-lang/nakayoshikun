@@ -19,8 +19,9 @@ import pandas as pd
 from stoppred.strategies.base import LABEL_COLUMNS
 
 NO_RESULT = "－"
-# LABEL_COLUMNS の後ろに足して返す列（judge.xlsx の表示用。足すのは契約上自由）
-DETAIL = ("prev_close", "close", "high", "low")
+# LABEL_COLUMNS の後ろに足して返す列（judge.xlsx・judge.json の表示用。足すのは契約上自由）
+# judge.json にも載せ、erume（scripts/from_predictor.py）が「一時S高」などの結果や損益表に使う。
+DETAIL = ("prev_close", "open", "high", "low", "close")
 
 
 def label(prediction: pd.DataFrame, prices_after: pd.DataFrame, judge_cfg: dict[str, Any]
@@ -36,6 +37,7 @@ def label(prediction: pd.DataFrame, prices_after: pd.DataFrame, judge_cfg: dict[
     prev = m["prev_close"].astype(float).to_numpy()
     high = m["high"].astype(float).to_numpy()
     low = m["low"].astype(float).to_numpy()
+    opn = m["open"].astype(float).to_numpy()
     have = ~(np.isnan(close) | np.isnan(prev))
 
     with np.errstate(invalid="ignore", divide="ignore"):
@@ -51,6 +53,6 @@ def label(prediction: pd.DataFrame, prices_after: pd.DataFrame, judge_cfg: dict[
         "direction": m["direction"], "code": m["code"], "mark": mark,
         "return": np.where(have, ret, np.nan), "pnl_100": np.where(have, pnl, np.nan),
         "reached": np.isin(mark, ["◎", "☆"]),
-        "prev_close": prev, "close": close, "high": high, "low": low,
+        "prev_close": prev, "open": opn, "high": high, "low": low, "close": close,
     })
     return out[list(LABEL_COLUMNS) + [c for c in DETAIL if c not in LABEL_COLUMNS]]
