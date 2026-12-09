@@ -113,6 +113,7 @@ schtasks /Create /TN "仲良し君 答え合わせ" /TR "C:\path\to\nakayoshikun
 
 初回の較正は、過去の運用の予想記録からもできる:
 `python -m stoppred calibrate --records tests/fixtures/records/予想記録.csv --from 2026-10-09`
+（予想記録と提供スペースの CSV が1本につながったファイルを渡しても、予想記録の部分だけを読む）
 
 ## 8. テスト
 

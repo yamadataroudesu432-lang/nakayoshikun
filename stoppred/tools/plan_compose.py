@@ -24,6 +24,7 @@ import pandas as pd
 from stoppred.core.calendar import Calendar
 from stoppred.core.discover import discover
 from stoppred.core.io_utils import read_csv_raw
+from stoppred.evaluate.calibrate import read_records_csv
 from stoppred.features import ROOT
 
 DATE_IN_NAME = re.compile(r"(20\d\d-\d\d-\d\d)")
@@ -188,7 +189,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--write", action="store_true")
     a = ap.parse_args(argv)
     cal = Calendar.load(ROOT / "config" / "holidays.csv")
-    rec = pd.read_csv(a.records, dtype=str, encoding="utf-8-sig") if Path(a.records).exists() else None
+    rec = read_records_csv(a.records) if Path(a.records).exists() else None
     idx = index_folders(Path(a.raw_root), rec, cal)
     table, report = plan(idx, cal, date.fromisoformat(a.start), date.fromisoformat(a.end))
     rep = pd.DataFrame(report)

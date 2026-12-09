@@ -10,6 +10,8 @@ out/calibrate_<パターン>_<最終日>.toml（設計書 10.3） に書く。�
 """
 from __future__ import annotations
 
+import csv
+import io
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -76,13 +78,49 @@ def load_history(strategy: str, root: Path, start: str | None, end: str | None,
     return h
 
 
+def read_records_csv(path: str | Path) -> pd.DataFrame:
+    """予想記録 CSV を読む。2本の CSV が1本につながったファイルにも耐える。
+
+    実例（2026-12-08 の添付）: 予想記録.csv（18列）の最終行の末尾に、改行なしで
+    提供スペース_20261207.csv（BOM＋8列の見出し＋20行）がくっついていた。そのまま読むと
+    681行目が25列になり ParserError で止まる。途中の BOM と、見出しと同じ行（日付,方向,…）を
+    区切りとして分け、「予想ストップ値段」列を持つ表（＝予想記録）だけを縦に足して返す。
+    """
+    raw = Path(path).read_bytes()
+    for enc in ("utf-8-sig", "cp932"):
+        try:
+            text = raw.decode(enc)
+            break
+        except UnicodeDecodeError:
+            continue
+    else:
+        raise ValueError(f"予想記録 CSV の文字コードが分からない: {path}")
+    text = text.lstrip("\ufeff").replace("\r\n", "\n")
+    parts = [t for t in text.split("\ufeff") if t.strip()]
+    tables: list[pd.DataFrame] = []
+    for part in parts:
+        rows = list(csv.reader(io.StringIO(part)))
+        rows = [r for r in rows if any(c.strip() for c in r)]
+        if not rows:
+            continue
+        head = rows[0]
+        body = [r for r in rows[1:] if r != head]          # 同じ見出しが途中にもう一度ある
+        body = [(r + [""] * len(head))[:len(head)] for r in body]
+        tables.append(pd.DataFrame(body, columns=head, dtype=str))
+    recs = [t for t in tables if "予想ストップ値段" in t.columns]
+    if not recs:
+        raise ValueError(f"予想記録の表（予想ストップ値段 列）が見つからない: {path}")
+    df = pd.concat(recs, ignore_index=True)
+    return df.replace({"": None})
+
+
 def history_from_records(path: str | Path, suffix: str = "・配分") -> pd.DataFrame:
     """過去の運用の「予想記録」CSV（tests/fixtures/records/予想記録.csv の形）を履歴の形に直す。
 
     r = (PTS − 前日終値) ÷ |予想ストップ値段 − 前日終値|（予想方向が正。PTS 未取得・約定なしは 0）。
     記号は 結果 列（S高引け／一時S高…）と 的中 列（〇×）から ◎☆〇× に戻す。手動追加の行は除く。
     """
-    df = pd.read_csv(path, dtype=str, encoding="utf-8-sig")
+    df = read_records_csv(path)
     up = df["方向"].isin(["ストップ高", "上昇"])
     base = pd.to_numeric(df["前日終値"], errors="coerce")
     stop = pd.to_numeric(df["予想ストップ値段"], errors="coerce")

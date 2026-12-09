@@ -74,3 +74,23 @@ def test_calibrate_from_backtest_rows(tmp_path):
     assert list(h["code"]) == ["1001", "1002"] and list(h["reached"]) == [True, False]
     res = run_calibrate(backtest_rows=p, write=False)
     assert "2 件" in res.lines[0] or "条件該当 2 件" in res.lines[0]
+
+
+def test_records_csv_concatenated(tmp_path):
+    """2本の CSV が改行なし・BOM 付きでつながったファイル（2026-12-08 の添付の実例）も読める。"""
+    from stoppred.evaluate.calibrate import history_from_records, read_records_csv
+    rec = ROOT / "tests" / "fixtures" / "records" / "予想記録.csv"
+    space = ROOT / "tests" / "fixtures" / "records" / "提供スペース_20261207.csv"
+    a = rec.read_bytes().rstrip(b"\r\n")                 # 最終行の改行なし
+    joined = tmp_path / "joined.csv"
+    joined.write_bytes(a + space.read_bytes())           # 2本目は BOM から始まる
+    base = read_records_csv(rec)
+    got = read_records_csv(joined)
+    assert got.shape == base.shape == (680, 18)
+    assert got.fillna("").astype(str).equals(base.fillna("").astype(str))
+    assert history_from_records(joined).equals(history_from_records(rec))
+    # 同じ見出しが途中にもう一度ある（BOM なしで2本を足した）ときも見出し行は読まない
+    twice = tmp_path / "twice.csv"
+    lines = rec.read_text(encoding="utf-8-sig").splitlines()
+    twice.write_text("\n".join(lines + lines[:1] + lines[1:3]) + "\n", encoding="utf-8")
+    assert len(read_records_csv(twice)) == 682
