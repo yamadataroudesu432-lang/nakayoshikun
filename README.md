@@ -99,7 +99,7 @@ calibrate は `out/calibrate_*.toml`（更新案）と `out/calibrate_*_compare.
 | `daily_judge.sh` / `.bat` | 平日 19:00 | collect --for judge（「大引け後」の jpxquote の終わりを最大150分待つ。`JUDGE_WAIT_MIN`）→ judge |
 
 抽出ロイド君側は、設定「自動取得と営業日」の「時刻ごとのモード」（`trigger_plan`）に `[["05:30", "batch_stop_pre"], ["17:30", "batch_stop"]]` を入れて `python app.py` を起動しておく（またはタスク スケジューラから `python cli.py run --mode batch_stop_pre` と `--mode batch_stop`）。
-erume 側は、朝 6:45 ごろに `python scripts/from_predictor.py --kind morning`、夜 21:30 ごろに `--kind result` を流すと、予想記録シートと配信画像ができる（erume の README）。
+erume 側は、朝 6:30 に `node scripts/deliver.mjs --kind morning --from-predictor --wait-min 10 --register --approval-dir logs`、夜 20:00 に `--kind result --from-predictor --wait-min 90 …` を流すと、_DONE / _JUDGED を待って予想記録シート・配信画像を作り、7:00 / 22:00 の一斉配信を登録する（erume の README「仲良し君の予想から自動で配信」）。judge.json には答え合わせの4本値（prev_close・open・high・low・close）も載せ、erume が「一時S高（○円）」などを書くのに使う。
 
 Linux / macOS は `scripts/crontab.example` を `crontab -e` に貼り、パスを置き換える（土曜の calibrate も入っている）。
 Windows はタスク スケジューラに登録する。コマンド プロンプトで次のように実行する（パスは置き換える）。

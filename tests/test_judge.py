@@ -33,6 +33,9 @@ def test_judge_end_to_end(synth_raw, tmp_path):
     top = j["stop_high"][0]
     assert top["code"] == "7001" and top["mark"] == "◎" and top["reached"] is True
     assert top["pnl_100"] == pytest.approx((2690 - 2190) * 100)
+    # erume（from_predictor.py）が「一時S高（○円）」や逆方向の一時ストップを書くための4本値
+    assert top["close"] == 2690 and top["prev_close"] == 2190
+    assert all(k in top for k in ("open", "high", "low"))
     s = j["summary"]["stop_high"]
     assert s["n"] == 10 and s["marks"]["◎"] >= 1 and 0 <= s["reach_rate"] <= 1
     assert all(p["mark"] in ("◎", "☆", "〇", "×", "－") for p in j["stop_high"] + j["stop_low"])

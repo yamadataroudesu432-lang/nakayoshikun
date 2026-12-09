@@ -101,6 +101,8 @@ def _clean(v: Any) -> Any:
 
 # predict.json の1行に載せる列（PREDICTION_COLUMNS から direction を除き、内訳を少し足す）
 PICK_EXTRA = ("function", "pts_session")
+# judge.json に足す正解の値段（ある列だけ）
+PRICE_DETAIL = ("prev_close", "open", "high", "low", "close")
 
 
 def picks(pred: pd.DataFrame, direction: str, extra: tuple[str, ...] = ()) -> list[dict[str, Any]]:
@@ -122,10 +124,13 @@ def payload(ctx) -> dict[str, Any]:
     """predict.json（judge のときは judge.json）の中身。"""
     pred = ctx.prediction
     if ctx.kind == "judge" and ctx.labels is not None and len(pred):
-        pred = pred.merge(ctx.labels.drop(columns=[c for c in ("prev_close", "close", "high", "low")
-                                                  if c in ctx.labels.columns]),
-                          on=["direction", "code"], how="left")
-        extra = tuple(c for c in LABEL_COLUMNS if c not in ("direction", "code"))
+        # 正解の4本値（prev_close・open・high・low・close）も載せる。erume が「一時S高（○円）」や
+        # 逆方向の一時ストップ、100株売買の損益表を作るのに使う（項目の追加は契約上自由）。
+        lab = ctx.labels.drop(columns=[c for c in ctx.labels.columns
+                                       if c in pred.columns and c not in ("direction", "code")])
+        pred = pred.merge(lab, on=["direction", "code"], how="left")
+        extra = tuple(c for c in LABEL_COLUMNS if c not in ("direction", "code")) + \
+            tuple(c for c in PRICE_DETAIL if c in pred.columns)
     else:
         extra = ()
     st = ctx.strategy
