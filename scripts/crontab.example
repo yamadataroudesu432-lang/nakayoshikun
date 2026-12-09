@@ -1,11 +1,11 @@
 # 仲良し君の毎日の自動実行（Linux / macOS の cron）。`crontab -e` に貼り、/path/to を置き換える。
 # 休場日は stoppred が終了コード3で何もしないので、平日だけ指定すればよい。
 CRON_TZ=Asia/Tokyo
-# 抽出roid君1号の output フォルダ（書くと predict/judge の前に collect で data/raw/<日>/ に集める）
-# EXTRACTOR_OUTPUT=/path/to/extractor-droid-no1/output
-# 予想: 平日 6:00（_READY を最大30分待つ。朝7時の配信に間に合わせる）
+# 前提: 抽出ロイド君の自動トリガー（trigger_plan）が 05:30 予想直前・17:30 大引け後を取る。
+#       抽出ロイド君の output の場所は config/collect.toml の extractor_out（または STOPPRED_EXTRACTOR_OUT）。
+# 予想: 平日 6:00（collect が「予想直前」の終わりを最大30分待って _READY を置く。朝7時の配信に間に合わせる）
 0 6 * * 1-5  /path/to/nakayoshikun/scripts/daily_predict.sh
-# 答え合わせ: 平日 19:00（大引け後の jpxquote が 17時過ぎに終わってから。夜22時の配信に間に合わせる）
+# 答え合わせ: 平日 19:00（「大引け後」の jpxquote が終わるのを最大150分待つ。夜22時の配信に間に合わせる）
 0 19 * * 1-5 /path/to/nakayoshikun/scripts/daily_judge.sh
 # 較正の更新案: 土曜 9:00（設定は書き換えない。人が比較表を見て採る）
 0 9 * * 6    cd /path/to/nakayoshikun && python3 -m stoppred calibrate >> out/daily.log 2>&1

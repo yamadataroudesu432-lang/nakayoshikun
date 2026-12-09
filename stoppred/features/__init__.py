@@ -73,15 +73,18 @@ def build(target_date: date | str, raw_dir: str | Path | None = None, *,
     feat = feat[list(FEATURE_COLUMN_NAMES)].sort_values("code").reset_index(drop=True)
     validate_features(feat)
 
-    tdnet_days = ctx.extra.get("tdnet_dates") or set()
+    # TDnet の一覧はその日に出た開示が全部載っている。相場日の分があれば「銘柄カバー率」
+    # （jpxdetail を1社ずつ取ったときの指標）が低くても材料判定は欠けていない
+    tdnet_days = ctx.extra.get("tdnet_days") or []
     if mat_meta["material_incomplete"] and ctx.trade_date in tdnet_days:
-        # TDnet の一覧は「その日に出た開示の全件」なので、銘柄カバー率（jpxdetail 向けの目安）では見ない
-        mat_meta = {**mat_meta, "material_incomplete": False}
-        ctx.gate("material_coverage", "ok", f"TDnet {ctx.trade_date} の一覧あり（開示した銘柄 "
-                 f"{mat_meta['material_coverage']:.1%}）")
-    elif mat_meta["material_incomplete"]:
+        mat_meta["material_incomplete"] = False
+        mat_meta["material_full_list"] = "tdnet"
+    if mat_meta["material_incomplete"]:
         ctx.warnings.append(f"適時開示のカバー率 {mat_meta['material_coverage']:.1%}（材料判定不完全）")
         ctx.gate("material_coverage", "warn", f"{mat_meta['material_coverage']:.1%}")
+    elif mat_meta.get("material_full_list"):
+        ctx.gate("material_coverage", "ok", "TDnet の一覧（" + "・".join(f"{x:%m/%d}" for x in tdnet_days)
+                 + f"）で全開示を見た（jpxdetail の銘柄カバー率 {mat_meta['material_coverage']:.1%}）")
     else:
         ctx.gate("material_coverage", "ok", f"{mat_meta['material_coverage']:.1%}")
 

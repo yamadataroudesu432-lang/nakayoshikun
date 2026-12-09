@@ -1,26 +1,25 @@
-# tdnet_<YYYYMMDD>.csv（抽出roid君1号の TDnet 適時開示一覧）
-# TDnet の画面と同じ「時刻・コード・会社名・表題…」の並びを想定。時刻だけの列はファイル名の日付と合わせる
-# （stoppred/loaders/tdnet.py）。日付と時刻が1列のとき・別の列のときのどちらでも読む。
+# 抽出ロイド君の TDnet 原本 tdnet_<公開日YYYYMMDD>.csv（output/raw/<日付>/、utf-8）
+# 列: 時刻・証券コード（4桁、抽出側で付けたもの）・コード（5桁）・会社名・表題・XBRL・取引所・更新履歴・PDF_URL・XBRL_URL
+# 日付の列は無い。開示日時＝ファイル名の公開日＋「時刻」（stoppred/loaders/disclosure_tdnet.py）
 name = "disclosure_tdnet"
 min_rows = 0
-max_bad_ratio = 0.05
-# 日々の件数が大きく変わる一覧なので、前営業日比の行数チェック（L5）はしない
-row_warn_ratio = 0
-row_stop_ratio = 0
-# 「該当なし」の1行など、コードが空の行は外れに数えずに落とす
-allow_empty_code = true
+max_bad_ratio = 0.20       # 上場していない会社（REIT・インフラファンド以外の発行体など）のコードは外れる
 
 [columns.code]
-aliases = ["コード", "銘柄コード", "証券コード", "code", "Code"]
+aliases = ["証券コード", "コード"]
 type = "code"
 required = true
-[columns.disclosed_date]
-aliases = ["日付", "開示日", "公開日", "date", "Date"]
-[columns.disclosed_at]
-aliases = ["時刻", "日時", "開示日時", "開示時刻", "公開日時", "time", "datetime", "Time"]
+[columns.disclosed_time]
+aliases = ["時刻", "開示時刻"]
+type = "str"
 required = true
 [columns.title]
-aliases = ["表題", "タイトル", "件名", "title", "Title"]
+aliases = ["表題", "タイトル"]
+type = "str"
 required = true
 [columns.company]
-aliases = ["会社名", "銘柄名", "company", "name"]
+aliases = ["会社名"]
+type = "str"
+[columns.history]
+aliases = ["更新履歴"]
+type = "str"

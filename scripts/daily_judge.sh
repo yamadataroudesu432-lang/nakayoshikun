@@ -1,18 +1,20 @@
 #!/usr/bin/env bash
 # 大引け後の答え合わせ（設計書 2.1・10.2）。cron などから平日 19:00（JST）に呼ぶ。
-#   - 当日分の jpxquote（大引け後）が data/raw/<今日>/ に入っている前提。抽出roid君1号の batch_stop は
-#     15:30 に始めても jpxquote（約3,900銘柄）が終わるのが 17時過ぎなので、16:00 では早すぎる。
-#   - EXTRACTOR_OUTPUT に抽出roid君1号の output フォルダを書いておくと、先に
-#     `python -m stoppred collect --judge` で当日大引け後の jpxquote を data/raw/<今日>/ に足す。
+#   - まず collect --for judge で、抽出ロイド君の「ストップ予想 大引け後」（17:30 開始、jpxquote 込みで
+#     2時間前後）が取った当日の jpxquote・日報を data/raw/<今日>/ に足す。終わっていなければ
+#     最大 JUDGE_WAIT_MIN 分（既定150分）待つ。手で置く運用は COLLECT=0。
 #   - 予想が無いパターンは飛ばす（--skip-missing。hold_1week は5営業日前の予想を答え合わせする）。休場日は3。
+#   - 夜22時の配信（erume）に間に合うよう、jpxquote が終わりしだい流れる。
 set -u
 cd "$(dirname "$0")/.."
 PY="${PYTHON:-python3}"
 DATE="${1:-$(TZ=Asia/Tokyo date +%F)}"
 mkdir -p out
 LOG="out/daily.log"
-if [ -n "${EXTRACTOR_OUTPUT:-}" ]; then
-  "${PY}" -m stoppred collect --src "${EXTRACTOR_OUTPUT}" --date "${DATE}" --judge >> "${LOG}" 2>&1
+if [ "${COLLECT:-1}" != "0" ]; then
+  echo "[$(TZ=Asia/Tokyo date '+%F %T')] collect --for judge ${DATE} 開始" >> "${LOG}"
+  "${PY}" -m stoppred collect --for judge --date "${DATE}" --wait-min "${JUDGE_WAIT_MIN:-150}" >> "${LOG}" 2>&1
+  echo "[$(TZ=Asia/Tokyo date '+%F %T')] collect --for judge ${DATE} 終了コード $?" >> "${LOG}"
 fi
 # パターンは STRATEGIES（空白区切り、既定 "stop_next_day hold_1week"）。終了コードは一番大きいもの。
 code=0
