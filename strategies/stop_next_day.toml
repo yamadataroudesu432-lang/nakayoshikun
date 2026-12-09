@@ -77,21 +77,23 @@ reference_rate = 0.024      # 参考（条件外の数合わせ）の到達率�
 "④"     = { rate = 0.033, n = 120 }
 
 # r帯別到達率（下限の大きい順）。どれにも入らない（r < 最後の min）なら below_rate
+# 2026-12-09 較正（calibrate --records 予想記録.csv --from 2026-10-09、R 承認）。条件該当の行だけで数え直した値。
+# 旧値（0.825/0.440/0.296/0.155/0.076）は参考（条件外）の行も含めた集計だった。
 [[hit_rate.r_bands]]
 min = 1.00
-rate = 0.825
+rate = 0.847   # n=59
 [[hit_rate.r_bands]]
 min = 0.90
-rate = 0.440
+rate = 0.556   # n=18
 [[hit_rate.r_bands]]
 min = 0.50
-rate = 0.296
+rate = 0.337   # n=104
 [[hit_rate.r_bands]]
 min = 0.25
-rate = 0.155
+rate = 0.182   # n=198
 [[hit_rate.r_bands]]
 min = 0.00
-rate = 0.076
+rate = 0.093   # n=151
 
 [hit_rate.below]
 rate = 0.0
