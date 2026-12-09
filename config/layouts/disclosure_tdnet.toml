@@ -1,0 +1,26 @@
+# tdnet_<YYYYMMDD>.csv（抽出roid君1号の TDnet 適時開示一覧）
+# TDnet の画面と同じ「時刻・コード・会社名・表題…」の並びを想定。時刻だけの列はファイル名の日付と合わせる
+# （stoppred/loaders/tdnet.py）。日付と時刻が1列のとき・別の列のときのどちらでも読む。
+name = "disclosure_tdnet"
+min_rows = 0
+max_bad_ratio = 0.05
+# 日々の件数が大きく変わる一覧なので、前営業日比の行数チェック（L5）はしない
+row_warn_ratio = 0
+row_stop_ratio = 0
+# 「該当なし」の1行など、コードが空の行は外れに数えずに落とす
+allow_empty_code = true
+
+[columns.code]
+aliases = ["コード", "銘柄コード", "証券コード", "code", "Code"]
+type = "code"
+required = true
+[columns.disclosed_date]
+aliases = ["日付", "開示日", "公開日", "date", "Date"]
+[columns.disclosed_at]
+aliases = ["時刻", "日時", "開示日時", "開示時刻", "公開日時", "time", "datetime", "Time"]
+required = true
+[columns.title]
+aliases = ["表題", "タイトル", "件名", "title", "Title"]
+required = true
+[columns.company]
+aliases = ["会社名", "銘柄名", "company", "name"]

@@ -36,7 +36,7 @@ TABLE_OF: dict[str, str] = {
     "short_sale_jax_night": "short_sale", "short_sale_jax_day": "short_sale",
     "short_sale_jpx": "short_sale",
     "limit_hits": "limit_hits",
-    "disclosure": "disclosure",
+    "disclosure": "disclosure", "disclosure_tdnet": "disclosure",
     "halt": "jpx_events", "buyback": "jpx_events", "distribution": "jpx_events",
     "alert": "jpx_events", "listing": "jpx_events", "market_change": "jpx_events",
     "delisting": "jpx_events", "ex_rights": "jpx_events",
@@ -54,10 +54,13 @@ def contract_of(logical: str) -> str:
 LOAD_ORDER = [
     "limit_master", "quote_today", "pts_night", "pts_day",
     "short_sale_jax_night", "short_sale_jax_day", "short_sale_jpx", "limit_hits",
-    "disclosure", "halt", "buyback", "distribution", "alert",
+    "disclosure", "disclosure_tdnet", "halt", "buyback", "distribution", "alert",
     "listing", "market_change", "delisting", "ex_rights",
     "sector_index", "margin_balance", "lending_restriction", "labels_daily",
 ]
+
+# 単独では読まず、ほかのローダーが候補として読む論理名（check-layout では検査する）
+SUB_SOURCES = ["limit_master_night"]
 
 # 束ねた結果のキー（features が受け取る）
 BUNDLE_KEYS = ["quote_today", "limit_master", "pts_night", "pts_day", "short_sale",

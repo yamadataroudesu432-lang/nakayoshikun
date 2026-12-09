@@ -12,7 +12,7 @@ from stoppred.contracts import StopPredError
 from stoppred.core.calendar import Calendar
 from stoppred.core.discover import discover
 from stoppred.core.layout import LayoutHistory, apply_layout, load_layout
-from stoppred.loaders import LOAD_ORDER, LoadContext, load_toml
+from stoppred.loaders import LOAD_ORDER, SUB_SOURCES, LoadContext, load_toml
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -29,7 +29,7 @@ def check_layout(raw_dir: str | Path, target_date: str, *, root: str | Path = RO
                       layout_dir=root / "config" / "layouts")
     ok = True
     lines: list[str] = []
-    for logical in LOAD_ORDER:
+    for logical in LOAD_ORDER + SUB_SOURCES:
         src = inv.sources.get(logical)
         if src is None:
             continue

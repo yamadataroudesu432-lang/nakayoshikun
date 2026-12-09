@@ -29,6 +29,16 @@ layout = "quote_today"
 [limit_master]
 patterns = ["jax_JAX_全銘柄_デイ*.csv", "jax_全銘柄_デイ*.csv"]
 required = true
+# デイが無い日はナイトだけでよい。両方あるときは jpxquote の終値と基準値段の一致率で翌日用の方を選ぶ
+# （夜に取るとナイトが翌日用、朝に取るとデイが翌日用。loaders/limit_master.py）
+fallback = "limit_master_night"
+loader = "limit_master"
+layout = "limit_master"
+
+[limit_master_night]
+# 単独では読まない。limit_master のローダーがデイと比べて選ぶ候補
+patterns = ["jax_JAX_全銘柄_ナイト*.csv", "jax_全銘柄_ナイト*.csv"]
+required = false
 loader = "limit_master"
 layout = "limit_master"
 
@@ -82,6 +92,15 @@ required = false
 multi = true
 loader = "disclosure"
 layout = "disclosure"
+
+[disclosure_tdnet]
+# TDnet の適時開示一覧（抽出roid君1号の batch_stop が取る tdnet_<YYYYMMDD>.csv）。jpxdetail と縦に積む。
+# 時刻だけの列はファイル名の日付と合わせる。対象日を指定しない取得は「その日」の分なので、大引け後の取得に入れる
+patterns = ["tdnet_*.csv"]
+required = false
+multi = true
+loader = "tdnet"
+layout = "disclosure_tdnet"
 
 [halt]
 patterns = ["jpx_売買停止情報*.csv"]
@@ -168,6 +187,6 @@ patterns = [
   "*DAYU*", "*銘柄ディレクトリ_昼*",
   "jpx_売買代金ランキング*",
   "odx_*", "jsda_*", "exstats_*", "offexch_*", "pts_全銘柄*",
-  "merge*", "jquote*", "jpxnews*", "pricerange*", "jax_全銘柄_ナイト*", "jax_JAX_全銘柄_ナイト*",
+  "merge*", "jquote*", "jpxnews*", "pricerange*",
   "*FSA四本値_昼U*", "*FSA四本値_昼X*", "*FSA四本値_JGB*",
 ]

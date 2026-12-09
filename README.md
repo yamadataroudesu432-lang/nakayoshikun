@@ -16,13 +16,30 @@
 
 | 時刻（JST） | 操作 | コマンド |
 | --- | --- | --- |
-| 0:30〜6:30 | 抽出roid君1号の出力を `data/raw/<予想する日>/` に置き、最後に `_READY` を置く | — |
+| 0:30〜6:30 | 抽出roid君1号の出力を `data/raw/<予想する日>/` に集め、最後に `_READY` を置く | `python -m stoppred collect --src <抽出roid君1号の output> --date 2026-12-08` |
 | 同上 | 予想を作る | `python -m stoppred predict --date 2026-12-08` |
-| 15:30〜21:00 | 当日分の jpxquote 2本を同じフォルダに追加 | — |
+| 18:00〜21:00 | 当日分の jpxquote（大引け後の取得。17時過ぎに終わる）を同じフォルダに追加 | `python -m stoppred collect --src <同> --date 2026-12-08 --judge` |
 | 同上 | 答え合わせ | `python -m stoppred judge --date 2026-12-08` |
 | 週1回（土曜） | 到達率表の更新案を出す | `python -m stoppred calibrate` |
 
 抽出roid君1号の出力名や列が変わったときは、本番の前に `python -m stoppred check-layout --raw <フォルダ>` で検査する。
+
+### 抽出roid君1号からの受け渡し（collect）
+
+抽出roid君1号は原本を `output/raw/<保存した瞬間の日付>/` に、jpxquote などのまとめを `output/抽出roid君1号_<モード>_<日時>.xlsx` に置く。
+取得が0時をまたいだり、大引け後（`batch_stop`）と朝（`batch_stop_pre`）の2回に分けたりすると、フォルダが2つ以上に分かれる。
+`collect` はそれを1つにまとめる。
+
+- 予想用（既定）: 前営業日 15:00 から予想する日 8:30 までに保存されたもの（`--after`・`--until` で変更）を、
+  `output/raw/<前営業日〜予想する日>/` と `output/抽出roid君1号_jpxquote_*.xlsx` から集めて `data/raw/<予想する日>/` にコピーする。
+- 同じ名前のファイルが2回の取得にあるときは新しい方を使う（朝の取り直しが勝つ）。時刻はファイル名の `_YYYYMMDD_HHMMSS`、無ければ更新時刻で見る。
+- 必須ファイルがそろったら最後に `_READY` を置く。そろわなければ置かずに終了コード1（何度呼び直してもよい）。
+- `--judge`: 当日 15:00 以降に保存された jpxquote だけを足す（答え合わせ用。`_READY` はそのまま）。
+- `--dry-run`: 何を集めるかを出すだけ。
+
+値幅のマスターは JAX の「全銘柄_デイ」と「全銘柄_ナイト」の両方を読み、jpxquote の終値（＝翌日の基準値段）との一致率が高い方を使う
+（夜に取るとナイトが翌日用、朝に取るとデイが翌日用。どちらを使ったかは `run.log` の `limit_master:choose`）。
+適時開示は jpxdetail に加えて TDnet の一覧（`tdnet_<YYYYMMDD>.csv`）も読む。前営業日の TDnet があれば、材料の「カバー率不足」の警告は出さない。
 
 ## 3. 出力（`out/<日付>/stop_next_day/`）
 
@@ -47,6 +64,7 @@ calibrate は `out/calibrate_*.toml`（更新案）と `out/calibrate_*_compare.
 - `--strategy stop_next_day`: 予想パターン（`strategies/<名前>.toml`）。
 - `--out <フォルダ>`: 出力先の親フォルダ（既定は `out/`）。
 - `backtest --from 2026-12-01 --to 2026-12-31`: 期間を通して検証し、条件別・r帯別の到達率を出す。
+- `collect --src <フォルダ> --date <日>`: 抽出roid君1号の出力を集めて `_READY` を置く（2章）。
 
 ## 5. 終了コード
 
@@ -77,16 +95,22 @@ calibrate は `out/calibrate_*.toml`（更新案）と `out/calibrate_*_compare.
 
 | スクリプト | いつ | 中身 |
 | --- | --- | --- |
-| `daily_predict.sh` / `.bat` | 平日 6:00 | `data/raw/<今日>/_READY` を最大30分待ってから predict（`WAIT_MIN` で変更） |
-| `daily_judge.sh` / `.bat` | 平日 16:00 | judge（当日分の jpxquote が入っていること） |
+| `daily_predict.sh` / `.bat` | 平日 6:00 | `data/raw/<今日>/_READY` を最大30分待ってから predict（`WAIT_MIN` で変更）。`EXTRACTOR_OUTPUT` があれば待つ間1分ごとに collect |
+| `daily_judge.sh` / `.bat` | 平日 19:00 | judge（当日分の jpxquote が入っていること）。`EXTRACTOR_OUTPUT` があれば先に collect --judge |
+
+環境変数 `EXTRACTOR_OUTPUT` に抽出roid君1号の `output` フォルダを入れておくと、手で zip を作って置く作業が要らなくなる。
+答え合わせを 19:00 にしているのは、抽出roid君1号の `batch_stop` の jpxquote（約3,900銘柄）が大引け後に始めても 17時過ぎまでかかるため（夜22時の配信には間に合う）。
 
 Linux / macOS は `scripts/crontab.example` を `crontab -e` に貼り、パスを置き換える（土曜の calibrate も入っている）。
 Windows はタスク スケジューラに登録する。コマンド プロンプトで次のように実行する（パスは置き換える）。
 
 ```
 schtasks /Create /TN "仲良し君 予想" /TR "C:\path\to\nakayoshikun\scripts\daily_predict.bat" /SC WEEKLY /D MON,TUE,WED,THU,FRI /ST 06:00
-schtasks /Create /TN "仲良し君 答え合わせ" /TR "C:\path\to\nakayoshikun\scripts\daily_judge.bat" /SC WEEKLY /D MON,TUE,WED,THU,FRI /ST 16:00
+schtasks /Create /TN "仲良し君 答え合わせ" /TR "C:\path\to\nakayoshikun\scripts\daily_judge.bat" /SC WEEKLY /D MON,TUE,WED,THU,FRI /ST 19:00
 ```
+
+抽出roid君1号の出力を自動で集めるなら、一度だけ `setx EXTRACTOR_OUTPUT "C:\path\to\extractor-droid-no1\output"` を実行しておく
+（タスク スケジューラのタスクは、登録し直すかサインインし直すと新しい環境変数を読む）。
 
 初回の較正は、過去の運用の予想記録からもできる:
 `python -m stoppred calibrate --records tests/fixtures/records/予想記録.csv --from 2026-10-09`

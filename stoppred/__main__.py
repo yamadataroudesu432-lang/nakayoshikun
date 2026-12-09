@@ -5,6 +5,7 @@
   python -m stoppred backtest --from 2026-12-01 --to 2026-12-31
   python -m stoppred calibrate [--from D1] [--to D2]
   python -m stoppred check-layout --raw DIR [--date YYYY-MM-DD]
+  python -m stoppred collect  --src <抽出roid君1号の output> --date 2026-12-08 [--judge] [--dry-run]
   共通: --strategy stop_next_day（予想パターン）
 
 終了コード: 0 正常 / 1 必須ファイル欠落・破損 / 2 日付照合失敗 / 3 休場日 / 4 候補不足（出力はされる）/
@@ -66,6 +67,15 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--raw", required=True)
     p.add_argument("--date", default=None, help="予想する日（既定はフォルダ名）")
     _common(p)
+    p = sub.add_parser("collect", help="抽出roid君1号の出力を data/raw/<予想する日>/ に集めて _READY を置く")
+    p.add_argument("--src", required=True, help="抽出roid君1号の output フォルダ（raw/ と jpxquote の xlsx がある所）")
+    p.add_argument("--date", required=True, help="予想する日 YYYY-MM-DD")
+    p.add_argument("--dest", default=None, help="置き場所の親（既定は data/raw/）")
+    p.add_argument("--after", default="15:00", help="前営業日（--judge なら当日）のこの時刻以降に保存されたものを集める")
+    p.add_argument("--until", default="08:30", help="予想する日（--judge なら翌日）のこの時刻までに保存されたもの")
+    p.add_argument("--judge", action="store_true", help="答え合わせ用に当日大引け後の jpxquote だけを足す")
+    p.add_argument("--dry-run", action="store_true", help="何を集めるかを出すだけでコピーしない")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
     return ap
 
 
@@ -145,8 +155,25 @@ def cmd_check_layout(args) -> int:
     return 0 if ok else 5
 
 
+def cmd_collect(args) -> int:
+    from datetime import datetime
+
+    from stoppred.core.calendar import Calendar
+    from stoppred.tools.collect import collect
+    root = _root(args)
+    res = collect(args.src, args.date, dest_root=args.dest or root / "data" / "raw",
+                  sources_path=root / "config" / "sources.toml",
+                  calendar=Calendar.load(root / "config" / "holidays.csv"),
+                  after=args.after, until=args.until, judge=args.judge, dry_run=args.dry_run,
+                  now=datetime.now())
+    for line in res.lines:
+        print(line)
+    return res.exit_code
+
+
 COMMANDS = {"predict": cmd_predict, "judge": cmd_judge, "backtest": cmd_backtest,
-            "calibrate": cmd_calibrate, "check-layout": cmd_check_layout}
+            "calibrate": cmd_calibrate, "check-layout": cmd_check_layout,
+            "collect": cmd_collect}
 
 
 def main(argv: list[str] | None = None) -> int:

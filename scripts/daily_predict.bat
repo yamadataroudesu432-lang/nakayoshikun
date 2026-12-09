@@ -1,6 +1,8 @@
 @echo off
 rem 毎朝の予想（Windows のタスク スケジューラから平日 6:00 に呼ぶ）。引数で日付を渡すこともできる。
 rem _READY が来るまで最大 30 分待つ（WAIT_MIN で変えられる）。終了コードは stoppred のもの。
+rem EXTRACTOR_OUTPUT に抽出roid君1号の output フォルダを入れておくと、待つ間 1分ごとに collect で
+rem 前営業日の大引け後と今朝の取得を data\raw\<今日>\ に集め、必須がそろったら _READY を置く。
 setlocal
 cd /d "%~dp0.."
 if "%PYTHON%"=="" set PYTHON=python
@@ -10,6 +12,7 @@ if "%D%"=="" for /f %%i in ('powershell -NoProfile -Command "[TimeZoneInfo]::Con
 if not exist out mkdir out
 set /a W=0
 :wait
+if not "%EXTRACTOR_OUTPUT%"=="" %PYTHON% -m stoppred collect --src "%EXTRACTOR_OUTPUT%" --date %D% >> out\daily.log 2>&1
 if exist "data\raw\%D%\_READY" goto run
 if %W% GEQ %WAIT_MIN% goto run
 timeout /t 60 /nobreak >nul

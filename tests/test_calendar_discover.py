@@ -73,7 +73,7 @@ def test_holiday_exit3(tmp_path):
 
 
 def test_dedupe_per_source_keeps_master_when_ignored_file_has_same_content(tmp_path):
-    """11/19 の実例: 夜に取った jax_JAX_全銘柄_デイ__193521_….csv と、無視リストの
+    """11/19 の実例: 夜に取った jax_JAX_全銘柄_デイ__193521_….csv と、（当時は無視リストだった）
     jax_JAX_全銘柄_ナイト.csv（短い名前）が同じ中身。デイのマスターが消えてはいけない。"""
     from stoppred.core.discover import discover
     from conftest import ROOT
