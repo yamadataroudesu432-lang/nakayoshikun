@@ -30,8 +30,18 @@ layout = "quote_today"
 [limit_master]
 # 予想日向けの値幅表。collect が前営業日の夜に取った jax_JAX_全銘柄_ナイト を collect.json で固定したときはそちらを使う
 # （夜間の取引が始まった後のナイトは基準値段＝前営業日の終値。無視リストにあっても固定が勝つ）
+# collect.json の固定が無いときは、デイとナイトの両方を候補にし、jpxquote（無ければ日報）の終値と
+# 基準値段の一致率が高い方を使う（夜に取るとナイト、朝に取るとデイが翌日用。loaders/limit_master.py）
 patterns = ["jax_JAX_全銘柄_デイ*.csv", "jax_全銘柄_デイ*.csv"]
 required = true
+fallback = "limit_master_night"
+loader = "limit_master"
+layout = "limit_master"
+
+[limit_master_night]
+# 単独では読まない。limit_master のローダーがデイと比べて選ぶ候補
+patterns = ["jax_JAX_全銘柄_ナイト*.csv", "jax_全銘柄_ナイト*.csv"]
+required = false
 loader = "limit_master"
 layout = "limit_master"
 
@@ -180,6 +190,6 @@ patterns = [
   "*DAYU*", "*銘柄ディレクトリ_昼*",
   "jpx_売買代金ランキング*",
   "odx_*", "jsda_*", "exstats_*", "offexch_*", "pts_全銘柄*",
-  "merge*", "jquote*", "jpxnews*", "pricerange*", "jax_全銘柄_ナイト*", "jax_JAX_全銘柄_ナイト*",
+  "merge*", "jquote*", "jpxnews*", "pricerange*",
   "*FSA四本値_昼U*", "*FSA四本値_昼X*", "*FSA四本値_JGB*",
 ]

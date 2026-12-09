@@ -59,6 +59,9 @@ LOAD_ORDER = [
     "sector_index", "margin_balance", "lending_restriction", "labels_daily",
 ]
 
+# 単独では読まず、ほかのローダーが候補として読む論理名（check-layout では検査する）
+SUB_SOURCES = ["limit_master_night"]
+
 # 束ねた結果のキー（features が受け取る）
 BUNDLE_KEYS = ["quote_today", "limit_master", "pts_night", "pts_day", "short_sale",
                "limit_hits", "disclosure", "jpx_events", "sector_index", "margin",

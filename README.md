@@ -35,6 +35,7 @@
 - 予想日 T の前営業日 D の 15:30 以降に始まり、T の 8:30 までに終わった取得を使う（それより後の取得は答えが混ざるので使わない）。
 - 同じファイルの版違い（`__HHMMSS_xxxxxxxx` 付き）は新しい方だけ。`config/sources.toml` の論理名に当たるものだけをコピーする。
 - D の 16:30 以降に取った `jax_JAX_全銘柄_ナイト.csv` があれば、T のマスター（limit_master）に固定する（`collect.json` の `pins`）。夜間の取引が始まった後のナイトは基準値段＝D の終値で、T の値幅表として使える。
+- 固定が無いのにデイとナイトの両方が `data/raw/T/` にあるとき（手で置いた日など）は、jpxquote（無ければ日報）の終値と基準値段の一致率が高い方を使う。どちらを使ったかは `run.log` の `limit_master:choose`。
 - 「ストップ予想 予想直前」の取得記録が無ければ `_READY` を置かない（`--wait-min` の間は待つ）。必須ファイルが欠けていても `_READY` は置き、predict に理由を書かせる。
 - `--for judge` は T の 15:30 以降の取得から当日の jpxquote・日報だけを足す。予想に使った同じ名前のファイルは上書きせず `__judge` を付けて置く。
 - 設定は `config/collect.toml`。抽出ロイド君の output の場所は `extractor_out`（既定 `../extractor-droid-no1/output`）か環境変数 `STOPPRED_EXTRACTOR_OUT` か `--extractor-out`。
