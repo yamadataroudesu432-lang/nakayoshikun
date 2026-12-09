@@ -18,7 +18,8 @@ default_encodings = ["utf-8-sig", "cp932"]
 
 # ---------------- 必須（12.1） ----------------
 [quote_today]
-patterns = ["抽出roid君1号_jpxquote_*.xlsx"]
+# 12/09 から raw に JPX株価_<コード>.json（1銘柄1ファイル、jpxquote の元）が入る。日付ごとにまとめて読む（loaders/jpx_json.py）
+patterns = ["抽出roid君1号_jpxquote_*.xlsx", "JPX株価_[0-9]*.json"]
 sheet = "JPX株価_現在値"
 required = true
 # jpxquote が無い日は jpx 日報（前場・後場の4本値）で代用する（中身の日付は照合ゲートで確かめる）

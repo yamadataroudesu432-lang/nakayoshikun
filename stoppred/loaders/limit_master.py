@@ -31,7 +31,21 @@ def _closes(ctx) -> list[tuple[str, pd.DataFrame]]:
     for logical in ("quote_today", "labels_daily"):
         if logical not in ctx.inventory.sources:
             continue
-        for fi in ctx.inventory.get(logical):
+        files = list(ctx.inventory.get(logical))
+        if logical == "quote_today":
+            # JPX株価_<コード>.json は1銘柄1ファイル。1本ずつ読むと遅いので日付ごとにまとめる（loaders/jpx_json.py）
+            from stoppred.loaders.jpx_json import frames_by_date, is_quote_json
+            js = [fi.path for fi in files if is_quote_json(fi.path)]
+            files = [fi for fi in files if not is_quote_json(fi.path)]
+            for name, raw in frames_by_date(js):
+                try:
+                    df = apply_layout(raw, replace(ctx.layout(logical), min_rows=0), logical=logical,
+                                      file=name, target_date=ctx.trade_date).df
+                except Exception:   # noqa: BLE001
+                    continue
+                if "close" in df and "code" in df:
+                    out.append((name, df[["code", "close"]]))
+        for fi in files:
             try:
                 spec = ctx.layout(logical)
                 if logical == "quote_today":
