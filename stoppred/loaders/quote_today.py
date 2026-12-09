@@ -31,7 +31,23 @@ def _finish(df: pd.DataFrame, trade_date) -> pd.DataFrame:
 def _read_files(ctx, logical: str, src_logical: str, per_file) -> list[tuple[str, pd.DataFrame]]:
     """jpxquote（または代用の日報）を1本ずつ読む。読めないファイル（「取得なし」だけ等）は飛ばす。"""
     out = []
-    for fi in ctx.inventory.get(src_logical):
+    files = list(ctx.inventory.get(src_logical))
+    if src_logical == logical:
+        # JPX株価_<コード>.json（1銘柄1ファイル）は日付ごとに1つの表にまとめて、jpxquote と同じに扱う
+        from stoppred.loaders.jpx_json import frames_by_date, is_quote_json
+        js = [fi for fi in files if is_quote_json(fi.path)]
+        files = [fi for fi in files if not is_quote_json(fi.path)]
+        if js:
+            for name, raw in frames_by_date([fi.path for fi in js]):
+                try:
+                    df = ctx.apply(logical, raw, js[-1], spec=per_file, check_rows=False,
+                                   check_known=False, record=False).df
+                except LayoutError as e:
+                    ctx.warnings.append(f"[{logical}] {name} は読めないので使わない: {e}")
+                    ctx.gate(f"layout:{logical}", "warn", f"{name}: {e}")
+                    continue
+                out.append((name, df))
+    for fi in files:
         try:
             if src_logical == logical:
                 df = ctx.apply(logical, ctx.read_raw(fi, logical), fi, spec=per_file,
