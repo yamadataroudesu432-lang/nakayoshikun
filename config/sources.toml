@@ -1,6 +1,7 @@
 # 入力の契約（設計書 11.1）。★ 論理名は二人で決める。中身（パターン・シート・文字コード）は A。
 #
-# 抽出roid君1号は data/raw/YYYY-MM-DD/（予想する対象日）にファイルを置き、最後に _READY を置く。
+# data/raw/YYYY-MM-DD/（予想する対象日）にファイルを置き、最後に _READY を置く。
+# 置くのは python -m stoppred collect（抽出ロイド君の取得記録 output/manifest/ から集める）か、人の手。
 # 抽出roid君の出力名が変わったら、直すのはこのファイルだけ。列名の変化は config/layouts/<論理名>.toml。
 #
 # 各項目:
@@ -27,6 +28,8 @@ loader = "quote_today"
 layout = "quote_today"
 
 [limit_master]
+# 予想日向けの値幅表。collect が前営業日の夜に取った jax_JAX_全銘柄_ナイト を collect.json で固定したときはそちらを使う
+# （夜間の取引が始まった後のナイトは基準値段＝前営業日の終値。無視リストにあっても固定が勝つ）
 patterns = ["jax_JAX_全銘柄_デイ*.csv", "jax_全銘柄_デイ*.csv"]
 required = true
 loader = "limit_master"
@@ -82,6 +85,15 @@ required = false
 multi = true
 loader = "disclosure"
 layout = "disclosure"
+
+[disclosure_tdnet]
+# 抽出ロイド君の TDnet 原本（1日1本。一括「ストップ予想」が大引け後と翌朝に取る）。jpxdetail と縦に足す
+patterns = ["tdnet_20[0-9][0-9][0-9][0-9][0-9][0-9]*.csv"]
+encodings = ["utf-8-sig", "utf-8", "cp932"]
+required = false
+multi = true
+loader = "disclosure_tdnet"
+layout = "disclosure_tdnet"
 
 [halt]
 patterns = ["jpx_売買停止情報*.csv"]

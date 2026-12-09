@@ -1,0 +1,366 @@
+"""抽出ロイド君の取得記録から予想日のフォルダを作る（python -m stoppred collect）。
+
+抽出ロイド君（extractor-droid-no1）は、実行ごとに保存したファイルの一覧を
+output/manifest/<開始日時>_<モード>.json に残す（schema "extractor-manifest/1"）。
+原本は output/raw/<保存した瞬間の日付>/ に入るので、フォルダ名は「何日の相場向けか」を表さず、
+夜の取得が0時をまたぐと1回分が2つのフォルダに分かれる。ここでは取得記録だけを頼りに:
+
+  1. 予想日 T の前営業日 D の [predict].from（既定 15:30）以降に始まり、T の [predict].until
+     （既定 08:30）までに終わった取得を集める（それより後の取得は答えが混ざるので使わない）
+  2. 同じファイル（版の印 __HHMMSS_xxxxxxxx を除いた名前）は一番新しく保存したものだけ、
+     表（抽出roid君1号_<モード>_<日時>.xlsx）は全部
+  3. config/sources.toml のどれかの論理名に当たるものだけを data/raw/T/ にコピーする
+  4. JAX 全銘柄_ナイト を D の夜間（[limit_master].night_from 以降）に取っていれば、
+     それを T のマスター（limit_master）に固定する（collect.json の pins。discover が読む）
+  5. 最後に _READY を置く
+
+答え合わせ（--for judge）は、T の [judge].from 以降に始まった取得から quote_today・labels_daily に
+当たるもの（当日の jpxquote・日報）だけを同じフォルダに足す。予想に使ったファイルは上書きしない。
+
+ここでは中身を読まない。日付が合っているかは predict の日付照合（E01・E10）が確かめる。
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import time
+import tomllib
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from pathlib import Path
+from typing import Any
+
+from stoppred.contracts import EXIT_MISSING_INPUT, EXIT_OK, MissingInputError
+from stoppred.core.calendar import Calendar, to_date
+from stoppred.core.discover import COLLECT_FILE, COLLECT_JUDGE_FILE, _match, discover, load_sources
+from stoppred.core.io_utils import md5_of
+
+MANIFEST_SCHEMA = "extractor-manifest/1"
+COLLECT_SCHEMA = "stoppred-collect/1"
+ENV_EXTRACTOR_OUT = "STOPPRED_EXTRACTOR_OUT"
+_VERSION_MARK = re.compile(r"^(?P<stem>.*)__\d{6}_[0-9a-f]{8}(?P<ext>\.[^.]+)$")
+_NIGHT_MASTER = ("jax_JAX_全銘柄_ナイト*.csv", "jax_全銘柄_ナイト*.csv")
+
+
+@dataclass
+class CollectResult:
+    exit_code: int
+    raw_dir: Path
+    copied: list[dict[str, Any]] = field(default_factory=list)
+    pins: dict[str, str] = field(default_factory=dict)
+    manifests: list[dict[str, Any]] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    missing: list[str] = field(default_factory=list)
+    ready: bool = False
+
+    def lines(self) -> list[str]:
+        out = [f"フォルダ: {self.raw_dir}"]
+        for m in self.manifests:
+            out.append(f"取得記録 {m['file']}  {m['mode']}  {m['started_at']}〜{m['finished_at']}  {m['state']}")
+            for w in m.get("warnings") or []:
+                out.append(f"  ⚠ {w}")
+        for c in self.copied:
+            out.append(f"✓ {c['name']}  ← {c['src']}（{c['saved_at']}・{c['mode']}）")
+        for k, v in self.pins.items():
+            out.append(f"📌 {k} は {v} を使う")
+        for w in self.warnings:
+            out.append(f"⚠ {w}")
+        for k in self.missing:
+            out.append(f"✗ 必須の {k} に当たるファイルが無い")
+        out.append("_READY を置いた" if self.ready else "_READY は置いていない")
+        return out
+
+
+# ---------------------------------------------------------------------------
+# 設定
+# ---------------------------------------------------------------------------
+def load_collect_config(root: Path) -> dict[str, Any]:
+    path = root / "config" / "collect.toml"
+    with open(path, "rb") as f:
+        return tomllib.load(f)
+
+
+def extractor_out_dir(cfg: dict[str, Any], root: Path, given: str | Path | None = None) -> Path:
+    raw = given or os.environ.get(ENV_EXTRACTOR_OUT) or cfg.get("extractor_out") or ""
+    if not raw:
+        raise MissingInputError("抽出ロイド君の output フォルダが決まっていない"
+                                f"（--extractor-out・環境変数 {ENV_EXTRACTOR_OUT}・config/collect.toml の extractor_out）")
+    p = Path(raw).expanduser()
+    return p if p.is_absolute() else (root / p).resolve()
+
+
+def _at(d: date, hhmm: str) -> datetime:
+    h, m = str(hhmm).split(":")
+    return datetime(d.year, d.month, d.day, int(h), int(m))
+
+
+def _ts(s: str | None) -> datetime | None:
+    if not s:
+        return None
+    try:
+        t = datetime.fromisoformat(str(s))
+    except ValueError:
+        return None
+    return t.replace(tzinfo=None) if t.tzinfo else t
+
+
+# ---------------------------------------------------------------------------
+# 取得記録を読む
+# ---------------------------------------------------------------------------
+def read_manifests(out_dir: Path) -> list[dict[str, Any]]:
+    """output/manifest/*.json を読む。形が違うもの・書きかけ（.tmp）は飛ばす。"""
+    d = out_dir / "manifest"
+    if not d.is_dir():
+        return []
+    out = []
+    for p in sorted(d.glob("*.json")):
+        try:
+            rec = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(rec, dict) or rec.get("schema") != MANIFEST_SCHEMA:
+            continue
+        rec["_file"] = p.name
+        rec["_started"] = _ts(rec.get("started_at"))
+        rec["_finished"] = _ts(rec.get("finished_at"))
+        if rec["_started"] is None or rec["_finished"] is None:
+            continue
+        out.append(rec)
+    out.sort(key=lambda r: (r["_started"], r["_file"]))
+    return out
+
+
+def in_window(recs: list[dict[str, Any]], start: datetime, end: datetime | None) -> list[dict[str, Any]]:
+    return [r for r in recs if r["_started"] >= start and (end is None or r["_finished"] <= end)]
+
+
+def file_key(entry: dict[str, Any]) -> str:
+    """同じファイルかどうかの鍵。原本は版の印（__HHMMSS_ハッシュ8桁）を除いた名前、表は名前そのもの。"""
+    name = Path(entry["path"]).name
+    if entry.get("kind") == "export":
+        return f"export:{name}"
+    m = _VERSION_MARK.match(name)
+    return f"file:{m.group('stem')}{m.group('ext')}" if m else f"file:{name}"
+
+
+def base_name(name: str) -> str:
+    m = _VERSION_MARK.match(name)
+    return f"{m.group('stem')}{m.group('ext')}" if m else name
+
+
+def latest_files(recs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """鍵ごとに一番新しく保存したものを1本（同じ時刻なら後の取得記録）。"""
+    best: dict[str, dict[str, Any]] = {}
+    for r in recs:
+        for f in r.get("files") or []:
+            if not f.get("path"):
+                continue
+            e = dict(f, _manifest=r["_file"], _saved=_ts(f.get("saved_at")) or r["_finished"])
+            k = file_key(e)
+            if k not in best or e["_saved"] >= best[k]["_saved"]:
+                best[k] = e
+    return sorted(best.values(), key=lambda e: (e["_saved"], e["path"]))
+
+
+# ---------------------------------------------------------------------------
+# 本体
+# ---------------------------------------------------------------------------
+def _wanted(name: str, sources: dict, ignore: list[str], logicals: list[str] | None) -> bool:
+    if any(_match(name, p) for p in ignore):
+        return False
+    for k, s in sources.items():
+        if logicals is not None and k not in logicals:
+            continue
+        if any(_match(name, p) for p in s.patterns):
+            return True
+    return False
+
+
+def _copy(src: Path, dst: Path) -> bool:
+    """コピーする。同じ中身がもうあれば何もしない（False）。mtime は元のまま（discover が新しさに使う）。"""
+    if dst.exists() and dst.stat().st_size == src.stat().st_size and md5_of(dst) == md5_of(src):
+        return False
+    tmp = dst.with_name(dst.name + ".tmp")
+    shutil.copy2(src, tmp)
+    os.replace(tmp, dst)
+    return True
+
+
+def _resolve(out_dir: Path, rel: str) -> Path:
+    p = Path(rel)
+    return p if p.is_absolute() else out_dir / rel
+
+
+def run_collect(target_date: date | str, *, purpose: str = "predict", root: str | Path | None = None,
+                extractor_out: str | Path | None = None, raw_dir: str | Path | None = None,
+                now: datetime | None = None, wait_min: float = 0, write: bool = True,
+                force: bool = False, poll_sec: float = 60, sleep=time.sleep) -> CollectResult:
+    from stoppred.api import ROOT
+
+    root = Path(root) if root else ROOT
+    t = to_date(target_date)
+    cal = Calendar.load(root / "config" / "holidays.csv")
+    cal.require_business_day(t)
+    d = cal.prev_business_day(t)
+    cfg = load_collect_config(root)
+    out_dir = extractor_out_dir(cfg, root, extractor_out)
+    raw = Path(raw_dir) if raw_dir else root / "data" / "raw" / t.isoformat()
+    res = CollectResult(EXIT_OK, raw)
+    if not (out_dir / "manifest").is_dir():
+        # 抽出ロイド君とつないでいない（手でファイルを置く運用）。待っても来ないので待たない
+        res.warnings.append(f"抽出ロイド君の取得記録のフォルダが無い: {out_dir / 'manifest'}"
+                            "（抽出ロイド君を取得記録つきの版に更新したか、output の場所が合っているか確かめる）")
+        wait_min = 0
+    if purpose not in ("predict", "judge"):
+        raise ValueError(f"--for は predict か judge（{purpose}）")
+    sec = cfg.get(purpose, {})
+    if purpose == "predict":
+        start = _at(d, sec.get("from", "15:30"))
+        end = _at(t, sec.get("until", "08:30"))
+        logicals = None
+    else:
+        start = _at(t, sec.get("from", "15:30"))
+        end = None
+        logicals = list(sec.get("logicals", ["quote_today", "labels_daily"]))
+    require = list(sec.get("require_modes", []))
+    clock = (lambda: now) if now else datetime.now
+
+    # 必要な一括が終わるまで待つ（--wait-min）
+    waited = 0.0
+    while True:
+        recs = in_window(read_manifests(out_dir), start, end)
+        lacking = [m for m in require if not any(r.get("mode") == m for r in recs)]
+        if not lacking or waited >= wait_min * 60 or (end is not None and clock() > end):
+            break
+        sleep(poll_sec)
+        waited += poll_sec
+    res.manifests = [{"file": r["_file"], "mode": r.get("mode"), "state": r.get("state"),
+                      "started_at": r.get("started_at"), "finished_at": r.get("finished_at"),
+                      "warnings": list(r.get("warnings") or [])} for r in recs]
+    for r in recs:
+        if r.get("state") not in ("done",):
+            res.warnings.append(f"取得記録 {r['_file']}（{r.get('mode')}）の状態は {r.get('state')}"
+                                f"{'：' + r['note'] if r.get('note') else ''}")
+    if lacking:
+        res.warnings.append(f"{start:%m/%d %H:%M}〜{'' if end is None else f'{end:%m/%d %H:%M}'} に終わった "
+                            f"{'・'.join(lacking)} の取得記録が無い（{out_dir / 'manifest'}）")
+        res.exit_code = EXIT_MISSING_INPUT
+
+    sources, scfg = load_sources(root / "config" / "sources.toml")
+    ignore = list(scfg.get("ignore", {}).get("patterns", []))
+    marker = scfg.get("ready_marker", "_READY")
+    picked = latest_files(recs)
+
+    # 翌営業日のマスター: D の夜間に取った JAX 全銘柄_ナイト（基準値段＝D の終値）
+    if purpose == "predict":
+        lm = cfg.get("limit_master", {})
+        n_from, n_until = _at(d, lm.get("night_from", "16:30")), _at(t, lm.get("night_until", "16:00"))
+        nights = [e for e in picked if any(_match(base_name(Path(e["path"]).name), p) for p in _NIGHT_MASTER)
+                  and n_from <= e["_saved"] < n_until]
+        if nights:
+            res.pins["limit_master"] = Path(nights[-1]["path"]).name
+        else:
+            res.warnings.append(f"{d:%m/%d} {lm.get('night_from', '16:30')} 以降に取った JAX 全銘柄_ナイト が無い"
+                                "（マスターは全銘柄_デイ を使う。予想日向けの値幅表かは日付照合で確かめる）")
+
+    chosen = []
+    pinned = set(res.pins.values())
+    for e in picked:
+        name = Path(e["path"]).name
+        if name in pinned or _wanted(name, sources, ignore, logicals):
+            src = _resolve(out_dir, e["path"])
+            if not src.exists():
+                res.warnings.append(f"取得記録にあるファイルが見つからない: {src}")
+                continue
+            chosen.append((e, src))
+
+    if not write:
+        res.copied = [_entry(e, src, Path(e["path"]).name) for e, src in chosen]
+        return res
+    if not recs:
+        # 取得記録が1つも無い（抽出ロイド君が古い版・output の場所違い・まだ取っていない）。
+        # 手で置いたフォルダを壊さないよう、何も書かずに終わる
+        res.warnings.append("集める取得記録が無いのでフォルダには何もしない")
+        res.exit_code = EXIT_MISSING_INPUT
+        return res
+    if (purpose == "predict" and (raw / marker).exists() and not (raw / COLLECT_FILE).exists()
+            and not force):
+        res.warnings.append(f"{raw} は手で置いたフォルダ（_READY があり collect.json が無い）なので触らない"
+                            "（作り直すときは --force）")
+        res.ready = True
+        return res
+
+    raw.mkdir(parents=True, exist_ok=True)
+    rec_name = COLLECT_FILE if purpose == "predict" else COLLECT_JUDGE_FILE
+    old = _read_json(raw / rec_name)
+    if purpose == "predict":
+        (raw / marker).unlink(missing_ok=True)             # 書き終わるまで predict に読ませない
+    predict_names = set(_read_json(raw / COLLECT_FILE).get("names", [])) if purpose == "judge" else set()
+    new_names = []
+    for e, src in chosen:
+        name = Path(e["path"]).name
+        dst = raw / name
+        if purpose == "judge" and name in predict_names:
+            # 予想に使ったファイル（同じ名前の日報など）は上書きしない。別名で足す
+            dst = raw / f"{Path(name).stem}__judge{Path(name).suffix}"
+        _copy(src, dst)
+        new_names.append(dst.name)
+        res.copied.append(_entry(e, src, dst.name))
+    # 前回この collect が置いて、今回は選ばなかったファイルを片付ける（古い版が残って紛れないように）
+    for stale in set(old.get("names", [])) - set(new_names):
+        p = raw / stale
+        if p.is_file():
+            p.unlink()
+
+    if purpose == "predict":
+        inv = discover(raw, root / "config" / "sources.toml", require_ready=False, pins=res.pins)
+        res.missing = inv.missing_required()
+        if res.missing:
+            res.exit_code = EXIT_MISSING_INPUT
+    body = {
+        "schema": COLLECT_SCHEMA,
+        "purpose": purpose,
+        "target_date": t.isoformat(),
+        "trade_date": d.isoformat(),
+        "collected_at": clock().isoformat(timespec="seconds"),
+        "extractor_out": str(out_dir),
+        "window": {"from": start.isoformat(timespec="minutes"),
+                   "until": end.isoformat(timespec="minutes") if end else None},
+        "manifests": res.manifests,
+        "pins": res.pins,
+        "names": new_names,
+        "files": res.copied,
+        "warnings": res.warnings,
+        "missing_required": res.missing,
+    }
+    tmp = raw / (rec_name + ".tmp")
+    tmp.write_text(json.dumps(body, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    os.replace(tmp, raw / rec_name)
+    if purpose == "predict" and not lacking:
+        (raw / marker).write_text("", encoding="utf-8")   # 最後に置く（必須が欠けていても predict に理由を書かせる）
+        res.ready = True
+    return res
+
+
+def _entry(e: dict[str, Any], src: Path, name: str) -> dict[str, Any]:
+    return {"name": name, "src": str(src), "kind": e.get("kind"), "mode": e.get("mode"),
+            "saved_at": e.get("saved_at"), "manifest": e.get("_manifest"), "sha256": e.get("sha256", "")}
+
+
+def _read_json(p: Path) -> dict[str, Any]:
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def read_pins(raw_dir: Path) -> dict[str, str]:
+    """collect.json の pins（論理名 → ファイル名）。無ければ空。"""
+    from stoppred.core.discover import read_pins as _rp
+    return _rp(Path(raw_dir))
+
+
+__all__ = ["CollectResult", "run_collect", "read_manifests", "latest_files", "read_pins",
+           "extractor_out_dir", "load_collect_config"]

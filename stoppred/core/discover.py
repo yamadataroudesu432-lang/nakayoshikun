@@ -13,6 +13,22 @@ from stoppred.core.io_utils import md5_of
 
 DEFAULT_SOURCES = Path(__file__).resolve().parents[2] / "config" / "sources.toml"
 _RESERVED = {"ready_marker", "default_encodings", "ignore"}
+# python -m stoppred collect が置く記録（入力ファイルではない）。collect.json の pins で
+# 論理名ごとに使うファイルを固定できる（例: 翌営業日のマスターに JAX 全銘柄_ナイト）
+COLLECT_FILE = "collect.json"
+COLLECT_JUDGE_FILE = "collect_judge.json"
+_NOT_INPUT = {COLLECT_FILE, COLLECT_JUDGE_FILE}
+
+
+def read_pins(raw_dir: str | Path) -> dict[str, str]:
+    """collect.json の pins（論理名 → ファイル名）。無い・読めなければ空。"""
+    import json
+    try:
+        d = json.loads((Path(raw_dir) / COLLECT_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    pins = d.get("pins") if isinstance(d, dict) else None
+    return {str(k): str(v) for k, v in (pins or {}).items() if isinstance(v, str)}
 
 
 @dataclass(frozen=True)
@@ -115,7 +131,9 @@ def is_ready(raw_dir: str | Path, marker: str = "_READY") -> bool:
 
 
 def discover(raw_dir: str | Path, sources_path: str | Path = DEFAULT_SOURCES, *,
-             require_ready: bool = True) -> Inventory:
+             require_ready: bool = True, pins: dict[str, str] | None = None) -> Inventory:
+    """pins（論理名 → ファイル名）を渡すか、フォルダに collect.json があれば、その論理名は
+    パターン・無視リストに関係なくそのファイルだけを使う（ファイルが無ければ警告して通常どおり探す）。"""
     raw = Path(raw_dir)
     sources, cfg = load_sources(sources_path)
     marker = cfg.get("ready_marker", "_READY")
@@ -126,7 +144,8 @@ def discover(raw_dir: str | Path, sources_path: str | Path = DEFAULT_SOURCES, *,
 
     ignore_patterns = list(cfg.get("ignore", {}).get("patterns", []))
     all_files = sorted(p for p in raw.iterdir() if p.is_file() and p.name != marker
-                       and not p.name.startswith("."))
+                       and not p.name.startswith(".") and p.name not in _NOT_INPUT
+                       and not p.name.endswith(".tmp"))
     infos = [FileInfo(p, md5_of(p), p.stat().st_size, p.stat().st_mtime) for p in all_files]
 
     # md5 重複排除：同じ中身は1本だけ（名前の短い方を残す＝決定的）。
@@ -152,12 +171,29 @@ def discover(raw_dir: str | Path, sources_path: str | Path = DEFAULT_SOURCES, *,
     used: set[Path] = set()
     ignored: list[FileInfo] = []
     warnings: list[str] = []
+    pins = read_pins(raw) if pins is None else dict(pins)
+    pinned: dict[str, FileInfo] = {}
+    for k, name in pins.items():
+        fi = next((f for f in unique if f.name == name), None)
+        if k not in sources:
+            warnings.append(f"collect.json の pins に知らない論理名 {k}")
+        elif fi is None:
+            warnings.append(f"{k}: 固定されたファイル {name} がフォルダに無い（通常どおり探す）")
+        else:
+            pinned[k] = fi
+            used.add(fi.path)
+            warnings.append(f"{k}: collect.json の指定で {name} を使う")
     for fi in unique:
+        if fi.path in used:
+            continue
         if any(_match(fi.name, p) for p in ignore_patterns):
             ignored.append(fi)
             used.add(fi.path)
 
     for k, s in sources.items():
+        if k in pinned:
+            files[k] = [pinned[k]]
+            continue
         chosen: list[FileInfo] = []
         for pat in s.patterns:              # 上のパターンが優先
             hits = [fi for fi in unique if fi.path not in used and _match(fi.name, pat)]

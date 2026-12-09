@@ -1,0 +1,30 @@
+# 抽出ロイド君（extractor-droid-no1）の出力から data/raw/<予想日>/ を作る設定（python -m stoppred collect）。
+#
+# 抽出ロイド君は実行ごとに output/manifest/<開始日時>_<モード>.json（取得記録）を残す。
+# collect はその取得記録だけを頼りに、予想に使ってよい時間帯の取得から必要なファイルを集め、最後に _READY を置く。
+# 原本のフォルダ名（保存した瞬間の日付）は見ない。0時をまたいだ取得も1回分として扱える。
+
+# 抽出ロイド君の output フォルダ。相対パスはこのリポジトリから。
+# 環境変数 STOPPRED_EXTRACTOR_OUT と --extractor-out が優先（同じ PC で両方を隣に置くならこのままでよい）
+extractor_out = "../extractor-droid-no1/output"
+
+[predict]
+# 予想日 T の前営業日 D の from 以降に始まり、T の until までに終わった取得を使う。
+# until より後の取得（T の場中・大引け後）は答えが混ざるので使わない（同日測定の防止）
+from = "15:30"
+until = "08:30"
+# このモードの取得記録が範囲内に無ければ _READY を置かない（--wait-min の間は待つ）
+require_modes = ["batch_stop_pre"]
+
+[judge]
+# 答え合わせ: T の from 以降に始まった取得から、当日の jpxquote・日報だけを同じフォルダに足す
+from = "15:30"
+require_modes = ["batch_stop"]
+logicals = ["quote_today", "labels_daily"]
+
+[limit_master]
+# JAX 全銘柄_ナイト を T のマスター（limit_master）に固定する取得時刻の範囲:
+# D の night_from 以降〜T の night_until より前。夜間の取引が始まった後に取ると基準値段＝D の終値
+# （12/08 23:21〜0:30 の取得で、翌営業日の基準値段と 99.8% 一致）。
+night_from = "16:30"
+night_until = "16:00"

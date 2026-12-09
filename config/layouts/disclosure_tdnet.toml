@@ -1,0 +1,25 @@
+# 抽出ロイド君の TDnet 原本 tdnet_<公開日YYYYMMDD>.csv（output/raw/<日付>/、utf-8）
+# 列: 時刻・証券コード（4桁、抽出側で付けたもの）・コード（5桁）・会社名・表題・XBRL・取引所・更新履歴・PDF_URL・XBRL_URL
+# 日付の列は無い。開示日時＝ファイル名の公開日＋「時刻」（stoppred/loaders/disclosure_tdnet.py）
+name = "disclosure_tdnet"
+min_rows = 0
+max_bad_ratio = 0.20       # 上場していない会社（REIT・インフラファンド以外の発行体など）のコードは外れる
+
+[columns.code]
+aliases = ["証券コード", "コード"]
+type = "code"
+required = true
+[columns.disclosed_time]
+aliases = ["時刻", "開示時刻"]
+type = "str"
+required = true
+[columns.title]
+aliases = ["表題", "タイトル"]
+type = "str"
+required = true
+[columns.company]
+aliases = ["会社名"]
+type = "str"
+[columns.history]
+aliases = ["更新履歴"]
+type = "str"

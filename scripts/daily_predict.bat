@@ -1,6 +1,8 @@
 @echo off
 rem 毎朝の予想（Windows のタスク スケジューラから平日 6:00 に呼ぶ）。引数で日付を渡すこともできる。
-rem _READY が来るまで最大 30 分待つ（WAIT_MIN で変えられる）。終了コードは stoppred のもの。
+rem まず collect で抽出ロイド君の取得記録（output\manifest\）から data\raw\<今日>\ を作って _READY を置く。
+rem 「ストップ予想 予想直前」が終わっていなければ最大 30 分待つ（WAIT_MIN で変えられる）。
+rem 手でファイルを置く運用は COLLECT=0（collect を飛ばして _READY だけ待つ）。終了コードは stoppred のもの。
 setlocal
 cd /d "%~dp0.."
 if "%PYTHON%"=="" set PYTHON=python
@@ -8,6 +10,11 @@ if "%WAIT_MIN%"=="" set WAIT_MIN=30
 set D=%1
 if "%D%"=="" for /f %%i in ('powershell -NoProfile -Command "[TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTime]::UtcNow,'Tokyo Standard Time').ToString('yyyy-MM-dd')"') do set D=%%i
 if not exist out mkdir out
+if "%COLLECT%"=="0" goto nocollect
+>> out\daily.log echo [%date% %time%] collect %D% 開始
+%PYTHON% -m stoppred collect --date %D% --wait-min %WAIT_MIN% >> out\daily.log 2>&1
+>> out\daily.log echo [%date% %time%] collect %D% 終了コード %ERRORLEVEL%
+:nocollect
 set /a W=0
 :wait
 if exist "data\raw\%D%\_READY" goto run
