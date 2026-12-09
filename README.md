@@ -96,3 +96,4 @@ schtasks /Create /TN "仲良し君 答え合わせ" /TR "C:\path\to\nakayoshikun
 `python -m pytest` で全部を確かめる。`tests/fixtures/records/` の予想記録680件で確度の再現率（90%以上）と
 組み合わせ別到達率を、A の合成データ（`tests/synth.py`）で predict → judge の通しを確かめている。
 12/07 の実データ（`tests/fixtures/2026-12-07/`）が入ると、提供スペース20行の答え合わせテストも有効になる。
+GitHub では main への push とすべての PR で、Python 3.11 と 3.13 の両方でテストが自動で回る（`.github/workflows/test.yml`）。

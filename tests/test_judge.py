@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 import pandas as pd
 import pytest
 
-from conftest import FIXTURES, ROOT
+from conftest import FIXTURES
 from stoppred import api
 from stoppred.evaluate.judge import history_path, run_judge
 from stoppred.strategies.registry import load_strategy

@@ -3,7 +3,6 @@
 実データ（予想記録680件・tests/fixtures/2026-12-07/）が届いたら、確度の再現率 90% 以上のテストを有効にする。
 """
 import copy
-from pathlib import Path
 
 import pandas as pd
 import pytest

@@ -3,13 +3,11 @@ import json
 from datetime import datetime, timezone
 
 import openpyxl
-import pandas as pd
 import pytest
 
 from conftest import ROOT
 from stoppred import api
 from stoppred.__main__ import main
-from stoppred.evaluate.judge import history_path, run_judge
 from stoppred.writers import json as wjson
 from stoppred.writers import status as wstatus
 
