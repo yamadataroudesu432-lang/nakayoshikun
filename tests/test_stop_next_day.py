@@ -103,17 +103,17 @@ def test_universe_outside_never_picked(pred):
 # ---------------- 到達率と順位 ----------------
 def test_hit_rate_formula():
     h = load_config("stop_next_day").params["hit_rate"]
-    assert R.hit_rate("①③", 0.95, "night", h) == pytest.approx((0.625 + 0.440) / 2)
-    assert R.hit_rate("①②③", 1.0, "night", h) == pytest.approx((0.864 + 0.825) / 2)
-    assert R.hit_rate("③", 0.30, "day", h) == pytest.approx((0.268 + 0.155) / 2 * 0.5)
-    assert R.hit_rate("①④", 0.95, "night", h) == pytest.approx(0.440)    # 表に無い → r帯だけ
+    assert R.hit_rate("①③", 0.95, "night", h) == pytest.approx((0.625 + 0.556) / 2)
+    assert R.hit_rate("①②③", 1.0, "night", h) == pytest.approx((0.864 + 0.847) / 2)
+    assert R.hit_rate("③", 0.30, "day", h) == pytest.approx((0.268 + 0.182) / 2 * 0.5)
+    assert R.hit_rate("①④", 0.95, "night", h) == pytest.approx(0.556)    # 表に無い → r帯だけ
     assert R.band_rate(-0.1, h) == 0.0
 
 
 def test_combo_min_n():
     h = copy.deepcopy(load_config("stop_next_day").params["hit_rate"])
     h["combo"]["③"]["n"] = 5
-    assert R.hit_rate("③", 0.30, "night", h) == pytest.approx(0.155)
+    assert R.hit_rate("③", 0.30, "night", h) == pytest.approx(0.182)
 
 
 def test_order_and_columns(pred):
