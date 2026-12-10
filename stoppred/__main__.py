@@ -6,6 +6,8 @@
   python -m stoppred calibrate [--from D1] [--to D2]
   python -m stoppred check-layout --raw DIR [--date YYYY-MM-DD]
   python -m stoppred collect  --date 2026-12-08 [--for predict|judge] [--extractor-out DIR] [--wait-min N]
+  python -m stoppred calendar [--years 2026 2027] [--refresh] [--check] [--source auto|cao|rules]
+  python -m stoppred setup    [--extractor-out DIR] [--no-schedule] [--test]（初回の準備を全部やる）
   共通: --strategy stop_next_day（予想パターン）
 
 終了コード: 0 正常 / 1 必須ファイル欠落・破損 / 2 日付照合失敗 / 3 休場日 / 4 候補不足（出力はされる）/
@@ -73,6 +75,24 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--wait-min", type=float, default=0, help="必要な取得が終わるまで最大何分待つか")
     p.add_argument("--dry-run", action="store_true", help="何を集めるか出すだけでコピーしない")
     p.add_argument("--force", action="store_true", help="手で置いたフォルダ（collect.json が無い）でも作り直す")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+
+    p = sub.add_parser("calendar", help="東証の休場日カレンダー（config/holidays.csv）を Python で作って入れる")
+    p.add_argument("--years", type=int, nargs="*", default=None, help="対象の年（既定は今年と来年）")
+    p.add_argument("--refresh", action="store_true", help="入っている年も作り直す（既定はまだ無い年だけ足す）")
+    p.add_argument("--check", action="store_true", help="書き込まず、計算・内閣府の一覧と食い違いが無いか確かめる")
+    p.add_argument("--source", choices=["auto", "cao", "rules"], default="auto",
+                   help="auto=内閣府の祝日一覧→取れなければ祝日法で計算（既定）／cao=内閣府だけ／rules=計算だけ（ネット不要）")
+    p.add_argument("--quiet", action="store_true", help="何も変えなかったときは何も出さない（毎日の自動実行用）")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+
+    p = sub.add_parser("setup", help="初回の準備を全部やる（フォルダ・休場日・抽出ロイド君の場所・毎日の自動実行の登録・動作確認）")
+    p.add_argument("--extractor-out", default=None,
+                   help="抽出ロイド君のフォルダか、その output フォルダ（既定は自動で探す）")
+    p.add_argument("--no-schedule", action="store_true", help="毎日の自動実行を登録しない")
+    p.add_argument("--unschedule", action="store_true", help="登録した毎日の自動実行を消して終わる")
+    p.add_argument("--test", action="store_true", help="最後に python -m pytest も流す（数分かかる）")
+    p.add_argument("--dry-run", action="store_true", help="何をするか出すだけで何も変えない")
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
     p = sub.add_parser("check-layout", help="抽出roid君の新しい出力を本番の前に検査する")
@@ -168,11 +188,48 @@ def cmd_collect(args) -> int:
     return res.exit_code
 
 
+def cmd_calendar(args) -> int:
+    from stoppred.core.jp_calendar import check_calendar, ensure_calendar
+    path = _root(args) / "config" / "holidays.csv"
+    if args.check:
+        ok, lines = check_calendar(path, args.years, source=args.source)
+        for line in lines:
+            print(line)
+        return 0 if ok else 1
+    res = ensure_calendar(path, args.years, source=args.source, refresh=args.refresh)
+    if not (args.quiet and not res.rewritten):
+        for line in res.lines():
+            print(line)
+        if res.rewritten:
+            print(f"書き出し: {path}（UTF-8 BOM付き）", file=sys.stderr)
+    return 0
+
+
+def cmd_setup(args) -> int:
+    from stoppred.tools.setup_env import run_setup
+    return run_setup(_root(args), extractor_out=args.extractor_out, schedule=not args.no_schedule,
+                     unschedule=args.unschedule, run_tests=args.test, dry_run=args.dry_run)
+
+
 COMMANDS = {"predict": cmd_predict, "judge": cmd_judge, "backtest": cmd_backtest,
-            "calibrate": cmd_calibrate, "check-layout": cmd_check_layout, "collect": cmd_collect}
+            "calibrate": cmd_calibrate, "check-layout": cmd_check_layout, "collect": cmd_collect,
+            "calendar": cmd_calendar, "setup": cmd_setup}
+
+
+def _utf8_stdio() -> None:
+    """画面でなくファイルに出すとき（タスク スケジューラの >> out\\daily.log など）も UTF-8 で書く。
+    Windows はそのままだと Shift_JIS（cp932）になり、✓・⚠ が書けずに落ちたり、ログが文字化けしたりする。"""
+    for s in (sys.stdout, sys.stderr):
+        enc = (getattr(s, "encoding", "") or "").lower().replace("-", "").replace("_", "")
+        if enc != "utf8" and hasattr(s, "reconfigure"):
+            try:
+                s.reconfigure(encoding="utf-8")
+            except Exception:  # noqa: BLE001
+                pass
 
 
 def main(argv: list[str] | None = None) -> int:
+    _utf8_stdio()
     args = parser().parse_args(argv)
     try:
         return COMMANDS[args.cmd](args)

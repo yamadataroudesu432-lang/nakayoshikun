@@ -1,25 +1,34 @@
 @echo off
-rem 毎朝の予想（Windows のタスク スケジューラから平日 6:00 に呼ぶ）。引数で日付を渡すこともできる。
+chcp 65001 >nul
+rem 毎朝の予想（Windows のタスク スケジューラから平日 6:00 に呼ぶ。setup.bat が登録する）。引数で日付を渡すこともできる。
+rem このファイルは UTF-8・CRLF。2行目の chcp 65001 で日本語を UTF-8 として読ませ、PYTHONUTF8=1 で
+rem Python の出力も UTF-8 にそろえる（out\daily.log が文字化けしないように）。
 rem まず collect で抽出ロイド君の取得記録（output\manifest\）から data\raw\<今日>\ を作って _READY を置く。
 rem 「ストップ予想 予想直前」が終わっていなければ最大 30 分待つ（WAIT_MIN で変えられる）。
 rem 手でファイルを置く運用は COLLECT=0（collect を飛ばして _READY だけ待つ）。終了コードは stoppred のもの。
 setlocal
 cd /d "%~dp0.."
+set PYTHONUTF8=1
+rem Python は setup.bat が作った .venv を優先する（環境変数 PYTHON で変えられる）
+if "%PYTHON%"=="" if exist ".venv\Scripts\python.exe" set "PYTHON=%CD%\.venv\Scripts\python.exe"
 if "%PYTHON%"=="" set PYTHON=python
 if "%WAIT_MIN%"=="" set WAIT_MIN=30
 set D=%1
 if "%D%"=="" for /f %%i in ('powershell -NoProfile -Command "[TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTime]::UtcNow,'Tokyo Standard Time').ToString('yyyy-MM-dd')"') do set D=%%i
 if not exist out mkdir out
+rem 休場日カレンダーに今年・来年が無ければ足す（年が変わったとき用。入っていれば何もしない）
+"%PYTHON%" -m stoppred calendar --quiet >> out\daily.log 2>&1
 if "%COLLECT%"=="0" goto nocollect
 >> out\daily.log echo [%date% %time%] collect %D% 開始
-%PYTHON% -m stoppred collect --date %D% --wait-min %WAIT_MIN% >> out\daily.log 2>&1
+"%PYTHON%" -m stoppred collect --date %D% --wait-min %WAIT_MIN% >> out\daily.log 2>&1
 >> out\daily.log echo [%date% %time%] collect %D% 終了コード %ERRORLEVEL%
 :nocollect
 set /a W=0
 :wait
 if exist "data\raw\%D%\_READY" goto run
 if %W% GEQ %WAIT_MIN% goto run
-timeout /t 60 /nobreak >nul
+rem timeout はタスク スケジューラ（画面なし）だと待たずに失敗するので ping で60秒待つ
+ping -n 61 127.0.0.1 >nul
 set /a W+=1
 goto wait
 :run
@@ -32,7 +41,7 @@ exit /b %CODE%
 
 :one
 >> out\daily.log echo [%date% %time%] predict %D% %1 開始（_READY 待ち %W% 分）
-%PYTHON% -m stoppred predict --date %D% --strategy %1 >> out\daily.log 2>&1
+"%PYTHON%" -m stoppred predict --date %D% --strategy %1 >> out\daily.log 2>&1
 set C=%ERRORLEVEL%
 >> out\daily.log echo [%date% %time%] predict %D% %1 終了コード %C%
 if %C% GTR %CODE% set CODE=%C%

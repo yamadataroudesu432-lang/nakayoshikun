@@ -1,0 +1,28 @@
+# 一括セットアップ（setup.bat / setup.command / setup.sh → python -m stoppred setup）の設定。
+# ここを変えたら setup をもう一度ダブルクリックすると登録し直す（何度実行しても同じ結果になる）。
+
+[schedule]
+# 毎日の自動実行を登録するか（Windows はタスク スケジューラ、macOS / Linux は crontab）
+enabled = true
+# 時刻は日本時間（PC の時計が日本時間である前提）。曜日: 予想・答え合わせは平日、較正は土曜。休場日は stoppred が終了コード3で何もしない。
+predict = "06:00"      # 抽出ロイド君「予想直前」(05:30) の後。collect が最大30分待つ（daily_predict の WAIT_MIN）
+judge = "19:00"        # 抽出ロイド君「大引け後」(17:30) の後。collect が最大150分待つ（daily_judge の JUDGE_WAIT_MIN）
+calibrate = "09:00"    # 土曜。到達率表の更新案を出すだけで設定は書き換えない
+# Windows だけ: スリープ中なら起こして実行する（電源オプションの「スリープ解除タイマーの許可」が有効なとき）
+wake_to_run = true
+# Windows だけ: 決まった時刻に PC が止まっていたら、次に起動したときに実行する
+start_when_available = true
+
+[calendar]
+# 休場日カレンダー（config/holidays.csv）を何年先まで入れておくか（1 = 今年と来年）
+years_ahead = 1
+# auto = 内閣府の祝日一覧を取りにいき、取れなければ祝日法の規則で計算 / cao = 内閣府だけ / rules = 計算だけ（ネット不要）
+source = "auto"
+
+[extractor]
+# 抽出ロイド君のフォルダが config/collect.toml の extractor_out に無いとき、ここに挙げた場所から
+# 名前が次のどれかで始まるフォルダを探す（見つけたら config/collect.local.toml に書く）
+names = ["extractor-droid-no1", "extractor_droid_no1", "抽出ロイド君", "抽出roid君"]
+# ~ はホームフォルダ。.. はこのリポジトリの1つ上
+search = ["..", "~", "~/Desktop", "~/Documents", "~/Downloads", "~/OneDrive/Desktop", "~/OneDrive/ドキュメント",
+          "~/OneDrive/デスクトップ", "~/デスクトップ", "~/ドキュメント", "C:/"]

@@ -1,0 +1,6 @@
+# Windows のバッチファイルは CRLF のまま保存する（LF だと cmd の goto / call :ラベル が外れることがある）。
+# -text なので git は改行を変えない。zip でダウンロードしても CRLF のまま。
+*.bat -text
+# シェルスクリプトは LF（CRLF だと bash が止まる）
+*.sh text eol=lf
+*.command text eol=lf

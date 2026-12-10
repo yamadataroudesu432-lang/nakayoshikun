@@ -7,3 +7,6 @@ __pycache__/
 /data/history/
 !/data/raw/.gitkeep
 !/data/history/.gitkeep
+/.venv/
+/config/collect.local.toml
+*.tmp

@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 from stoppred.core.reference import REF_NAME, build_reference
+from stoppred.core.io_utils import write_csv
 from stoppred.features import ROOT
 
 
@@ -16,7 +17,7 @@ def main(argv: list[str]) -> int:
     paths = sorted((Path(a) for a in argv), key=lambda p: p.name.split("_")[-2:])
     ref = build_reference(paths)
     out = ROOT / "config" / REF_NAME
-    ref.to_csv(out, index=False, encoding="utf-8-sig")
+    write_csv(ref, out)
     print(f"{out}: {len(ref)} 銘柄")
     return 0
 
