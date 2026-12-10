@@ -6,6 +6,7 @@
 
 毎日やることは「データを日付フォルダに置く → predict を実行 → 大引け後に judge を実行」の3つだけ。
 抽出ロイド君（extractor-droid-no1）と同じ PC で動かすなら、データを置く手間は `collect` がやる（2章・7章）。
+コマンドを打たずに、ボタンで流して状態と結果を目で確かめるなら、メイン画面 `main.bat` をダブルクリックする（2章の最初）。
 
 ## 1. 初回の準備（一括セットアップ）
 
@@ -32,6 +33,8 @@ setup がやること（結果は画面と `out/setup.log` に出る。✗ が�
    時刻は `config/setup.toml` で変え、setup をもう一度実行すると登録し直す。
 7. 動作確認として、合成データで predict を1回流す（`--test` を付けると `python -m pytest` も）。
 
+setup が終わったら、毎日の操作と確認は `main.bat`（macOS は `main.command`、Linux は `bash main.sh`）で開くメイン画面からできる（2章）。
+
 自動実行を消すときは `.venv\Scripts\python -m stoppred setup --unschedule`（macOS / Linux は `.venv/bin/python …`）。
 手でやる場合は `pip install -e ".[dev]"` → `python -m stoppred calendar` → `python -m pytest` で同じ状態になる（自動実行の登録は7章）。
 
@@ -51,6 +54,28 @@ setup がやること（結果は画面と `out/setup.log` に出る。✗ が�
 毎朝の `daily_predict` もこれを流すので、年が変わっても「休場日が無い」で止まらない。
 
 ## 2. 毎日の操作
+
+### メイン画面（`main.bat`）
+
+コマンドを打たずに、下の表の操作をボタンで流し、入力・出力・予想の20銘柄を目で確かめるための画面。
+Windows は `main.bat`、macOS は `main.command` をダブルクリック（Linux は `bash main.sh`）。
+中身は `python -m stoppred gui`（Python 標準の tkinter。追加のインストールは要らない。先に1章の setup を1回）。
+
+| 場所 | 中身 |
+| --- | --- |
+| 上 | 日付（◀ ▶・今日）と予想パターン。開いたときは今日（休場日なら次の営業日） |
+| 左 | 日付の一覧。入力（`_READY`）・予想（`_DONE`）・答え合わせ（`_JUDGED`）を ✓ 済み／⚠ 警告つき／✗ 止まった（数字は終了コード）で並べる |
+| 右上のカード | 入力データ（ファイル数・collect した時刻・必須の欠け）・予想（作成時刻・銘柄数・止まった理由と対応）・答え合わせ（◎☆〇× の数）・毎日の自動実行（登録の有無・次に動く時刻・`out/daily.log` の最後の結果） |
+| 操作 | 朝: ① 入力を集める（collect）② 予想する（predict）「朝の処理をまとめて」／夜: ③ 答え合わせの入力を集める（collect --for judge）④ 答え合わせ（judge）「夜の処理をまとめて」／保守: 較正・休場日カレンダー更新・入力の検査（check-layout）・セットアップ。「まとめて」は毎日の自動実行（7章）と同じ並び |
+| タブ | 提供スペース（predict.json／judge.json から提供スペースと同じ列で描いた見本）・予想の一覧（全列）・実行ログ・run.log・入力ファイル（collect.json の中身とファイル一覧）・画像・自動実行の記録（daily.log・setup.log・登録状況） |
+
+- ボタンは `python -m stoppred …` を別に流すだけなので、コマンドで流したときと同じファイルができる。流した出力は「実行ログ」タブと `out/gui.log` に残る。
+- 「試し実行」は `--dry-run`、「警告も停止扱い」は `--strict`、「手で置いたフォルダも集め直す」は collect の `--force`、「最大○分待つ」は collect の `--wait-min`（既定 0 = 待たない）。
+- 1週間保有（hold_1week）の「④ 答え合わせ」は、表示している日の予想を5営業日目の終値で答え合わせする（judge に5営業日目の日付を渡す）。
+- 開いているあいだも数秒ごとに読み直すので、6:00・19:00 の自動実行の結果もそのまま映る（画面を閉じていても自動実行は動く）。
+- 配信する画像そのものは erume が作る。erume の画像も「画像」タブで見るなら `config/gui.toml` の `image_dirs` にそのフォルダを書く。
+- Excel で `predict.xlsx` や入力ファイルを開いたままにすると、次の予想・collect が書き換えられない（「アクセスが拒否されました」）。見たら閉じる。
+- 開けないときの原因は `out/gui_error.log`。デスクトップにショートカットを作るのは「ツール」メニュー（Windows だけ）。
 
 | 時刻（JST） | 操作 | コマンド |
 | --- | --- | --- |
@@ -113,7 +138,7 @@ calibrate は `out/calibrate_*.toml`（更新案）と `out/calibrate_*_compare.
 
 仲良し君が書く CSV（records.csv・backtest・calibrate・`config/holidays.csv`）は UTF-8（BOM付き）で、Excel でダブルクリックしても漢字が化けない
 （書き出しは `stoppred/core/io_utils.py` の `write_csv` の1か所。`tests/test_encoding.py` が見張っている）。
-`run.log`・`out/daily.log`・`out/setup.log` も UTF-8（メモ帳でそのまま読める）。
+`run.log`・`out/daily.log`・`out/setup.log`・`out/gui.log` も UTF-8（メモ帳でそのまま読める）。
 `data/raw/` の入力ファイルは抽出ロイド君が置いたまま変えない。JPX・JAX の多くは Shift_JIS で Excel でそのまま開けるが、
 `tdnet_*.csv` と一部の `pts_*.csv` は BOM なしの UTF-8 なので Excel で開くと漢字が化ける（読み込みには影響しない。見るときはメモ帳か VS Code で開く）。
 
@@ -149,6 +174,7 @@ calibrate は `out/calibrate_*.toml`（更新案）と `out/calibrate_*_compare.
 | `config/holidays.csv` | 東証の休場日（平日分）。`python -m stoppred calendar` が作る。臨時休場は手で足してよい | A |
 | `config/setup.toml` | 一括セットアップの設定（自動実行の時刻・休場日を何年先まで・抽出ロイド君を探す場所） | — |
 | `config/collect.local.toml` | この PC だけの上書き（setup が見つけた抽出ロイド君の場所）。git に入れない | — |
+| `config/gui.toml` | メイン画面の設定（「画像」タブで見るフォルダ `image_dirs`）。無くても動く | — |
 | `plugins/` | 補助スコア（新A・C・D・E）。`[scorers]` の加点幅が 0 なら無効 | B |
 
 ## 7. 毎日の自動実行

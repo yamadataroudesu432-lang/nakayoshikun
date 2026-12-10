@@ -576,6 +576,8 @@ def _finish(root: Path, rep: Report, dry_run: bool) -> int:
     else:
         rep._add("✓ セットアップ完了")
     rep._add("  抽出ロイド君の自動取得（05:30 予想直前・17:30 大引け後）と erume の配信は、それぞれの側で設定します（README 7章）")
+    if not dry_run and not rep.errors:
+        rep._add("  毎日の操作と確認はメイン画面で: Windows は main.bat、macOS は main.command をダブルクリック（Linux は bash main.sh）")
     if not dry_run and (root / "out").is_dir():
         stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         with open(root / "out" / "setup.log", "a", encoding="utf-8") as f:
