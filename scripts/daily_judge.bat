@@ -1,9 +1,13 @@
 @echo off
-rem 大引け後の答え合わせ（Windows のタスク スケジューラから平日 19:00 に呼ぶ）。予想が無いパターンは飛ばす。
+chcp 65001 >nul
+rem 大引け後の答え合わせ（Windows のタスク スケジューラから平日 19:00 に呼ぶ。setup.bat が登録する）。予想が無いパターンは飛ばす。
+rem このファイルは UTF-8・CRLF（daily_predict.bat と同じ。chcp 65001 と PYTHONUTF8=1 で文字化けを防ぐ）。
 rem まず collect --for judge で、抽出ロイド君の「ストップ予想 大引け後」が取った当日の jpxquote・日報を足す。
 rem 終わっていなければ最大 150 分待つ（JUDGE_WAIT_MIN）。手で置く運用は COLLECT=0。
 setlocal
 cd /d "%~dp0.."
+set PYTHONUTF8=1
+if "%PYTHON%"=="" if exist ".venv\Scripts\python.exe" set "PYTHON=%CD%\.venv\Scripts\python.exe"
 if "%PYTHON%"=="" set PYTHON=python
 set D=%1
 if "%D%"=="" for /f %%i in ('powershell -NoProfile -Command "[TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTime]::UtcNow,'Tokyo Standard Time').ToString('yyyy-MM-dd')"') do set D=%%i
@@ -11,7 +15,7 @@ if not exist out mkdir out
 if "%JUDGE_WAIT_MIN%"=="" set JUDGE_WAIT_MIN=150
 if "%COLLECT%"=="0" goto nocollect
 >> out\daily.log echo [%date% %time%] collect --for judge %D% 開始
-%PYTHON% -m stoppred collect --for judge --date %D% --wait-min %JUDGE_WAIT_MIN% >> out\daily.log 2>&1
+"%PYTHON%" -m stoppred collect --for judge --date %D% --wait-min %JUDGE_WAIT_MIN% >> out\daily.log 2>&1
 >> out\daily.log echo [%date% %time%] collect --for judge %D% 終了コード %ERRORLEVEL%
 :nocollect
 rem パターンは STRATEGIES（空白区切り、既定 stop_next_day hold_1week）。終了コードは一番大きいもの。
@@ -23,7 +27,7 @@ exit /b %CODE%
 
 :one
 >> out\daily.log echo [%date% %time%] judge %D% %1 開始
-%PYTHON% -m stoppred judge --date %D% --strategy %1 --skip-missing >> out\daily.log 2>&1
+"%PYTHON%" -m stoppred judge --date %D% --strategy %1 --skip-missing >> out\daily.log 2>&1
 set C=%ERRORLEVEL%
 >> out\daily.log echo [%date% %time%] judge %D% %1 終了コード %C%
 if %C% GTR %CODE% set CODE=%C%

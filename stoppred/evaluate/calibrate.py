@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from stoppred.core.io_utils import write_csv
 from stoppred.evaluate.judge import history_path
 from stoppred.strategies.registry import ROOT, load_config
 
@@ -231,9 +232,8 @@ def run_calibrate(strategy: str = "stop_next_day", *, root: str | Path = ROOT,
         toml_path.write_text(_proposal_toml(strategy, period, min_n, combo, band, h_cfg),
                              encoding="utf-8")
         csv_path = out / f"calibrate_{tag}_compare.csv"
-        pd.concat([combo.assign(table="combo"), band.assign(table="r_band"),
-                   extra.assign(table="extra")], ignore_index=True) \
-            .to_csv(csv_path, index=False, encoding="utf-8-sig")
+        write_csv(pd.concat([combo.assign(table="combo"), band.assign(table="r_band"),
+                             extra.assign(table="extra")], ignore_index=True), csv_path)
         res.written = [toml_path, csv_path]
     return res
 

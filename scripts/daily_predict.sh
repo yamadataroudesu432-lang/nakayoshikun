@@ -8,6 +8,8 @@
 #   - 終了コードは stoppred のもの（0 正常 / 1 欠落 / 2 日付照合 / 3 休場 / 4 候補不足 / 5 レイアウト）。
 set -u
 cd "$(dirname "$0")/.."
+# Python は setup.sh が作った .venv を優先する（環境変数 PYTHON で変えられる）
+if [ -z "${PYTHON:-}" ] && [ -x .venv/bin/python ]; then PYTHON=.venv/bin/python; fi
 PY="${PYTHON:-python3}"
 DATE="${1:-$(TZ=Asia/Tokyo date +%F)}"
 WAIT_MIN="${WAIT_MIN:-30}"
@@ -15,6 +17,9 @@ RAW="data/raw/${DATE}"
 mkdir -p out
 LOG="out/daily.log"
 SECONDS=0
+
+# 休場日カレンダーに今年・来年が無ければ足す（年が変わったとき用。入っていれば何もしない）
+"${PY}" -m stoppred calendar --quiet >> "${LOG}" 2>&1
 
 if [ "${COLLECT:-1}" != "0" ]; then
   echo "[$(TZ=Asia/Tokyo date '+%F %T')] collect ${DATE} 開始" >> "${LOG}"

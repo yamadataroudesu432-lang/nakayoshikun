@@ -5,7 +5,8 @@
 # 原本のフォルダ名（保存した瞬間の日付）は見ない。0時をまたいだ取得も1回分として扱える。
 
 # 抽出ロイド君の output フォルダ。相対パスはこのリポジトリから。
-# 環境変数 STOPPRED_EXTRACTOR_OUT と --extractor-out が優先（同じ PC で両方を隣に置くならこのままでよい）
+# 環境変数 STOPPRED_EXTRACTOR_OUT と --extractor-out が優先（同じ PC で両方を隣に置くならこのままでよい）。
+# 一括セットアップ（setup.bat）が別の場所で見つけたときは config/collect.local.toml に書く（この PC だけの設定、git に入れない）。
 extractor_out = "../extractor-droid-no1/output"
 
 [predict]

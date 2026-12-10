@@ -28,6 +28,7 @@ import pandas as pd
 from stoppred.contracts import StopPredError
 from stoppred.core.calendar import Calendar, to_date
 from stoppred.core.gates import assert_forward
+from stoppred.core.io_utils import write_csv
 from stoppred.features import ROOT, build, load_labels
 from stoppred.loaders import load_toml
 from stoppred.strategies.base import Strategy
@@ -53,7 +54,7 @@ class BacktestResult:
                          ("skipped", pd.DataFrame(self.skipped)),
                          ("provenance", pd.DataFrame(self.provenance))):
             p = out / f"backtest_{tag}_{name}.csv"
-            df.to_csv(p, index=False, encoding="utf-8-sig")
+            write_csv(df, p)
             paths.append(p)
         st = out / f"backtest_{tag}_status.json"
         st.write_text(json.dumps({"provenance": self.provenance, "skipped": self.skipped,
@@ -105,7 +106,7 @@ def _synth_master(daily_path: Path, out_path: Path) -> int:
             continue
         hi, lo = stop_prices(px)
         rows.append({"symbol": code, "base_px": px, "max_px": hi, "min_px": lo})
-    pd.DataFrame(rows).to_csv(out_path, index=False, encoding="utf-8-sig")
+    write_csv(pd.DataFrame(rows), out_path)
     return len(rows)
 
 

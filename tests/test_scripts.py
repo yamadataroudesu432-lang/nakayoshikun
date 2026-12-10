@@ -13,8 +13,8 @@ from conftest import ROOT
 def test_daily_scripts(tmp_path):
     from synth import make_raw
     root = tmp_path / "repo"
-    shutil.copytree(ROOT, root, ignore=shutil.ignore_patterns(".git", "out", "data", "fixtures",
-                                                              "__pycache__", "*.egg-info"))
+    shutil.copytree(ROOT, root, ignore=shutil.ignore_patterns(".git", "out", "data", "fixtures", ".venv",
+                                                              "__pycache__", "*.egg-info", "collect.local.toml"))
     make_raw(root / "data" / "raw" / "2026-12-08", with_result_quote=True)
     env = {**os.environ, "WAIT_MIN": "0", "PYTHONPATH": str(root), "PYTHON": sys.executable}
     p = subprocess.run(["bash", str(root / "scripts" / "daily_predict.sh"), "2026-12-08"], env=env)

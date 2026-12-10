@@ -15,6 +15,7 @@ from stoppred.api import ROOT, RunResult, now_iso, out_dir_for
 from stoppred.contracts import EXIT_OK, MissingInputError, StopPredError
 from stoppred.core.calendar import Calendar, to_date
 from stoppred.core.gates import assert_forward
+from stoppred.core.io_utils import write_csv
 from stoppred.strategies.registry import load_strategy
 from stoppred.writers import WriteContext, load_outputs, write_all
 from stoppred.writers.json import payload, read_prediction
@@ -43,7 +44,7 @@ def append_history(path: Path, target: str, trade_date: str | None, pred: pd.Dat
         rows = pd.concat([old, rows], ignore_index=True)
     rows = rows.drop_duplicates(["date", "direction", "code"], keep="last") \
         .sort_values(["date", "direction", "rank"], ascending=[True, False, True])
-    rows.to_csv(path, index=False, encoding="utf-8-sig")
+    write_csv(rows, path)
     return len(m)
 
 

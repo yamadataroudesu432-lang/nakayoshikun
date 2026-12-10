@@ -76,17 +76,30 @@ class CollectResult:
 # ---------------------------------------------------------------------------
 # 設定
 # ---------------------------------------------------------------------------
+LOCAL_CONFIG = "collect.local.toml"   # この PC だけの上書き（setup が書く。git には入れない）
+
+
 def load_collect_config(root: Path) -> dict[str, Any]:
+    """config/collect.toml を読み、config/collect.local.toml があれば上から重ねる（表は1段だけ混ぜる）。"""
     path = root / "config" / "collect.toml"
     with open(path, "rb") as f:
-        return tomllib.load(f)
+        cfg = tomllib.load(f)
+    local = root / "config" / LOCAL_CONFIG
+    if local.exists():
+        with open(local, "rb") as f:
+            for k, v in tomllib.load(f).items():
+                if isinstance(v, dict) and isinstance(cfg.get(k), dict):
+                    cfg[k] = {**cfg[k], **v}
+                else:
+                    cfg[k] = v
+    return cfg
 
 
 def extractor_out_dir(cfg: dict[str, Any], root: Path, given: str | Path | None = None) -> Path:
     raw = given or os.environ.get(ENV_EXTRACTOR_OUT) or cfg.get("extractor_out") or ""
     if not raw:
         raise MissingInputError("抽出ロイド君の output フォルダが決まっていない"
-                                f"（--extractor-out・環境変数 {ENV_EXTRACTOR_OUT}・config/collect.toml の extractor_out）")
+                                f"（--extractor-out・環境変数 {ENV_EXTRACTOR_OUT}・config/{LOCAL_CONFIG}・config/collect.toml の extractor_out）")
     p = Path(raw).expanduser()
     return p if p.is_absolute() else (root / p).resolve()
 

@@ -6,15 +6,81 @@
 
 毎日やることは「データを日付フォルダに置く → predict を実行 → 大引け後に judge を実行」の3つだけ。
 抽出ロイド君（extractor-droid-no1）と同じ PC で動かすなら、データを置く手間は `collect` がやる（2章・7章）。
+コマンドを打たずに、ボタンで流して状態と結果を目で確かめるなら、メイン画面 `main.bat` をダブルクリックする（2章の最初）。
 
-## 1. 初回の準備
+## 1. 初回の準備（一括セットアップ）
 
-1. Python 3.11 以上を入れる。
-2. このフォルダで `pip install -e ".[dev]"` を実行する（pandas・openpyxl・xlrd・pytest が入る）。
-3. `config/holidays.csv` に当年と翌年の東証休場日が入っているか確認する。
-4. `python -m pytest` がすべて通ることを確認する。
+初期設定は1回のダブルクリックで全部終わる。何度実行してもよい（足りない分だけ足し、自動実行は登録し直す）。
+
+| PC | やること |
+| --- | --- |
+| Windows | このフォルダの `setup.bat` をダブルクリック（初回は3〜10分。終わるまでウィンドウを閉じない）。「Windows によって PC が保護されました」と出たら「詳細情報」→「実行」 |
+| macOS | `setup.command` をダブルクリック（初回は右クリック →「開く」） |
+| Linux | `bash setup.sh` |
+
+setup がやること（結果は画面と `out/setup.log` に出る。✗ が無ければ完了）:
+
+1. Python 3.11 以上を探す。Windows で見つからなければ winget で Python 3.12 を入れる。
+2. `.venv`（このフォルダ専用の Python 環境）を作り、`pip install -e ".[dev]"`（pandas・openpyxl・xlrd・pytest）。
+3. `data/raw/`・`data/history/`・`out/` を作る。
+4. 休場日カレンダー `config/holidays.csv` に今年と来年を入れる（`python -m stoppred calendar`。下の「休場日カレンダー」）。
+5. 抽出ロイド君の `output` フォルダを探す。`config/collect.toml` の場所（既定は隣の `../extractor-droid-no1/output`）に無ければ、
+   1つ上・ホーム・デスクトップ・ドキュメント・ダウンロード・C:\ 直下から `extractor-droid-no1…` などの名前のフォルダを探し、
+   見つけた場所を `config/collect.local.toml`（この PC だけの設定。git に入れない）に書く。
+   見つからないときは、抽出ロイド君のフォルダを `setup.bat` の上にドラッグ＆ドロップすると、そこを使う。
+6. 毎日の自動実行を登録する（7章）。Windows はタスク スケジューラに「仲良し君 予想」平日 6:00・「仲良し君 答え合わせ」平日 19:00・
+   「仲良し君 較正」土曜 9:00。スリープ中なら起こし、止まっていた時刻の分は次に起動したときに流す。macOS / Linux は crontab。
+   時刻は `config/setup.toml` で変え、setup をもう一度実行すると登録し直す。
+7. 動作確認として、合成データで predict を1回流す（`--test` を付けると `python -m pytest` も）。
+8. Windows はデスクトップに「仲良し君」のショートカット（メイン画面を開く）を作り、最後にメイン画面（2章）を開く。
+   setup の黒いウィンドウは閉じてよい（メイン画面は開いたまま）。開かないようにするなら `config/setup.toml` の `[gui]` か `setup --no-open`。
+
+次からは、デスクトップの「仲良し君」か `main.bat`（macOS は `main.command`、Linux は `bash main.sh`）をダブルクリックするとメイン画面が開く。
+
+自動実行を消すときは `.venv\Scripts\python -m stoppred setup --unschedule`（macOS / Linux は `.venv/bin/python …`）。
+手でやる場合は `pip install -e ".[dev]"` → `python -m stoppred calendar` → `python -m pytest` で同じ状態になる（自動実行の登録は7章）。
+
+### 休場日カレンダー（`python -m stoppred calendar`）
+
+東証の休場日（国民の祝日・休日＋年末年始の 12/31・1/2・1/3。土日はプログラムが自分で休みにする）を Python で作って `config/holidays.csv` に入れる。
+祝日は内閣府の「国民の祝日」CSV（毎年2月ごろに翌年分まで公表）を取りにいき、取れない年・ネットにつながらないときは祝日法の規則
+（ハッピーマンデー・春分秋分の近似式・振替休日・国民の休日）で計算する。2026・2027 年は計算と今までの手入力が1日も違わないことを確かめている。
+
+| コマンド | 中身 |
+| --- | --- |
+| `python -m stoppred calendar` | 今年と来年のうち、まだ入っていない年だけ足す。入っている年には触らない（手で足した臨時休場も残る） |
+| `python -m stoppred calendar --refresh` | 今年と来年を作り直す（増えた日・消えた日を表示） |
+| `python -m stoppred calendar --check` | 書き込まず、計算・内閣府の一覧と食い違いが無いか確かめる |
+| `--years 2028 2029` / `--source rules` | 対象の年 / ネットを使わず計算だけ（`cao` は内閣府の一覧だけ） |
+
+毎朝の `daily_predict` もこれを流すので、年が変わっても「休場日が無い」で止まらない。
+`holidays.csv` を Excel で開いたままだと書き換えられない（Windows の「アクセスが拒否されました」）。少し待ってやり直し、読み取り専用なら外すが、
+それでもだめなら「Excel などで開いていたら閉じて、もう一度」と出る（元のファイルはそのまま）。年がそろっていて BOM 付きへの書き直しだけができないときは ⚠ で続ける。
+Excel で保存し直したファイル（Shift_JIS・`2026/1/12` の形）も読め、次の `calendar` で元の形に戻る。
 
 ## 2. 毎日の操作
+
+### メイン画面（`main.bat`）
+
+コマンドを打たずに、下の表の操作をボタンで流し、入力・出力・予想の20銘柄を目で確かめるための画面。
+Windows はデスクトップの「仲良し君」か `main.bat`、macOS は `main.command` をダブルクリック（Linux は `bash main.sh`）。
+setup（1章）が終わったときにも自動で開く。中身は `python -m stoppred gui`（Python 標準の tkinter。追加のインストールは要らない。先に1章の setup を1回）。
+
+| 場所 | 中身 |
+| --- | --- |
+| 上 | 日付（◀ ▶・今日）と予想パターン。開いたときは今日（休場日なら次の営業日） |
+| 左 | 日付の一覧。入力（`_READY`）・予想（`_DONE`）・答え合わせ（`_JUDGED`）を ✓ 済み／⚠ 警告つき／✗ 止まった（数字は終了コード）で並べる |
+| 右上のカード | 入力データ（ファイル数・collect した時刻・必須の欠け）・予想（作成時刻・銘柄数・止まった理由と対応）・答え合わせ（◎☆〇× の数）・毎日の自動実行（登録の有無・次に動く時刻・`out/daily.log` の最後の結果） |
+| 操作 | 朝: ① 入力を集める（collect）② 予想する（predict）「朝の処理をまとめて」／夜: ③ 答え合わせの入力を集める（collect --for judge）④ 答え合わせ（judge）「夜の処理をまとめて」／保守: 較正・休場日カレンダー更新・入力の検査（check-layout）・セットアップ。「まとめて」は毎日の自動実行（7章）と同じ並び |
+| タブ | 提供スペース（predict.json／judge.json から提供スペースと同じ列で描いた見本）・予想の一覧（全列）・実行ログ・run.log・入力ファイル（collect.json の中身とファイル一覧）・画像・自動実行の記録（daily.log・setup.log・登録状況） |
+
+- ボタンは `python -m stoppred …` を別に流すだけなので、コマンドで流したときと同じファイルができる。流した出力は「実行ログ」タブと `out/gui.log` に残る。
+- 「試し実行」は `--dry-run`、「警告も停止扱い」は `--strict`、「手で置いたフォルダも集め直す」は collect の `--force`、「最大○分待つ」は collect の `--wait-min`（既定 0 = 待たない）。
+- 1週間保有（hold_1week）の「④ 答え合わせ」は、表示している日の予想を5営業日目の終値で答え合わせする（judge に5営業日目の日付を渡す）。
+- 開いているあいだも数秒ごとに読み直すので、6:00・19:00 の自動実行の結果もそのまま映る（画面を閉じていても自動実行は動く）。
+- 配信する画像そのものは erume が作る。erume の画像も「画像」タブで見るなら `config/gui.toml` の `image_dirs` にそのフォルダを書く。
+- Excel で `predict.xlsx` や入力ファイルを開いたままにすると、次の予想・collect が書き換えられない（「アクセスが拒否されました」）。見たら閉じる。
+- 開けないときの原因は `out/gui_error.log`。デスクトップの「仲良し君」は setup が作る。消してしまったら「ツール」メニューから作り直せる（Windows だけ）。
 
 | 時刻（JST） | 操作 | コマンド |
 | --- | --- | --- |
@@ -75,6 +141,12 @@
 答え合わせの結果は `data/history/stop_next_day/records.csv` に貯まり、calibrate の材料になる。
 calibrate は `out/calibrate_*.toml`（更新案）と `out/calibrate_*_compare.csv`（更新前後の比較）を出すだけで、設定は書き換えない。
 
+仲良し君が書く CSV（records.csv・backtest・calibrate・`config/holidays.csv`）は UTF-8（BOM付き）で、Excel でダブルクリックしても漢字が化けない
+（書き出しは `stoppred/core/io_utils.py` の `write_csv` の1か所。`tests/test_encoding.py` が見張っている）。
+`run.log`・`out/daily.log`・`out/setup.log`・`out/gui.log` も UTF-8（メモ帳でそのまま読める）。
+`data/raw/` の入力ファイルは抽出ロイド君が置いたまま変えない。JPX・JAX の多くは Shift_JIS で Excel でそのまま開けるが、
+`tdnet_*.csv` と一部の `pts_*.csv` は BOM なしの UTF-8 なので Excel で開くと漢字が化ける（読み込みには影響しない。見るときはメモ帳か VS Code で開く）。
+
 ## 4. 主なオプション
 
 - `--raw <フォルダ>`: 入力フォルダを直接指定する。
@@ -104,6 +176,10 @@ calibrate は `out/calibrate_*.toml`（更新案）と `out/calibrate_*_compare.
 | `config/features.toml` | 入力側の閾値（照合ゲート・材料の時間帯など） | A |
 | `config/sources.toml`・`config/layouts/` | 入力ファイルの名前・列名の対応 | A |
 | `config/outputs.toml` | 書き出す形式・ファイル名・Excel の列見出し・候補不足でも `_DONE` を置くか | B |
+| `config/holidays.csv` | 東証の休場日（平日分）。`python -m stoppred calendar` が作る。臨時休場は手で足してよい | A |
+| `config/setup.toml` | 一括セットアップの設定（自動実行の時刻・休場日を何年先まで・抽出ロイド君を探す場所・デスクトップのショートカットと終わったあとメイン画面を開くか） | — |
+| `config/collect.local.toml` | この PC だけの上書き（setup が見つけた抽出ロイド君の場所）。git に入れない | — |
+| `config/gui.toml` | メイン画面の設定（「画像」タブで見るフォルダ `image_dirs`）。無くても動く | — |
 | `plugins/` | 補助スコア（新A・C・D・E）。`[scorers]` の加点幅が 0 なら無効 | B |
 
 ## 7. 毎日の自動実行
@@ -114,14 +190,20 @@ calibrate は `out/calibrate_*.toml`（更新案）と `out/calibrate_*_compare.
 
 | スクリプト | いつ | 中身 |
 | --- | --- | --- |
-| `daily_predict.sh` / `.bat` | 平日 6:00 | collect（「予想直前」の終わりを最大30分待つ。`WAIT_MIN`）→ predict。手で置く運用は `COLLECT=0` で `_READY` だけ待つ |
+| `daily_predict.sh` / `.bat` | 平日 6:00 | 休場日カレンダーの確認（`calendar --quiet`）→ collect（「予想直前」の終わりを最大30分待つ。`WAIT_MIN`）→ predict。手で置く運用は `COLLECT=0` で `_READY` だけ待つ |
 | `daily_judge.sh` / `.bat` | 平日 19:00 | collect --for judge（「大引け後」の jpxquote の終わりを最大150分待つ。`JUDGE_WAIT_MIN`）→ judge |
+| `weekly_calibrate.sh` / `.bat` | 土曜 9:00 | calibrate（到達率表の更新案を出すだけ） |
+
+どのスクリプトも、setup が作った `.venv` の Python を使う（環境変数 `PYTHON` で変えられる）。
+Windows の `.bat` は UTF-8・CRLF で、先頭の `chcp 65001` と `PYTHONUTF8=1` で日本語とログの文字化けを防いでいる（`.bat` を編集するときも UTF-8・CRLF のまま保存する）。
 
 抽出ロイド君側は、設定「自動取得と営業日」の「時刻ごとのモード」（`trigger_plan`）に `[["05:30", "batch_stop_pre"], ["17:30", "batch_stop"]]` を入れて `python app.py` を起動しておく（またはタスク スケジューラから `python cli.py run --mode batch_stop_pre` と `--mode batch_stop`）。
 erume 側は、朝 6:30 に `node scripts/deliver.mjs --kind morning --from-predictor --wait-min 10 --register --approval-dir logs`、夜 20:00 に `--kind result --from-predictor --wait-min 90 …` を流すと、_DONE / _JUDGED を待って予想記録シート・配信画像を作り、7:00 / 22:00 の一斉配信を登録する（erume の README「仲良し君の予想から自動で配信」）。judge.json には答え合わせの4本値（prev_close・open・high・low・close）も載せ、erume が「一時S高（○円）」などを書くのに使う。
 
-Linux / macOS は `scripts/crontab.example` を `crontab -e` に貼り、パスを置き換える（土曜の calibrate も入っている）。
-Windows はタスク スケジューラに登録する。コマンド プロンプトで次のように実行する（パスは置き換える）。
+登録は一括セットアップ（1章）がやる。時刻は `config/setup.toml` の `[schedule]`（変えたら setup をもう一度）。
+Windows はタスク スケジューラ（「タスク スケジューラ ライブラリ」の「仲良し君 …」）、macOS / Linux は crontab の
+`# >>> nakayoshikun` 〜 `# <<< nakayoshikun <<<` の区画に入る（区画の外の行には触らない）。
+手で登録するなら、Linux / macOS は `scripts/crontab.example` を `crontab -e` に貼り、Windows はコマンド プロンプトで次のように実行する（パスは置き換える）。
 
 ```
 schtasks /Create /TN "仲良し君 予想" /TR "C:\path\to\nakayoshikun\scripts\daily_predict.bat" /SC WEEKLY /D MON,TUE,WED,THU,FRI /ST 06:00

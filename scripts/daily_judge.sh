@@ -7,6 +7,8 @@
 #   - 夜22時の配信（erume）に間に合うよう、jpxquote が終わりしだい流れる。
 set -u
 cd "$(dirname "$0")/.."
+# Python は setup.sh が作った .venv を優先する（環境変数 PYTHON で変えられる）
+if [ -z "${PYTHON:-}" ] && [ -x .venv/bin/python ]; then PYTHON=.venv/bin/python; fi
 PY="${PYTHON:-python3}"
 DATE="${1:-$(TZ=Asia/Tokyo date +%F)}"
 mkdir -p out

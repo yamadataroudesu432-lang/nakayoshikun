@@ -15,6 +15,9 @@ from typing import Iterable
 import pandas as pd
 
 DEFAULT_ENCODINGS = ("utf-8-sig", "cp932")
+# 書き出す CSV の文字コード。BOM 付き UTF-8 にすると Excel（日本語 Windows）でダブルクリックしても漢字が化けない。
+# BOM なしの UTF-8 は Excel が Shift_JIS と思って読むので化ける。CSV は必ず write_csv で書く（tests/test_encoding.py が見張る）
+CSV_WRITE_ENCODING = "utf-8-sig"
 EXCEL_EPOCH = datetime(1899, 12, 30)   # E17
 _NULL_TOKENS = {"", "-", "－", "—", "―", "nan", "NaN", "None", "null", "NULL", "#N/A", "N/A"}
 
@@ -31,6 +34,15 @@ def md5_of(path: str | Path, chunk: int = 1 << 20) -> str:
                 break
             h.update(b)
     return h.hexdigest()
+
+
+def write_csv(df: pd.DataFrame, path: str | Path, **kw) -> Path:
+    """表を CSV に書く（UTF-8 BOM付き・index なし）。Excel で開いても文字化けしない。"""
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    kw.setdefault("index", False)
+    df.to_csv(p, encoding=CSV_WRITE_ENCODING, **kw)
+    return p
 
 
 def read_text_any(path: str | Path, encodings: Iterable[str] = DEFAULT_ENCODINGS) -> tuple[str, str]:
