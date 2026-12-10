@@ -601,7 +601,7 @@ def build_job(kind: str, d: date, strategy: str, opts: Options, *, root: Path,
         return [Step("入力の検査", ("check-layout", "--raw", str(Path(root) / "data" / "raw" / ds),
                                    "--date", ds, "--strategy", strategy))]
     if kind == "setup":
-        return [Step("セットアップ", ("setup",))]
+        return [Step("セットアップ", ("setup", "--no-open"))]   # この画面から流すので、もう1枚は開かない
     if kind == "unschedule":
         return [Step("自動実行を消す", ("setup", "--unschedule"))]
     if kind == "backtest":

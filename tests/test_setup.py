@@ -150,3 +150,121 @@ def test_cron_block_and_replace():
     cur = f"A\n{CRON_BEGIN}\nold\n{CRON_END}\nB\n"
     new = replace_cron_block(cur, b)
     assert "old" not in new and new.startswith("A\nB\n") and new.count(CRON_BEGIN) == 1
+
+
+# ---------------------------------------------------------------------------
+# 7. メイン画面（デスクトップのショートカット・最後に開く）。R（2026-12-10）「起動 bat が無い・自動でメイン画面が開かない」
+# ---------------------------------------------------------------------------
+class GuiRunner(FakeRunner):
+    """powershell（ショートカット作り）と .venv の python -c（tkinter の確認）も横取りする。"""
+    def __init__(self, tk_ok=True, ps_out="C:\\Users\\User\\Desktop\\仲良し君.lnk", **kw):
+        super().__init__(**kw)
+        self.tk_ok, self.ps_out = tk_ok, ps_out
+
+    def __call__(self, cmd, input_text=None):
+        if cmd[0] == "powershell":
+            self.calls.append(cmd)
+            return (0, self.ps_out) if self.ps_out else (1, "CreateShortcut で失敗")
+        if len(cmd) >= 3 and cmd[1] == "-c" and "tkinter" in cmd[2]:
+            self.calls.append(cmd)
+            return (0, "") if self.tk_ok else (1, "ModuleNotFoundError: No module named 'tkinter'")
+        return super().__call__(cmd, input_text)
+
+
+class FakePopen:
+    def __init__(self):
+        self.calls = []
+
+    def __call__(self, cmd, **kw):
+        self.calls.append((cmd, kw))
+        return object()
+
+
+def _fake_venv(root, windows=True):
+    for rel in ((".venv/Scripts/python.exe", ".venv/Scripts/pythonw.exe") if windows else (".venv/bin/python",)):
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_bytes(b"")
+
+
+def _ps_script(cmd):
+    import base64
+    return base64.b64decode(cmd[cmd.index("-EncodedCommand") + 1]).decode("utf-16-le")
+
+
+def test_setup_windows_makes_desktop_shortcut_and_opens_main_screen(repo, extractor):
+    _fake_venv(repo)
+    run, popen = GuiRunner(), FakePopen()
+    rc = run_setup(repo, extractor_out=str(extractor), system="Windows", run=run, today=date(2026, 12, 10),
+                   fetch=_no_net, echo=False, open_gui=True, popen=popen, environ={"PATH": "x"})
+    log = (repo / "out" / "setup.log").read_text(encoding="utf-8")
+    assert rc == 0, log
+    step7 = log.split("■ 7. メイン画面")[1]
+    assert "デスクトップに「仲良し君」のショートカットを作りました（C:\\Users\\User\\Desktop\\仲良し君.lnk）" in step7
+    assert "メイン画面を開きました" in step7 and "デスクトップの「仲良し君」か" in step7
+    ps = _ps_script(next(c for c in run.calls if c[0] == "powershell"))
+    assert "GetFolderPath('Desktop')" in ps and "'仲良し君.lnk'" in ps
+    assert f"$s.TargetPath='{repo / '.venv' / 'Scripts' / 'pythonw.exe'}'" in ps
+    assert "$s.Arguments='-m stoppred gui'" in ps and f"$s.WorkingDirectory='{repo}'" in ps
+    assert "nakayoshi.ico,0'" in ps
+    # メイン画面は .venv の pythonw.exe で、setup の黒い画面から切り離して開く
+    assert len(popen.calls) == 1
+    cmd, kw = popen.calls[0]
+    assert cmd == [str(repo / ".venv" / "Scripts" / "pythonw.exe"), "-m", "stoppred", "gui"]
+    assert kw["cwd"] == str(repo) and kw["creationflags"] & 0x8 and kw["env"]["PYTHONUTF8"] == "1"
+
+
+def test_setup_main_screen_is_not_opened_when_not_asked_or_not_possible(repo, extractor):
+    _fake_venv(repo)
+    kw = dict(extractor_out=str(extractor), schedule=False, today=date(2026, 12, 10), fetch=_no_net, echo=False)
+    popen = FakePopen()
+    run_setup(repo, system="Windows", run=GuiRunner(), popen=popen, **kw)            # テスト・メイン画面から（既定）
+    run_setup(repo, system="Windows", run=GuiRunner(), popen=popen, dry_run=True, open_gui=True, **kw)
+    run_setup(repo, system="Windows", run=GuiRunner(), popen=popen, open_gui=True,
+              environ={"NAKAYOSHI_NO_GUI": "1"}, **kw)
+    assert popen.calls == []
+    rc = run_setup(repo, system="Windows", run=GuiRunner(tk_ok=False), popen=popen, open_gui=True, environ={}, **kw)
+    log = (repo / "out" / "setup.log").read_text(encoding="utf-8").split("=====")[-1]
+    assert rc == 0 and popen.calls == [] and "⚠ メイン画面を開けなかった" in log and "tcl/tk" in log
+    # ショートカットを作れなくても ⚠ で続ける（main.bat で開ける）
+    run_setup(repo, system="Windows", run=GuiRunner(ps_out=""), popen=popen, open_gui=True, environ={}, **kw)
+    log = (repo / "out" / "setup.log").read_text(encoding="utf-8").split("=====")[-1]
+    assert "⚠ デスクトップのショートカットを作れなかった: CreateShortcut で失敗（main.bat" in log
+    assert len(popen.calls) == 1
+    # config/setup.toml の [gui] で止められる
+    cfg = repo / "config" / "setup.toml"
+    cfg.write_text(cfg.read_text(encoding="utf-8").replace("open_after_setup = true", "open_after_setup = false")
+                   .replace("desktop_shortcut = true", "desktop_shortcut = false"), encoding="utf-8")
+    run = GuiRunner()
+    run_setup(repo, system="Windows", run=run, popen=popen, open_gui=True, environ={}, **kw)
+    assert len(popen.calls) == 1 and not any(c[0] == "powershell" for c in run.calls)
+
+
+def test_setup_main_screen_on_mac_and_linux(repo, extractor):
+    _fake_venv(repo, windows=False)
+    kw = dict(extractor_out=str(extractor), schedule=False, today=date(2026, 12, 10), fetch=_no_net, echo=False,
+              open_gui=True)
+    popen = FakePopen()
+    run_setup(repo, system="Linux", run=GuiRunner(), popen=popen, environ={}, **kw)        # 画面なし（ssh など）
+    assert popen.calls == []
+    run_setup(repo, system="Darwin", run=GuiRunner(), popen=popen, environ={}, **kw)
+    run_setup(repo, system="Linux", run=GuiRunner(), popen=popen, environ={"DISPLAY": ":0"}, **kw)
+    assert [c[0] for c in popen.calls] == [[str(repo / ".venv" / "bin" / "python"), "-m", "stoppred", "gui"]] * 2
+    assert all(c[1]["start_new_session"] for c in popen.calls)                 # 端末を閉じても残る
+    log = (repo / "out" / "setup.log").read_text(encoding="utf-8")
+    assert "main.command をダブルクリック" in log and "bash main.sh" in log and "ショートカット" not in log
+
+
+def test_shortcut_command_quotes_paths():
+    from stoppred.tools.setup_env import shortcut_command
+    cmd = shortcut_command(Path("C:/Users/O'Neil/仲良し君"), Path("C:/Users/O'Neil/仲良し君/.venv/Scripts/pythonw.exe"))
+    ps = _ps_script(cmd)
+    assert cmd[:2] == ["powershell", "-NoProfile"] and "O''Neil" in ps and "IconLocation" not in ps
+
+
+def test_setup_cli_opens_main_screen_unless_no_open(monkeypatch):
+    import stoppred.tools.setup_env as se
+    from stoppred.__main__ import main
+    got = []
+    monkeypatch.setattr(se, "run_setup", lambda root, **kw: got.append(kw["open_gui"]) or 0)
+    assert main(["setup"]) == 0 and main(["setup", "--no-open"]) == 0
+    assert got == [True, False]

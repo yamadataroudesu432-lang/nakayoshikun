@@ -32,8 +32,10 @@ setup がやること（結果は画面と `out/setup.log` に出る。✗ が�
    「仲良し君 較正」土曜 9:00。スリープ中なら起こし、止まっていた時刻の分は次に起動したときに流す。macOS / Linux は crontab。
    時刻は `config/setup.toml` で変え、setup をもう一度実行すると登録し直す。
 7. 動作確認として、合成データで predict を1回流す（`--test` を付けると `python -m pytest` も）。
+8. Windows はデスクトップに「仲良し君」のショートカット（メイン画面を開く）を作り、最後にメイン画面（2章）を開く。
+   setup の黒いウィンドウは閉じてよい（メイン画面は開いたまま）。開かないようにするなら `config/setup.toml` の `[gui]` か `setup --no-open`。
 
-setup が終わったら、毎日の操作と確認は `main.bat`（macOS は `main.command`、Linux は `bash main.sh`）で開くメイン画面からできる（2章）。
+次からは、デスクトップの「仲良し君」か `main.bat`（macOS は `main.command`、Linux は `bash main.sh`）をダブルクリックするとメイン画面が開く。
 
 自動実行を消すときは `.venv\Scripts\python -m stoppred setup --unschedule`（macOS / Linux は `.venv/bin/python …`）。
 手でやる場合は `pip install -e ".[dev]"` → `python -m stoppred calendar` → `python -m pytest` で同じ状態になる（自動実行の登録は7章）。
@@ -58,8 +60,8 @@ setup が終わったら、毎日の操作と確認は `main.bat`（macOS は `m
 ### メイン画面（`main.bat`）
 
 コマンドを打たずに、下の表の操作をボタンで流し、入力・出力・予想の20銘柄を目で確かめるための画面。
-Windows は `main.bat`、macOS は `main.command` をダブルクリック（Linux は `bash main.sh`）。
-中身は `python -m stoppred gui`（Python 標準の tkinter。追加のインストールは要らない。先に1章の setup を1回）。
+Windows はデスクトップの「仲良し君」か `main.bat`、macOS は `main.command` をダブルクリック（Linux は `bash main.sh`）。
+setup（1章）が終わったときにも自動で開く。中身は `python -m stoppred gui`（Python 標準の tkinter。追加のインストールは要らない。先に1章の setup を1回）。
 
 | 場所 | 中身 |
 | --- | --- |
@@ -75,7 +77,7 @@ Windows は `main.bat`、macOS は `main.command` をダブルクリック（Lin
 - 開いているあいだも数秒ごとに読み直すので、6:00・19:00 の自動実行の結果もそのまま映る（画面を閉じていても自動実行は動く）。
 - 配信する画像そのものは erume が作る。erume の画像も「画像」タブで見るなら `config/gui.toml` の `image_dirs` にそのフォルダを書く。
 - Excel で `predict.xlsx` や入力ファイルを開いたままにすると、次の予想・collect が書き換えられない（「アクセスが拒否されました」）。見たら閉じる。
-- 開けないときの原因は `out/gui_error.log`。デスクトップにショートカットを作るのは「ツール」メニュー（Windows だけ）。
+- 開けないときの原因は `out/gui_error.log`。デスクトップの「仲良し君」は setup が作る。消してしまったら「ツール」メニューから作り直せる（Windows だけ）。
 
 | 時刻（JST） | 操作 | コマンド |
 | --- | --- | --- |
@@ -172,7 +174,7 @@ calibrate は `out/calibrate_*.toml`（更新案）と `out/calibrate_*_compare.
 | `config/sources.toml`・`config/layouts/` | 入力ファイルの名前・列名の対応 | A |
 | `config/outputs.toml` | 書き出す形式・ファイル名・Excel の列見出し・候補不足でも `_DONE` を置くか | B |
 | `config/holidays.csv` | 東証の休場日（平日分）。`python -m stoppred calendar` が作る。臨時休場は手で足してよい | A |
-| `config/setup.toml` | 一括セットアップの設定（自動実行の時刻・休場日を何年先まで・抽出ロイド君を探す場所） | — |
+| `config/setup.toml` | 一括セットアップの設定（自動実行の時刻・休場日を何年先まで・抽出ロイド君を探す場所・デスクトップのショートカットと終わったあとメイン画面を開くか） | — |
 | `config/collect.local.toml` | この PC だけの上書き（setup が見つけた抽出ロイド君の場所）。git に入れない | — |
 | `config/gui.toml` | メイン画面の設定（「画像」タブで見るフォルダ `image_dirs`）。無くても動く | — |
 | `plugins/` | 補助スコア（新A・C・D・E）。`[scorers]` の加点幅が 0 なら無効 | B |

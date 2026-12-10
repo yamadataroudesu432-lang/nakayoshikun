@@ -176,6 +176,7 @@ class App:
         self.root_dir = root_dir
         self.tk = tk.Tk()
         self.tk.title(f"仲良し君 メイン画面 — {root_dir}")
+        self._icon()
         self.scale = max(1.0, self.tk.winfo_fpixels("1i") / 96.0)
         sw, sh = self.tk.winfo_screenwidth(), self.tk.winfo_screenheight()
         w, h = min(int(1360 * self.scale), sw - 40), min(int(860 * self.scale), sh - 80)
@@ -1269,23 +1270,23 @@ class App:
                          for k, v in S.EXIT_TEXT.items())
         messagebox.showinfo("終了コードの意味", text, parent=self.tk)
 
-    def make_shortcut(self) -> None:
-        """デスクトップに「仲良し君.lnk」（.venv の pythonw.exe -m stoppred gui）を作る。Windows だけ。"""
-        import base64
-        pyw = self.root_dir / ".venv" / "Scripts" / "pythonw.exe"
-        target = pyw if pyw.exists() else Path(sys.executable)
-        q = lambda s: "'" + str(s).replace("'", "''") + "'"   # noqa: E731
-        ps = ("$d=[Environment]::GetFolderPath('Desktop');"
-              "$s=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $d '仲良し君.lnk'));"
-              f"$s.TargetPath={q(target)};$s.Arguments='-m stoppred gui';$s.WorkingDirectory={q(self.root_dir)};"
-              "$s.Description='仲良し君 メイン画面';$s.Save();Write-Output (Join-Path $d '仲良し君.lnk')")
-        enc = base64.b64encode(ps.encode("utf-16-le")).decode("ascii")
+    def _icon(self) -> None:
+        """タイトルバー・タスクバーの絵（デスクトップのショートカットと同じ「仲」）。無くても動く。"""
+        here = Path(__file__).resolve().parent
         try:
-            p = subprocess.run(["powershell", "-NoProfile", "-EncodedCommand", enc], capture_output=True,
-                               timeout=60, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-            ok = p.returncode == 0
-            msg = (p.stdout or p.stderr or b"").decode("utf-8", errors="replace").strip() or \
-                (p.stdout or p.stderr or b"").decode("cp932", errors="replace").strip()
+            if sys.platform.startswith("win") and (here / "nakayoshi.ico").exists():
+                self.tk.iconbitmap(default=str(here / "nakayoshi.ico"))
+            elif (here / "nakayoshi.png").exists():
+                self._icon_img = tk.PhotoImage(file=str(here / "nakayoshi.png"))
+                self.tk.iconphoto(True, self._icon_img)
+        except tk.TclError:
+            pass
+
+    def make_shortcut(self) -> None:
+        """デスクトップに「仲良し君.lnk」（.venv の pythonw.exe -m stoppred gui）を作る。Windows だけ。setup も同じものを作る。"""
+        from stoppred.tools.setup_env import make_desktop_shortcut
+        try:
+            ok, msg = make_desktop_shortcut(self.root_dir, lambda cmd, input_text=None: S.run_hidden(cmd, input_text, 60))
         except Exception as e:  # noqa: BLE001
             ok, msg = False, str(e)
         if ok:

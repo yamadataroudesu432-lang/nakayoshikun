@@ -87,13 +87,14 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--quiet", action="store_true", help="何も変えなかったときは何も出さない（毎日の自動実行用）")
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
-    p = sub.add_parser("setup", help="初回の準備を全部やる（フォルダ・休場日・抽出ロイド君の場所・毎日の自動実行の登録・動作確認）")
+    p = sub.add_parser("setup", help="初回の準備を全部やる（フォルダ・休場日・抽出ロイド君の場所・毎日の自動実行の登録・動作確認・メイン画面）")
     p.add_argument("--extractor-out", default=None,
                    help="抽出ロイド君のフォルダか、その output フォルダ（既定は自動で探す）")
     p.add_argument("--no-schedule", action="store_true", help="毎日の自動実行を登録しない")
     p.add_argument("--unschedule", action="store_true", help="登録した毎日の自動実行を消して終わる")
     p.add_argument("--test", action="store_true", help="最後に python -m pytest も流す（数分かかる）")
     p.add_argument("--dry-run", action="store_true", help="何をするか出すだけで何も変えない")
+    p.add_argument("--no-open", action="store_true", help="終わったあとメイン画面を開かない")
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
     p = sub.add_parser("gui", help="メイン画面を開く（ボタンで予想・答え合わせなどを流し、状態と結果を目で見る）")
@@ -213,7 +214,8 @@ def cmd_calendar(args) -> int:
 def cmd_setup(args) -> int:
     from stoppred.tools.setup_env import run_setup
     return run_setup(_root(args), extractor_out=args.extractor_out, schedule=not args.no_schedule,
-                     unschedule=args.unschedule, run_tests=args.test, dry_run=args.dry_run)
+                     unschedule=args.unschedule, run_tests=args.test, dry_run=args.dry_run,
+                     open_gui=not args.no_open)
 
 
 def cmd_gui(args) -> int:

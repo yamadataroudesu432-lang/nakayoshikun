@@ -164,7 +164,7 @@ def test_build_job_matches_daily_scripts(repo, monkeypatch):
     assert "2026-12-14 の終値" in j.label
     cl = S.build_job("check_layout", d, "stop_next_day", S.Options(), root=repo, cal=cal)[0]
     assert cl.args[:3] == ("check-layout", "--raw", str(repo / "data" / "raw" / "2026-12-08"))
-    assert S.build_job("setup", d, "x", S.Options(), root=repo)[0].args == ("setup",)
+    assert S.build_job("setup", d, "x", S.Options(), root=repo)[0].args == ("setup", "--no-open")   # もう1枚開かない
     assert S.build_job("unschedule", d, "x", S.Options(), root=repo)[0].args == ("setup", "--unschedule")
     for kind in S.JOB_TITLES:
         assert S.build_job(kind, d, "stop_next_day", S.Options(), root=repo, cal=cal)
@@ -274,3 +274,14 @@ def test_app_opens_and_shows_state(repo):
         assert app.day == date(2026, 12, 11)
     finally:
         app.tk.destroy()
+
+
+def test_icon_files_are_valid():
+    """デスクトップのショートカット（.ico）とメイン画面のタイトルバー（.png）の絵。"""
+    here = ROOT / "stoppred" / "gui"
+    ico, png = (here / "nakayoshi.ico").read_bytes(), (here / "nakayoshi.png").read_bytes()
+    assert ico[:4] == b"\x00\x00\x01\x00" and int.from_bytes(ico[4:6], "little") >= 4   # 16〜256px が入っている
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    import tomllib
+    pp = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert "*.ico" in pp["tool"]["setuptools"]["package-data"]["stoppred.gui"]

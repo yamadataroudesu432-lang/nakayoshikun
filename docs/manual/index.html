@@ -166,6 +166,7 @@ ol,ul{padding-left:1.4em;margin:0 0 14px}li{margin:3px 0}
     <li>抽出ロイド君の <code>output</code> を探し、<code>config/collect.toml</code> の場所と違えば <code>config/collect.local.toml</code>（この PC だけ、git に入れない）に書く。</li>
     <li>毎日の自動実行を登録する（<a href="#auto">自動実行</a>。時刻は <code>config/setup.toml</code>）。</li>
     <li>合成データで predict を1回流して動作を確かめる（<code>--test</code> で <code>python -m pytest</code> も）。</li>
+    <li>Windows はデスクトップに「仲良し君」のショートカットを作り、最後に<a href="#gui">メイン画面</a>を開く（setup の黒いウィンドウは閉じてよい）。</li>
   </ol>
   <div class="cb" data-lab="shell"><pre><span class="c-c"># 手でやる場合（同じ状態になる。自動実行の登録は「自動実行」を参照）</span>
 pip install -e ".[dev]"
@@ -175,14 +176,14 @@ python -m pytest
 <span class="c-c"># 最初の予想（画面に出すだけ）</span>
 python -m stoppred predict --date 2026-12-08 --dry-run</pre></div>
   <div class="note"><b>注意</b>xlrd が入っていない環境では、12/07 実データのテスト（<code>tests/test_real_1207.py</code>）の一部が落ちます。<code>pip install -e ".[dev]"</code> で入れてください。</div>
-  <p>setup が終わったら、毎日の操作と確認は <a href="#gui">メイン画面</a>（<code>main.bat</code>）からできます。</p>
+  <p>次からは、デスクトップの「仲良し君」か <code>main.bat</code>（macOS は <code>main.command</code>）をダブルクリックすると<a href="#gui">メイン画面</a>が開きます。</p>
 </section>
 
 <section id="gui">
   <h2>メイン画面（main.bat）</h2>
   <p class="lead">コマンドを打たずに、毎日の操作をボタンで流し、入力・出力・予想の20銘柄を目で確かめるための画面です。</p>
   <div class="tw"><table><thead><tr><th>PC</th><th>開き方</th></tr></thead><tbody>
-    <tr><td class="k">Windows</td><td><code>main.bat</code> をダブルクリック（黒い画面はすぐ閉じ、メイン画面だけが残る）。デスクトップのショートカットは「ツール」メニューから作れる。</td></tr>
+    <tr><td class="k">Windows</td><td>デスクトップの「仲良し君」か <code>main.bat</code> をダブルクリック（黒い画面はすぐ閉じ、メイン画面だけが残る）。「仲良し君」は setup が作る（消したら「ツール」メニューから作り直せる）。setup が終わったときにも自動で開く。</td></tr>
     <tr><td class="k">macOS</td><td><code>main.command</code> をダブルクリック。</td></tr>
     <tr><td class="k">Linux</td><td><code>bash main.sh</code></td></tr>
   </tbody></table></div>
@@ -343,14 +344,15 @@ python -m stoppred calibrate --records tests/fixtures/records/予想記録.csv -
 
 <section id="cli-setup">
   <h3>setup</h3>
-  <div class="sig"><span class="badge">CLI</span>python -m stoppred setup [--extractor-out DIR] [--no-schedule] [--unschedule] [--test] [--dry-run]</div>
-  <p><code>setup.bat</code>／<code>setup.command</code>／<code>setup.sh</code> が <code>.venv</code> と依存を入れたあとに呼ぶ本体です（<a href="#quickstart">一括セットアップ</a>の 2〜6）。何度実行しても同じ結果になります。✗ が1つでもあれば終了コード1。</p>
+  <div class="sig"><span class="badge">CLI</span>python -m stoppred setup [--extractor-out DIR] [--no-schedule] [--unschedule] [--test] [--dry-run] [--no-open]</div>
+  <p><code>setup.bat</code>／<code>setup.command</code>／<code>setup.sh</code> が <code>.venv</code> と依存を入れたあとに呼ぶ本体です（<a href="#quickstart">一括セットアップ</a>の 2〜7）。何度実行しても同じ結果になります。✗ が1つでもあれば終了コード1。</p>
   <div class="tw"><table><thead><tr><th>パラメータ</th><th>既定</th><th>説明</th></tr></thead><tbody>
     <tr><td class="k">--extractor-out<span class="ty">path</span></td><td>自動で探す</td><td>抽出ロイド君のフォルダか、その output フォルダ。<code>config/collect.local.toml</code> に書く。</td></tr>
     <tr><td class="k">--no-schedule<span class="ty">flag</span></td><td>off</td><td>毎日の自動実行を登録しない。</td></tr>
     <tr><td class="k">--unschedule<span class="ty">flag</span></td><td>off</td><td>登録した自動実行を消して終わる。</td></tr>
     <tr><td class="k">--test<span class="ty">flag</span></td><td>off</td><td>最後に <code>python -m pytest</code> も流す（数分）。</td></tr>
     <tr><td class="k">--dry-run<span class="ty">flag</span></td><td>off</td><td>何をするか出すだけで何も変えない。</td></tr>
+    <tr><td class="k">--no-open<span class="ty">flag</span></td><td>off</td><td>終わったあとメイン画面を開かない（メイン画面の「セットアップ」ボタンはこれを付けて流す）。いつも開かないなら <code>config/setup.toml</code> の <code>[gui] open_after_setup = false</code>。</td></tr>
   </tbody></table></div>
 </section>
 
@@ -619,7 +621,7 @@ python -m stoppred calibrate --records tests/fixtures/records/予想記録.csv -
     <tr><td class="k">config/layouts/*.toml</td><td>列名の別名。レイアウトが変わったらここに足す</td></tr>
     <tr><td class="k">config/material_keywords.toml</td><td>好材料・悪材料のキーワード辞書</td></tr>
     <tr><td class="k">config/holidays.csv</td><td>東証休場日（平日分、今年と来年）。<code>calendar</code> が作る。UTF-8 BOM付きなので Excel で開いても化けない。臨時休場は手で足してよい</td></tr>
-    <tr><td class="k">config/setup.toml</td><td>一括セットアップの設定。自動実行の時刻（予想 06:00・答え合わせ 19:00・較正 土曜 09:00）、スリープ解除、休場日を何年先まで、抽出ロイド君を探す場所</td></tr>
+    <tr><td class="k">config/setup.toml</td><td>一括セットアップの設定。自動実行の時刻（予想 06:00・答え合わせ 19:00・較正 土曜 09:00）、スリープ解除、休場日を何年先まで、抽出ロイド君を探す場所、デスクトップのショートカットと終わったあとメイン画面を開くか（<code>[gui]</code>）</td></tr>
     <tr><td class="k">config/collect.local.toml</td><td>この PC だけの上書き（setup が見つけた抽出ロイド君の場所）。git に入れない</td></tr>
     <tr><td class="k">config/gui.toml</td><td>メイン画面の設定。「画像」タブで見るフォルダ（<code>image_dirs</code>、既定は空）。無くても動く</td></tr>
   </tbody></table></div>
