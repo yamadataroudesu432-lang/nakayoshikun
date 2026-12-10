@@ -182,6 +182,7 @@ python -m stoppred predict --date 2026-12-08 --dry-run</pre></div>
     <tr><td class="k">土曜</td><td>到達率表の更新案を出す</td><td><code>python -m stoppred calibrate</code></td></tr>
   </tbody></table></div>
   <p>抽出ロイド君とつながず手でファイルを置く場合は、<code>data/raw/&lt;予想する日&gt;/</code> に置いて最後に <code>_READY</code> を置けば collect は要りません（collect は手で置いたフォルダには触りません）。抽出ロイド君の出力名や列が変わったときは、本番の前に <a href="#cli-check-layout"><code>check-layout</code></a> で検査します。</p>
+  <div class="note"><b>時刻は予定</b>実際に何時に何が入ったかは <code>docs/データ棚卸し_2026-12-08.md</code>（最後の章が最新）に記録しています。12/09 の取得では当日の4本値（jpxquote）が 20 時台と翌 0:3x に分かれて入り、前営業日の夜間PTSは翌日 18:47 の取得で初めて入りました（翌日 0:30 にはまだ無かった）。6:00 の時点で前営業日の夜間PTSが無いと、predict は終了コード1（古い日の夜間PTSだけがあれば2）で止まります。</div>
 </section>
 
 <section id="cli">
@@ -212,7 +213,7 @@ python -m stoppred predict --date 2026-12-08 --dry-run</pre></div>
     <li>同じファイルの版違い（<code>__HHMMSS_xxxxxxxx</code> 付き）は新しい方だけ。<code>config/sources.toml</code> の論理名に当たるものだけをコピーします。</li>
     <li>D の 16:30 以降に取った <code>jax_JAX_全銘柄_ナイト.csv</code> は基準値段＝D の終値なので、T のマスターに固定します（<code>collect.json</code> の <code>pins</code>）。固定が無くデイとナイトの両方があるときは、終値との一致率が高い方を使います（<code>run.log</code> の <code>limit_master:choose</code>）。</li>
     <li>「ストップ予想 予想直前」の取得記録が無ければ <code>_READY</code> を置きません。必須ファイルが欠けていても <code>_READY</code> は置き、predict に理由を書かせます。</li>
-    <li><code>--for judge</code> は予想に使った同じ名前のファイルを上書きせず、<code>__judge</code> を付けて置きます。</li>
+    <li><code>--for judge</code> は予想に使った同じ名前のファイルを上書きせず、<code>__judge</code> を付けて置きます（<code>JPX株価_&lt;コード&gt;.json</code> も同じで、<code>…__judge.json</code> も当日の4本値として読みます）。</li>
   </ul>
   <p><b>出力</b> <code>data/raw/&lt;date&gt;/</code> の入力ファイル・<code>collect.json</code>（どの取得記録のどのファイルを使ったか・抽出ロイド君の警告）・<code>_READY</code>。<b>終了コード</b> <span class="ex ok">0</span> 正常、<span class="ex ng">1</span> 必要な取得が無いなど。</p>
 </section>
@@ -245,7 +246,7 @@ python -m stoppred predict --date 2026-12-08 --dry-run</pre></div>
   <p>予想（predict.json）に当日の4本値を照らし、◎☆〇×・騰落率・100株損益を付けます。結果は <code>data/history/&lt;strategy&gt;/records.csv</code> にも追記され（同じ日・方向・コードは上書き）、calibrate の材料になります。</p>
   <div class="tw"><table><thead><tr><th>パラメータ</th><th>既定</th><th>説明</th></tr></thead><tbody>
     <tr><td class="k">--date <span class="rq">必須</span><span class="ty">YYYY-MM-DD</span></td><td>—</td><td>答え合わせする日（予想した日と同じ）。</td></tr>
-    <tr><td class="k">--raw<span class="ty">path</span></td><td class="k">data/raw/&lt;date&gt;/</td><td>当日分の jpxquote 2本が入ったフォルダ。</td></tr>
+    <tr><td class="k">--raw<span class="ty">path</span></td><td class="k">data/raw/&lt;date&gt;/</td><td>当日分の jpxquote（xlsx か <code>JPX株価_&lt;コード&gt;.json</code>）か日報が入ったフォルダ。</td></tr>
     <tr><td class="k">--dry-run<span class="ty">flag</span></td><td>off</td><td>judge.json と同じ中身を画面に出すだけ。</td></tr>
     <tr><td class="k">--skip-missing<span class="ty">flag</span></td><td>off</td><td>予想が無ければ何も書かずに終了コード0で終わる。自動実行で hold_1week などに使う。</td></tr>
   </tbody></table></div>
@@ -271,7 +272,7 @@ python -m stoppred predict --date 2026-12-08 --dry-run</pre></div>
   <div class="tw"><table><thead><tr><th>パラメータ</th><th>既定</th><th>説明</th></tr></thead><tbody>
     <tr><td class="k">--from / --to</td><td>全期間</td><td>集計する期間。</td></tr>
     <tr><td class="k">--min-n<span class="ty">int</span></td><td><code>combo_min_n</code>（10）</td><td>この件数未満の行は「据え置き」にし、案の値も今のまま。</td></tr>
-    <tr><td class="k">--records<span class="ty">path</span></td><td>—</td><td>履歴の代わりに過去の予想記録 CSV を使う。</td></tr>
+    <tr><td class="k">--records<span class="ty">path</span></td><td>—</td><td>履歴の代わりに過去の予想記録 CSV を使う。予想記録と提供スペースが1本につながった CSV でも予想記録の部分だけを読む。</td></tr>
     <tr><td class="k">--backtest-rows<span class="ty">path</span></td><td>—</td><td>履歴の代わりに backtest の rows.csv を使う（--records と併用可）。</td></tr>
   </tbody></table></div>
   <p><b>出力</b> <code>out/calibrate_&lt;strategy&gt;_&lt;最終日&gt;.toml</code>（更新案）と <code>…_compare.csv</code>（更新前・更新後・件数・更新案／据え置き）。</p>
@@ -338,13 +339,14 @@ python -m stoppred calibrate --records tests/fixtures/records/予想記録.csv -
   <div class="sig"><span class="badge file">DIR</span>data/raw/&lt;予想する日&gt;/</div>
   <p><a href="#cli-collect"><code>collect</code></a>（または人）が置くフォルダです。<code>_READY</code> があるときだけ読み始めます。どのファイルをどのデータとして読むかは <code>config/sources.toml</code>、列名の対応は <code>config/layouts/*.toml</code> に書きます。列は位置ではなく名前で探します。</p>
   <div class="tw"><table class="stack"><thead><tr><th>区分</th><th>ファイル</th><th>用途</th></tr></thead><tbody>
-    <tr><td>必須</td><td><code>抽出roid君1号_jpxquote_*.xlsx</code>（2本に分割）</td><td>当日の確定値・☆判定・universe</td></tr>
+    <tr><td>必須</td><td><code>抽出roid君1号_jpxquote_*.xlsx</code>（2本に分割）、または <code>JPX株価_&lt;コード&gt;.json</code>（1銘柄1ファイル。12/09 の取得から）</td><td>当日の確定値・☆判定・universe。JSON は日付ごとに1つの表にまとめて読み、<code>JPX株価_該当なし_&lt;コード&gt;.json</code> は読まない。どちらも無い日は日報で代用</td></tr>
     <tr><td>必須</td><td><code>jax_全銘柄_デイ.csv</code> または <code>_ナイト.csv</code></td><td>翌日の基準値段とストップ値段（collect の固定か、終値との一致率で選ぶ）</td></tr>
-    <tr><td>必須</td><td><code>pts_Japannext_&lt;日付&gt;_FSA四本値_夜.csv</code> または 売買代金別</td><td>夜間PTSの値段と代金（条件①③）</td></tr>
+    <tr><td>必須</td><td><code>pts_Japannext_&lt;日付&gt;_FSA四本値_夜.csv</code>（前営業日分）</td><td>夜間PTSの値段と代金（条件①③）。前営業日分が無いと終了コード1、ファイル名の日付が違えば2</td></tr>
+    <tr><td>必須</td><td><code>pts_Japannext_&lt;日付&gt;_FSA四本値_昼.csv</code>（前営業日分）</td><td>夜間PTSの代金が100万円未満の銘柄の代わり</td></tr>
     <tr><td>必須</td><td>jax／jpx の空売り規制トリガー抵触</td><td>条件④（JAXナイトが主）</td></tr>
-    <tr><td>推奨</td><td><code>抽出roid君1号_jpxdetail_*.xlsx</code>、TDnet の一覧 <code>tdnet_YYYYMMDD.csv</code>、売買停止・自己株買付・分売・注意喚起</td><td>条件③の材料（相場日の TDnet 一覧があればカバー率の警告は出ない）</td></tr>
+    <tr><td>推奨</td><td>TDnet の一覧 <code>tdnet_YYYYMMDD.csv</code>、<code>抽出roid君1号_jpxdetail_*.xlsx</code>、売買停止・自己株買付・分売・注意喚起</td><td>条件③の材料（相場日の TDnet 一覧があればカバー率の警告は出ない。jpxdetail は 12/10 時点の取得には入っていない）</td></tr>
     <tr><td>推奨</td><td><code>jindex_市場指数.csv</code>、信用残・PTS信用取引禁止銘柄</td><td>補助スコア（新A・C・D）</td></tr>
-    <tr><td>正解用</td><td>jpxquote（当日分）・日報・制限値幅該当銘柄</td><td>答え合わせとバックテスト</td></tr>
+    <tr><td>正解用</td><td>jpxquote（当日分。xlsx か JSON）・日報・制限値幅該当銘柄</td><td>答え合わせとバックテスト</td></tr>
   </tbody></table></div>
   <div class="note"><b>日付は中身で確かめる</b>ファイル名の日付は取得日であって相場の日付ではありません。当日データの「前日終値」と翌日マスターの base_px の一致率が50%未満なら別営業日とみなし、終了コード2で止まります。</div>
 </section>
@@ -455,7 +457,7 @@ python -m stoppred calibrate --records tests/fixtures/records/予想記録.csv -
     <li>予想方向を正にします（S安側は符号を反転）。ストップ値段に届けば r = +1。</li>
     <li>PTS に約定が無い（値段が東証終値と同じ）銘柄は r = 0。</li>
     <li>夜間PTSの売買代金が100万円未満なら夜間PTSは使わず日中PTSで判定し、到達率見積りを半分にします（<code>[pts] night_value_min_yen</code>）。</li>
-    <li>ストップ値段は <code>jax_全銘柄_デイ.csv</code> の max_px／min_px が正。マスターに無い銘柄だけ東証の制限値幅表で計算し、S安の下限は1円。</li>
+    <li>ストップ値段は JAX 全銘柄マスター（前営業日の夜に取ったナイト、または朝に取ったデイ）の max_px／min_px が正。マスターに無い銘柄だけ東証の制限値幅表で計算し、S安の下限は1円。</li>
     <li>Japannext の DAYU グループと「銘柄ディレクトリ_昼」は値幅が東証の2倍なので使いません（比が2.0なら止める）。</li>
   </ul>
   <p><b>対象銘柄</b> 東証プライム・スタンダード・グロースの内国普通株。ETF・ETN・REIT・インフラ・TPM・外国株・出資証券、基準値段100円未満、上場後10営業日以内、売買停止中、TOB発表済みは除外。</p>
@@ -485,7 +487,7 @@ python -m stoppred calibrate --records tests/fixtures/records/予想記録.csv -
 <section id="calc-rate">
   <h3>到達率と順位</h3>
   <div class="sig">到達率見積り = (組み合わせ別到達率 + r帯別到達率) ÷ 2</div>
-  <p>組み合わせの実績が10件未満、または表に無ければ r帯だけを使います。日中PTSだけで判定した行は半分、参考の行は 2.4% です。</p>
+  <p>組み合わせの実績が10件未満、または表に無ければ r帯だけを使います。日中PTSだけで判定した行は半分、参考の行は 2.4% です。r帯の値は 2026-12-09 の較正（予想記録の条件該当の行だけで集計、R 承認）で入れたものです。</p>
   <div class="tw"><table><thead><tr><th>r帯</th><th>到達率</th><th style="width:45%"></th></tr></thead><tbody id="bands"></tbody></table></div>
   <ol>
     <li>到達率見積り＋補助スコアの降順。同点は r、次に PTS売買代金。</li>
@@ -626,15 +628,16 @@ schtasks /Create /TN "仲良し君 答え合わせ" /TR "C:\path\to\nakayoshikun
 <section id="tests">
   <h2>テスト</h2>
   <p><code>python -m pytest</code> で全部を確かめます。予想記録680件（<code>tests/fixtures/records/</code>）で確度の再現率（90%以上）と組み合わせ別到達率を、合成データ（<code>tests/synth.py</code>）で predict → judge の通しを、12/07 の実データ（<code>tests/fixtures/2026-12-07/</code>）で提供スペース20行の答え合わせを確かめています。GitHub では main への push とすべての PR で、Python 3.11 と 3.13 の両方でテストが自動で回ります。</p>
-  <p class="foot">元の資料: README.md・docs/設計書.md（rev51）・stoppred/__main__.py・stoppred/api.py・stoppred/collect.py・config/*.toml・strategies/*.toml・schemas/predict.schema.json（main は PR 19 まで、2026-12-09 時点）。</p>
+  <p class="foot">元の資料: README.md・docs/設計書.md（rev51）・stoppred/__main__.py・stoppred/api.py・stoppred/collect.py・config/*.toml・strategies/*.toml・schemas/predict.schema.json（main は PR 24 まで、2026-12-10 時点）。</p>
 </section>
 </main>
 </div>
 
 <script>
 {
-  const bands=[["1.00 以上",.825,63],["0.90〜1.00",.44,25],["0.50〜0.90",.296,125],["0.25〜0.50",.155,238],["0.00〜0.25",.076,170],["0 未満",0,26]];
-  document.getElementById('bands').innerHTML=bands.map(([b,r,n])=>`<tr><td class="k">${b}</td><td class="n">${(r*100).toFixed(1)}%（n=${n}）</td><td><div class="bar"><i style="width:${Math.max(r/.825*100,1)}%"></i></div></td></tr>`).join('');
+  const bands=[["1.00 以上",.847,59],["0.90〜1.00",.556,18],["0.50〜0.90",.337,104],["0.25〜0.50",.182,198],["0.00〜0.25",.093,151],["0 未満",0,23]];
+  const bandMax=Math.max(...bands.map(b=>b[1]));
+  document.getElementById('bands').innerHTML=bands.map(([b,r,n])=>`<tr><td class="k">${b}</td><td class="n">${(r*100).toFixed(1)}%（n=${n}）</td><td><div class="bar"><i style="width:${Math.max(r/bandMax*100,1)}%"></i></div></td></tr>`).join('');
 
   for(const pre of document.querySelectorAll('.cb')){
     const lab=document.createElement('span');lab.className='lab';lab.textContent=pre.dataset.lab||'';

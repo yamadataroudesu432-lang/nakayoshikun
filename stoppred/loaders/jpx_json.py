@@ -9,7 +9,9 @@ raw フォルダに入るようになった（約3,700本）。中身は section
 ここではそれを jpxquote［JPX株価_現在値］と同じ見出しの表にして返す。日付（ZXD）ごとに分けるので、
 予想側（当日終値＝翌日マスターの基準値段）と答え側（前日終値＝基準値段）の振り分けは
 これまでどおり quote_today の照合ゲートが中身で決める。
-「JPX株価_該当なし_<コード>.json」（data が null）は読まない。同じ銘柄の版が複数あるときは保存が新しい方。
+「JPX株価_該当なし_<コード>.json」（data が null）は読まない。同じ銘柄・同じ日付の版が複数あるときは保存が新しい方。
+collect --for judge は予想に使ったのと同じ名前のファイルを「…__judge.json」の名前で足すので、それも読む
+（予想側＝前営業日の日付と答え側＝当日の日付の両方が同じフォルダに並ぶ）。
 """
 from __future__ import annotations
 
@@ -24,7 +26,7 @@ HEADER = ["証券コード", "銘柄名", "英文名", "ISINコード", "市場�
           "売買高", "売買代金", "時価総額"]
 KEYS = ["TTCODE2", "FLLN", "FLLNE", "ISIN", "LISS_CNV", "JSEC_CNV", "JSEC", "LOSH",
         "ZXD", "DPP", "DPPT", "DOP", "DHP", "DLP", "PRP", "DYWP", "DYRP", "DV", "DJ", "MKCP"]
-_CODE = re.compile(r"^JPX株価_([0-9A-Z]{4,5})(?:__\d{6}_[0-9a-f]{8})?\.json$")
+_CODE = re.compile(r"^JPX株価_([0-9A-Z]{4,5})(?:__\d{6}_[0-9a-f]{8})?(?:__judge)?\.json$")
 
 
 def is_quote_json(path: Path) -> bool:
@@ -55,18 +57,12 @@ def _record(path: Path) -> dict | None:
 
 def frames_by_date(paths: list[Path]) -> list[tuple[str, pd.DataFrame]]:
     """JSON 群 → [(名前, 生の表)]。生の表は1行目が見出し（read_raw と同じ header=None の形）。"""
-    latest: dict[str, tuple[float, Path]] = {}
-    for p in paths:
-        m = _CODE.match(p.name)
-        if not m:
-            continue
-        mt = p.stat().st_mtime
-        if m.group(1) not in latest or mt >= latest[m.group(1)][0]:
-            latest[m.group(1)] = (mt, p)
-    rows = [r for r in (_record(p) for _, p in latest.values()) if r]
+    found = sorted(((p.stat().st_mtime, p.name, p) for p in paths if _CODE.match(p.name)),
+                   key=lambda t: (t[0], t[1]))      # 古い順。同じ銘柄・同じ日付は後（新しい方）が残る
+    rows = [r for r in (_record(p) for _, _, p in found) if r]
     if not rows:
         return []
-    df = pd.DataFrame(rows, columns=HEADER)
+    df = pd.DataFrame(rows, columns=HEADER).drop_duplicates(["証券コード", "日付"], keep="last")
     out = []
     for d, g in df.groupby(df["日付"].replace("", "日付なし"), sort=True):
         raw = pd.DataFrame([HEADER] + g.values.tolist())
