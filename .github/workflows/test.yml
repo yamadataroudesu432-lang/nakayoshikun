@@ -1,4 +1,5 @@
 # テストを自動で回す（main への push と、すべての PR）。
+# actions/checkout@v6・actions/setup-python@v6 は Node.js 24 で動く（v4・v5 は Node.js 20 で、非推奨の警告が出ていた）。
 # 依存は pyproject.toml の [dev]（pandas・openpyxl・xlrd・pytest）。xlrd が無いと 12/07 実データのテストが落ちる。
 name: test
 
@@ -15,8 +16,8 @@ jobs:
       matrix:
         python-version: ["3.11", "3.13"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
