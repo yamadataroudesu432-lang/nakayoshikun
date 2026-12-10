@@ -27,3 +27,26 @@ def test_frames_by_date_real_files():
         ("4,540", "4,600", "4,530", "4,585", "4,535", "+50")
     assert r["市場区分"] == "プライム" and r["業種"] == "水産・農林業"
     assert df.index.is_unique          # 同じ銘柄の版は1つだけ（該当なしは読まない）
+
+
+def test_judge_copy_is_read_with_its_own_date(tmp_path):
+    """collect --for judge は同じ名前の JSON を「…__judge.json」で足す。答え側の日付として読めること。"""
+    import json
+    import os
+    import shutil
+
+    assert is_quote_json(Path("JPX株価_1301__judge.json"))
+    assert is_quote_json(Path("JPX株価_1301__211212_dc5f311e__judge.json"))
+    src = FIX / "JPX株価_1301.json"
+    shutil.copy2(src, tmp_path / src.name)                      # 予想側（12/09）
+    obj = json.loads(src.read_text(encoding="utf-8-sig"))
+    rec = obj["section1"]["data"]["1301/T"]
+    rec.update(ZXD="2026/12/10", PRP="4,585", DPP="4,600")      # 答え側（12/10）
+    judge = tmp_path / "JPX株価_1301__judge.json"
+    judge.write_text(json.dumps(obj, ensure_ascii=False), encoding="utf-8")
+    st = (tmp_path / src.name).stat()
+    os.utime(judge, (st.st_atime, st.st_mtime + 60))            # 後から足した方が新しい
+    out = frames_by_date(sorted(tmp_path.glob("*.json")))
+    assert [name.split("（")[1].split("・")[0] for name, _ in out] == ["2026/12/09", "2026/12/10"]
+    df = pd.DataFrame(out[1][1].values[1:], columns=out[1][1].values[0]).set_index("証券コード")
+    assert (df.loc["1301", "前日終値"], df.loc["1301", "現在値"]) == ("4,585", "4,600")
