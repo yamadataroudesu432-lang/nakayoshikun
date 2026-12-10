@@ -271,7 +271,7 @@ python -m stoppred predict --date 2026-12-08 --dry-run</pre></div>
   <div class="tw"><table><thead><tr><th>パラメータ</th><th>既定</th><th>説明</th></tr></thead><tbody>
     <tr><td class="k">--from / --to</td><td>全期間</td><td>集計する期間。</td></tr>
     <tr><td class="k">--min-n<span class="ty">int</span></td><td><code>combo_min_n</code>（10）</td><td>この件数未満の行は「据え置き」にし、案の値も今のまま。</td></tr>
-    <tr><td class="k">--records<span class="ty">path</span></td><td>—</td><td>履歴の代わりに過去の予想記録 CSV を使う。</td></tr>
+    <tr><td class="k">--records<span class="ty">path</span></td><td>—</td><td>履歴の代わりに過去の予想記録 CSV を使う。予想記録と提供スペースの CSV が1本につながったファイルでも、予想記録の部分だけを読む。</td></tr>
     <tr><td class="k">--backtest-rows<span class="ty">path</span></td><td>—</td><td>履歴の代わりに backtest の rows.csv を使う（--records と併用可）。</td></tr>
   </tbody></table></div>
   <p><b>出力</b> <code>out/calibrate_&lt;strategy&gt;_&lt;最終日&gt;.toml</code>（更新案）と <code>…_compare.csv</code>（更新前・更新後・件数・更新案／据え置き）。</p>
@@ -338,7 +338,7 @@ python -m stoppred calibrate --records tests/fixtures/records/予想記録.csv -
   <div class="sig"><span class="badge file">DIR</span>data/raw/&lt;予想する日&gt;/</div>
   <p><a href="#cli-collect"><code>collect</code></a>（または人）が置くフォルダです。<code>_READY</code> があるときだけ読み始めます。どのファイルをどのデータとして読むかは <code>config/sources.toml</code>、列名の対応は <code>config/layouts/*.toml</code> に書きます。列は位置ではなく名前で探します。</p>
   <div class="tw"><table class="stack"><thead><tr><th>区分</th><th>ファイル</th><th>用途</th></tr></thead><tbody>
-    <tr><td>必須</td><td><code>抽出roid君1号_jpxquote_*.xlsx</code>（2本に分割）</td><td>当日の確定値・☆判定・universe</td></tr>
+    <tr><td>必須</td><td><code>抽出roid君1号_jpxquote_*.xlsx</code>（2本に分割）または <code>JPX株価_&lt;コード&gt;.json</code>（1銘柄1ファイル、12/09 の取得から。日付ごとに1つの表にまとめて読む）</td><td>当日の確定値・☆判定・universe</td></tr>
     <tr><td>必須</td><td><code>jax_全銘柄_デイ.csv</code> または <code>_ナイト.csv</code></td><td>翌日の基準値段とストップ値段（collect の固定か、終値との一致率で選ぶ）</td></tr>
     <tr><td>必須</td><td><code>pts_Japannext_&lt;日付&gt;_FSA四本値_夜.csv</code> または 売買代金別</td><td>夜間PTSの値段と代金（条件①③）</td></tr>
     <tr><td>必須</td><td>jax／jpx の空売り規制トリガー抵触</td><td>条件④（JAXナイトが主）</td></tr>
@@ -626,7 +626,7 @@ schtasks /Create /TN "仲良し君 答え合わせ" /TR "C:\path\to\nakayoshikun
 <section id="tests">
   <h2>テスト</h2>
   <p><code>python -m pytest</code> で全部を確かめます。予想記録680件（<code>tests/fixtures/records/</code>）で確度の再現率（90%以上）と組み合わせ別到達率を、合成データ（<code>tests/synth.py</code>）で predict → judge の通しを、12/07 の実データ（<code>tests/fixtures/2026-12-07/</code>）で提供スペース20行の答え合わせを確かめています。GitHub では main への push とすべての PR で、Python 3.11 と 3.13 の両方でテストが自動で回ります。</p>
-  <p class="foot">元の資料: README.md・docs/設計書.md（rev51）・stoppred/__main__.py・stoppred/api.py・stoppred/collect.py・config/*.toml・strategies/*.toml・schemas/predict.schema.json（main は PR 19 まで、2026-12-09 時点）。</p>
+  <p class="foot">元の資料: README.md・docs/設計書.md（rev51）・stoppred/__main__.py・stoppred/api.py・stoppred/collect.py・config/*.toml・strategies/*.toml・schemas/predict.schema.json（main は PR 24 まで、2026-12-10 時点）。</p>
 </section>
 </main>
 </div>
