@@ -152,6 +152,25 @@ def test_cron_block_and_replace():
     assert "old" not in new and new.startswith("A\nB\n") and new.count(CRON_BEGIN) == 1
 
 
+def test_setup_calendar_locked_file_is_a_warning_when_years_are_present(repo, extractor, monkeypatch):
+    """実機（2026-12-10）: holidays.csv.tmp → holidays.csv が WinError 5。年がそろっていれば ⚠ で続ける。"""
+    import stoppred.core.jp_calendar as jc
+    p = repo / "config" / "holidays.csv"
+    p.write_bytes(p.read_bytes()[3:])                            # BOM なしの古いファイル
+
+    def locked(path, rows, **kw):
+        raise jc.HolidaysWriteError(Path(path), PermissionError(5, "アクセスが拒否されました"))
+    monkeypatch.setattr(jc, "write_holidays_csv", locked)
+    rc = run_setup(repo, extractor_out=str(extractor), schedule=False, system="Windows", run=FakeRunner(),
+                   today=date(2026, 12, 11), fetch=_no_net, echo=False)
+    log = (repo / "out" / "setup.log").read_text(encoding="utf-8")
+    assert rc == 0 and "✗" not in log.split("■ 3.")[1].split("■ 4.")[0]
+    assert "Excel などで開いていたら閉じて" in log
+    rc = run_setup(repo, extractor_out=str(extractor), schedule=False, system="Windows", run=FakeRunner(),
+                   today=date(2027, 1, 4), fetch=_no_net, echo=False)
+    assert rc == 1                                               # 2028 年を入れられないのは ✗
+
+
 # ---------------------------------------------------------------------------
 # 7. メイン画面（デスクトップのショートカット・最後に開く）。R（2026-12-10）「起動 bat が無い・自動でメイン画面が開かない」
 # ---------------------------------------------------------------------------

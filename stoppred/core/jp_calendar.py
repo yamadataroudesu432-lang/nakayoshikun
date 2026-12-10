@@ -20,6 +20,10 @@ from __future__ import annotations
 
 import csv
 import io
+import os
+import shutil
+import stat
+import time
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
@@ -205,28 +209,68 @@ def build_years(years: Iterable[int], source: str = "auto", *,
 # holidays.csv の読み書き
 # ---------------------------------------------------------------------------
 def read_holidays_csv(path: str | Path) -> dict[date, str]:
+    """無ければ空。Excel で保存し直した Shift_JIS・2026/1/1 の形でも読む（core/calendar.py と同じ読み方）。"""
+    from stoppred.core.calendar import read_holiday_rows
     p = Path(path)
-    if not p.exists():
-        return {}
-    out: dict[date, str] = {}
-    with open(p, encoding="utf-8-sig", newline="") as f:
-        for row in csv.DictReader(f):
-            v = (row.get("date") or "").strip()
-            if v:
-                out[date.fromisoformat(v)] = (row.get("name") or "").strip()
-    return out
+    return read_holiday_rows(p) if p.exists() else {}
 
 
-def write_holidays_csv(path: str | Path, rows: dict[date, str]) -> None:
-    """UTF-8（BOM付き）・CRLF で書く。Excel でそのまま開ける。書き終わってから差し替える。"""
+class HolidaysWriteError(OSError):
+    """holidays.csv を書き換えられない（Excel などで開いている・読み取り専用・ウイルス対策のロック）。"""
+
+    def __init__(self, path: Path, cause: BaseException):
+        self.path, self.cause = path, cause
+        super().__init__(
+            f"{path.name} を書き換えられません（{cause}）。"
+            "Excel などで開いていたら閉じて、もう一度実行してください。"
+            "閉じても同じなら、ファイルを右クリック →「プロパティ」で「読み取り専用」が外れているか、"
+            "ウイルス対策ソフトがブロックしていないかを確かめてください")
+
+
+def _clear_readonly(p: Path) -> bool:
+    """Windows の「読み取り専用」を外す（外したら True）。"""
+    try:
+        mode = p.stat().st_mode
+        if not mode & stat.S_IWRITE:
+            os.chmod(p, mode | stat.S_IWRITE)
+            return True
+    except OSError:
+        pass
+    return False
+
+
+def write_holidays_csv(path: str | Path, rows: dict[date, str], *, tries: int = 10,
+                       wait: float = 0.3) -> None:
+    """UTF-8（BOM付き）・CRLF で書く。Excel でそのまま開ける。
+
+    一時ファイルに書いてから差し替える。Windows で差し替えが拒否されたら（WinError 5: ウイルス対策の検査中・
+    読み取り専用・Excel で開いている）、読み取り専用を外して少し待ちながら tries 回やり直し、それでもだめなら
+    中身を上書きコピーする。全部だめなら一時ファイルを消して HolidaysWriteError（元のファイルはそのまま）。
+    """
     p = Path(path)
-    tmp = p.with_suffix(p.suffix + ".tmp")
+    tmp = p.with_name(p.name + ".tmp")
     with open(tmp, "w", encoding="utf-8-sig", newline="") as f:
         w = csv.writer(f)
         w.writerow(["date", "name"])
         for d in sorted(rows):
             w.writerow([d.isoformat(), rows[d]])
-    tmp.replace(p)
+    last: BaseException | None = None
+    for i in range(max(tries, 1)):
+        try:
+            tmp.replace(p)
+            return
+        except PermissionError as e:
+            last = e
+            if i == 0 and p.exists() and _clear_readonly(p):
+                continue
+            time.sleep(wait)
+    try:
+        shutil.copyfile(tmp, p)                              # 名前の付け替えだけが拒否される環境向け
+        tmp.unlink(missing_ok=True)
+        return
+    except OSError as e:
+        tmp.unlink(missing_ok=True)
+        raise HolidaysWriteError(p, last or e) from e
 
 
 def has_bom(path: str | Path) -> bool:
@@ -299,7 +343,14 @@ def ensure_calendar(path: str | Path, years: Iterable[int] | None = None, *, sou
     need_write = new != current or not has_bom(p)
     if need_write and write:
         p.parent.mkdir(parents=True, exist_ok=True)
-        write_holidays_csv(p, new)
+        try:
+            write_holidays_csv(p, new)
+        except HolidaysWriteError as e:
+            if new != current:
+                raise                                        # 足りない年を入れられない → 止める
+            # 年はそろっていて、BOM 付きへの書き直しだけができなかった → 動作には困らないので警告で続ける
+            res.notes.append(f"⚠ 休場日はそろっていますが、Excel 向けの BOM 付きへの書き直しはできませんでした: {e}")
+            return res
         res.rewritten = True
         from stoppred.core.calendar import _load_cached
         _load_cached.cache_clear()
@@ -335,7 +386,7 @@ def check_calendar(path: str | Path, years: Iterable[int] | None = None, *, sour
     return ok, lines
 
 
-__all__ = ["CAO_URL", "BuildResult", "EnsureResult", "autumnal_equinox_day", "build_years",
+__all__ = ["CAO_URL", "BuildResult", "EnsureResult", "HolidaysWriteError", "autumnal_equinox_day", "build_years",
            "check_calendar", "default_years", "ensure_calendar", "exchange_closures", "fetch_cao",
            "has_bom", "national_holidays", "parse_cao_csv", "read_holidays_csv", "vernal_equinox_day",
            "write_holidays_csv"]

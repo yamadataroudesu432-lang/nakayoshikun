@@ -122,3 +122,72 @@ def test_cli(tmp_path, capsys):
     capsys.readouterr()
     assert main(["calendar", "--quiet", "--source", "rules", "--years", "2026", "--root", str(tmp_path)]) == 0
     assert capsys.readouterr().out == ""                                 # 何も変えなければ何も出さない
+
+
+# --- Windows で holidays.csv を書き換えられないとき（2026-12-10 実機: WinError 5） -------------------------
+def _old_file_without_bom(p):
+    write_holidays_csv(p, build_years([2026, 2027], "rules").rows)
+    p.write_bytes(p.read_bytes()[3:])
+
+
+def test_replace_is_retried_until_the_lock_goes_away(tmp_path, monkeypatch):
+    from pathlib import Path
+    p = tmp_path / "holidays.csv"
+    _old_file_without_bom(p)
+    real, calls = Path.replace, []
+
+    def flaky(self, target):
+        calls.append(1)
+        if len(calls) < 3:                                   # ウイルス対策の検査中など、少し待てば通る
+            raise PermissionError(5, "アクセスが拒否されました")
+        return real(self, target)
+    monkeypatch.setattr(Path, "replace", flaky)
+    write_holidays_csv(p, read_holidays_csv(p), wait=0)
+    assert len(calls) == 3 and has_bom(p) and not (tmp_path / "holidays.csv.tmp").exists()
+
+
+def test_locked_file_gives_friendly_error_and_keeps_original(tmp_path, monkeypatch):
+    import shutil
+    from pathlib import Path
+    from stoppred.core.jp_calendar import HolidaysWriteError
+    p = tmp_path / "holidays.csv"
+    _old_file_without_bom(p)
+    before = p.read_bytes()
+
+    def denied(*a, **k):
+        raise PermissionError(5, "アクセスが拒否されました")
+    monkeypatch.setattr(Path, "replace", denied)
+    monkeypatch.setattr(shutil, "copyfile", denied)          # Excel で開いている（上書きもできない）
+    with pytest.raises(HolidaysWriteError) as e:
+        write_holidays_csv(p, read_holidays_csv(p), wait=0)
+    assert "Excel" in str(e.value) and "読み取り専用" in str(e.value)
+    assert p.read_bytes() == before and not (tmp_path / "holidays.csv.tmp").exists()
+    # 年がそろっていて BOM の書き直しだけができないなら、止めずに警告だけ
+    res = ensure_calendar(p, [2026, 2027], source="rules")
+    assert not res.rewritten and res.notes and res.notes[0].startswith("⚠")
+    # 足りない年を入れられないなら止める
+    with pytest.raises(HolidaysWriteError):
+        ensure_calendar(p, [2026, 2027, 2028], source="rules")
+
+
+def test_readonly_attribute_is_cleared(tmp_path):
+    import os
+    import stat
+    from stoppred.core.jp_calendar import _clear_readonly
+    p = tmp_path / "holidays.csv"
+    p.write_text("date,name\n", encoding="utf-8")
+    os.chmod(p, stat.S_IREAD)
+    assert _clear_readonly(p) is True and os.access(p, os.W_OK)
+    assert _clear_readonly(p) is False
+
+
+def test_file_saved_again_by_excel_is_still_read(tmp_path):
+    """Excel で開いて保存すると Shift_JIS・2026/1/12 の形になる。それでも読め、次の calendar で直る。"""
+    p = tmp_path / "holidays.csv"
+    rows = build_years([2026, 2027], "rules").rows
+    p.write_bytes(("date,name\r\n" + "".join(f"{d.year}/{d.month}/{d.day},{n}\r\n" for d, n in rows.items()))
+                  .encode("cp932"))
+    assert read_holidays_csv(p) == rows
+    assert not Calendar.load(p).is_business_day("2026-01-12")
+    res = ensure_calendar(p, [2026, 2027], source="rules")
+    assert res.rewritten and has_bom(p) and "2026-01-12" in p.read_text(encoding="utf-8-sig")
