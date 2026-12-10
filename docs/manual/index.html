@@ -312,6 +312,7 @@ python -m stoppred calibrate --records tests/fixtures/records/予想記録.csv -
     <tr><td class="k">--quiet<span class="ty">flag</span></td><td>off</td><td>何も変えなかったときは何も出さない（毎朝の daily_predict が使う）。</td></tr>
   </tbody></table></div>
   <p>書き出す CSV は UTF-8（BOM付き）・CRLF で、Excel で開いても漢字が化けません。BOM の無い古いファイルは中身が同じでも書き直します。</p>
+  <div class="note"><b>注意</b><code>holidays.csv</code> を Excel で開いたままだと書き換えられません（「アクセスが拒否されました」）。少し待ってやり直し、読み取り専用なら外しますが、それでもだめなら「閉じて、もう一度」と出ます（元のファイルはそのまま）。年がそろっていて BOM 付きへの書き直しだけができないときは ⚠ で続けます。Excel で保存し直したファイル（Shift_JIS・<code>2026/1/12</code>）も読めます。</div>
 </section>
 
 <section id="cli-setup">

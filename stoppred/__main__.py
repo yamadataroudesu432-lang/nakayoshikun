@@ -189,15 +189,19 @@ def cmd_collect(args) -> int:
 
 
 def cmd_calendar(args) -> int:
-    from stoppred.core.jp_calendar import check_calendar, ensure_calendar
+    from stoppred.core.jp_calendar import HolidaysWriteError, check_calendar, ensure_calendar
     path = _root(args) / "config" / "holidays.csv"
     if args.check:
         ok, lines = check_calendar(path, args.years, source=args.source)
         for line in lines:
             print(line)
         return 0 if ok else 1
-    res = ensure_calendar(path, args.years, source=args.source, refresh=args.refresh)
-    if not (args.quiet and not res.rewritten):
+    try:
+        res = ensure_calendar(path, args.years, source=args.source, refresh=args.refresh)
+    except HolidaysWriteError as e:
+        print(f"✗ {e}", file=sys.stderr)
+        return 1
+    if not (args.quiet and not res.rewritten and not res.notes):
         for line in res.lines():
             print(line)
         if res.rewritten:
