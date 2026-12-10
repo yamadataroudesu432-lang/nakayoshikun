@@ -1,0 +1,7 @@
+# メイン画面（main.bat / python -m stoppred gui）の設定。無くても動く。
+
+# 「画像」タブで見るフォルダ。out/<日付>/ の下の PNG に加えて、ここに書いたフォルダの中で
+# ファイル名に日付（20261210 か 2026-12-10）が入っている PNG を出す。
+# 例: erume の配信画像を見るなら image_dirs = ["C:/Users/User/Desktop/erume/input/images"]
+#     （\ ではなく / で書く。このフォルダからの相対でも書ける）
+image_dirs = []

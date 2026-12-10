@@ -9,6 +9,7 @@ setup.bat（Windows）などの役目は「Python を見つける → .venv を�
   4. 抽出ロイド君の output フォルダを探す（見つけた場所は config/collect.local.toml に書く）
   5. 毎日の自動実行を登録する（Windows: タスク スケジューラ / macOS・Linux: crontab。時刻は config/setup.toml）
   6. 動作確認（合成データで predict を1回。--test なら python -m pytest も）
+  7. メイン画面（Windows はデスクトップに「仲良し君」のショートカットを作る。最後にメイン画面を開く）
 
 結果は画面と out/setup.log に出る。✗ が1つでもあれば終了コード1。
 """
@@ -534,12 +535,133 @@ def smoke_test(root: Path, rep: Report, *, run_tests: bool, run: Runner) -> None
 
 
 # ---------------------------------------------------------------------------
+# 7. メイン画面（デスクトップのショートカット・最後に開く）
+# ---------------------------------------------------------------------------
+SHORTCUT_NAME = "仲良し君.lnk"
+GUI_ICON = Path(__file__).resolve().parent.parent / "gui" / "nakayoshi.ico"
+Popen = Callable[..., object]
+
+
+def gui_python(root: Path, system: str) -> Path | None:
+    """メイン画面を開く .venv の Python。Windows は黒い画面を出さない pythonw.exe（無ければ python.exe）。"""
+    rels = (".venv/Scripts/pythonw.exe", ".venv/Scripts/python.exe") if system == "Windows" else (".venv/bin/python",)
+    for rel in rels:
+        if (root / rel).exists():
+            return root / rel
+    return None
+
+
+def shortcut_command(root: Path, target: Path, icon: Path | None = None) -> list[str]:
+    """デスクトップに「仲良し君.lnk」（target -m stoppred gui）を作る PowerShell。最後の行に .lnk の場所を出す。
+    デスクトップの場所は Windows に聞く（OneDrive に移したデスクトップでも合う）。何度作っても上書きするだけ。"""
+    import base64
+    q = lambda v: "'" + str(v).replace("'", "''") + "'"   # noqa: E731
+    ps = ("$ErrorActionPreference='Stop';"
+          "$d=[Environment]::GetFolderPath('Desktop');"
+          f"$p=Join-Path $d {q(SHORTCUT_NAME)};"
+          "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($p);"
+          f"$s.TargetPath={q(target)};$s.Arguments='-m stoppred gui';$s.WorkingDirectory={q(root)};"
+          + (f"$s.IconLocation={q(str(icon) + ',0')};" if icon else "")
+          + "$s.Description='仲良し君 メイン画面（予想・答え合わせをボタンで流して結果を見る）';$s.Save();"
+          "Write-Output $p")
+    enc = base64.b64encode(ps.encode("utf-16-le")).decode("ascii")
+    return ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", enc]
+
+
+def make_desktop_shortcut(root: Path, run: Runner, *, system: str = "Windows") -> tuple[bool, str]:
+    """(作れたか, .lnk の場所 か 理由)。Windows だけ。メイン画面の「ツール」メニューからも呼ぶ。"""
+    if system != "Windows":
+        return False, "デスクトップのショートカットは Windows だけ"
+    target = gui_python(Path(root), system)
+    if target is None:
+        return False, ".venv が無い（setup.bat をダブルクリックすると作る）"
+    code, out = run(shortcut_command(Path(root), target, GUI_ICON if GUI_ICON.exists() else None))
+    lines = [ln.strip() for ln in (out or "").splitlines() if ln.strip()]
+    if code == 0 and lines and lines[-1].lower().endswith(".lnk"):
+        return True, lines[-1]
+    return False, (" / ".join(lines)[-300:] or f"powershell の終了コード {code}")
+
+
+def can_open_gui(system: str, environ: dict | None = None) -> tuple[bool, str]:
+    env = os.environ if environ is None else environ
+    if env.get("NAKAYOSHI_NO_GUI"):
+        return False, "NAKAYOSHI_NO_GUI が付いているので開かない"
+    if system in ("Windows", "Darwin"):
+        return True, ""
+    if env.get("DISPLAY") or env.get("WAYLAND_DISPLAY"):
+        return True, ""
+    return False, "画面の無い環境なので開かない"
+
+
+def open_main_screen(root: Path, system: str, run: Runner, *, popen: Popen | None = None,
+                     environ: dict | None = None) -> tuple[str, str]:
+    """メイン画面を別のプロセスで開く。("ok" | "skip" | "warn", 説明)。
+    setup のウィンドウ（黒い画面）を閉じてもメイン画面は残る。"""
+    ok, why = can_open_gui(system, environ)
+    if not ok:
+        return "skip", why
+    target = gui_python(root, system)
+    check = venv_python(root)
+    if target is None or check is None:
+        return "warn", ".venv が無いので開けない（setup.bat / setup.command から実行すると開く）"
+    code, out = run([str(check), "-c", "import tkinter, stoppred.gui.app"])
+    if code != 0:
+        last = [ln for ln in (out or "").strip().splitlines() if ln.strip()][-1:] or [""]
+        hint = "Python に画面の部品（tcl/tk）が入っていない。python.org の Python を「tcl/tk and IDLE」付きで入れ直し、.venv を消して setup をやり直す" \
+            if "tkinter" in last[0] or "_tkinter" in last[0] else last[0][:200]
+        return "warn", f"メイン画面を開けなかった: {hint}"
+    env = {**(os.environ if environ is None else environ), "PYTHONUTF8": "1"}
+    env.pop("NAKAYOSHI_NO_GUI", None)
+    kw: dict = {"cwd": str(root), "env": env, "stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL,
+                "stderr": subprocess.DEVNULL, "close_fds": True}
+    if system == "Windows":
+        kw["creationflags"] = getattr(subprocess, "DETACHED_PROCESS", 0x8) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200)
+    else:
+        kw["start_new_session"] = True
+    try:
+        (popen or subprocess.Popen)([str(target), "-m", "stoppred", "gui"], **kw)
+    except OSError as e:
+        return "warn", f"メイン画面を開けなかった: {e}"
+    return "ok", "メイン画面を開きました"
+
+
+def setup_main_screen(root: Path, cfg: dict, rep: Report, dry_run: bool, *, system: str, run: Runner,
+                      open_gui: bool, popen: Popen | None = None, environ: dict | None = None) -> None:
+    rep.head("7. メイン画面")
+    gcfg = cfg.get("gui", {}) if isinstance(cfg.get("gui"), dict) else {}
+    launcher = {"Windows": "main.bat", "Darwin": "main.command"}.get(system, "main.sh")
+    if system == "Windows" and gcfg.get("desktop_shortcut", True):
+        if dry_run:
+            rep.ok(f"デスクトップに「{SHORTCUT_NAME[:-4]}」のショートカットを作る予定（.venv の pythonw.exe -m stoppred gui）")
+        elif gui_python(root, system) is None:
+            rep.info(".venv の外で動いているのでショートカットは作らない（setup.bat から実行すると作ります）")
+        else:
+            made, msg = make_desktop_shortcut(root, run, system=system)
+            if made:
+                rep.ok(f"デスクトップに「{SHORTCUT_NAME[:-4]}」のショートカットを作りました（{msg}）")
+            else:
+                rep.warn(f"デスクトップのショートカットを作れなかった: {msg}（{launcher} をダブルクリックしても開けます）")
+    how = {"Windows": "デスクトップの「仲良し君」か、このフォルダの main.bat をダブルクリック",
+           "Darwin": "このフォルダの main.command をダブルクリック"}.get(system, "このフォルダで bash main.sh を実行")
+    rep.info(f"次からは{how}するとメイン画面が開きます")
+    if dry_run or not open_gui:
+        return
+    if not gcfg.get("open_after_setup", True):
+        rep.info("config/setup.toml の [gui] open_after_setup = false なので開きません")
+        return
+    status, msg = open_main_screen(root, system, run, popen=popen, environ=environ)
+    (rep.ok if status == "ok" else rep.warn if status == "warn" else rep.info)(msg)
+
+
+# ---------------------------------------------------------------------------
 # 本体
 # ---------------------------------------------------------------------------
 def run_setup(root: str | Path, *, extractor_out: str | None = None, schedule: bool = True,
               unschedule: bool = False, run_tests: bool = False, dry_run: bool = False,
               system: str | None = None, run: Runner | None = None, today: date | None = None,
-              fetch=None, echo: bool = True) -> int:
+              fetch=None, echo: bool = True, open_gui: bool = False, popen: Popen | None = None,
+              environ: dict | None = None) -> int:
+    """open_gui=True（python -m stoppred setup の既定）なら最後にメイン画面を開く。テストやメイン画面から流すときは False。"""
     root = Path(root).resolve()
     system = system or platform.system()
     run = run or run_cmd
@@ -564,6 +686,8 @@ def run_setup(root: str | Path, *, extractor_out: str | None = None, schedule: b
         rep.info("--no-schedule なので登録しません")
     if not dry_run:
         smoke_test(root, rep, run_tests=run_tests, run=run)
+    setup_main_screen(root, cfg, rep, dry_run, system=system, run=run, open_gui=open_gui, popen=popen,
+                      environ=environ)
     return _finish(root, rep, dry_run)
 
 
@@ -576,6 +700,8 @@ def _finish(root: Path, rep: Report, dry_run: bool) -> int:
     else:
         rep._add("✓ セットアップ完了")
     rep._add("  抽出ロイド君の自動取得（05:30 予想直前・17:30 大引け後）と erume の配信は、それぞれの側で設定します（README 7章）")
+    if not dry_run:
+        rep._add("  毎日の操作と確認はメイン画面で: Windows はデスクトップの「仲良し君」か main.bat、macOS は main.command をダブルクリック（Linux は bash main.sh）")
     if not dry_run and (root / "out").is_dir():
         stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         with open(root / "out" / "setup.log", "a", encoding="utf-8") as f:
@@ -583,5 +709,6 @@ def _finish(root: Path, rep: Report, dry_run: bool) -> int:
     return 1 if rep.errors else 0
 
 
-__all__ = ["CRON_BEGIN", "CRON_END", "TASKS", "Report", "cron_block", "find_extractor", "load_setup_config",
-           "normalize_extractor", "replace_cron_block", "run_setup", "task_xml", "write_local_collect"]
+__all__ = ["CRON_BEGIN", "CRON_END", "SHORTCUT_NAME", "TASKS", "Report", "cron_block", "find_extractor",
+           "load_setup_config", "make_desktop_shortcut", "normalize_extractor", "open_main_screen",
+           "replace_cron_block", "run_setup", "shortcut_command", "task_xml", "write_local_collect"]

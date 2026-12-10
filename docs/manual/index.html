@@ -116,9 +116,9 @@ ol,ul{padding-left:1.4em;margin:0 0 14px}li{margin:3px 0}
 <div class="wrap">
 <nav class="side" id="nav" aria-label="目次">
   <div class="grp"><h4>はじめに</h4>
-    <a href="#overview">概要</a><a href="#quickstart">クイックスタート（一括セットアップ）</a><a href="#daily">毎日の運用</a></div>
+    <a href="#overview">概要</a><a href="#quickstart">クイックスタート（一括セットアップ）</a><a href="#gui">メイン画面（main.bat）</a><a href="#daily">毎日の運用</a></div>
   <div class="grp"><h4>CLI リファレンス</h4>
-    <a href="#cli">共通オプション</a><a href="#cli-collect">collect</a><a href="#cli-predict">predict</a><a href="#cli-judge">judge</a><a href="#cli-backtest">backtest</a><a href="#cli-calibrate">calibrate</a><a href="#cli-check-layout">check-layout</a><a href="#cli-calendar">calendar</a><a href="#cli-setup">setup</a></div>
+    <a href="#cli">共通オプション</a><a href="#cli-collect">collect</a><a href="#cli-predict">predict</a><a href="#cli-judge">judge</a><a href="#cli-backtest">backtest</a><a href="#cli-calibrate">calibrate</a><a href="#cli-check-layout">check-layout</a><a href="#cli-calendar">calendar</a><a href="#cli-setup">setup</a><a href="#cli-gui">gui</a></div>
   <div class="grp"><h4>Python API</h4>
     <a href="#api-predict">api.predict</a><a href="#api-judge">api.judge</a><a href="#api-run">run_predict / RunResult</a></div>
   <div class="grp"><h4>入出力</h4>
@@ -166,6 +166,7 @@ ol,ul{padding-left:1.4em;margin:0 0 14px}li{margin:3px 0}
     <li>抽出ロイド君の <code>output</code> を探し、<code>config/collect.toml</code> の場所と違えば <code>config/collect.local.toml</code>（この PC だけ、git に入れない）に書く。</li>
     <li>毎日の自動実行を登録する（<a href="#auto">自動実行</a>。時刻は <code>config/setup.toml</code>）。</li>
     <li>合成データで predict を1回流して動作を確かめる（<code>--test</code> で <code>python -m pytest</code> も）。</li>
+    <li>Windows はデスクトップに「仲良し君」のショートカットを作り、最後に<a href="#gui">メイン画面</a>を開く（setup の黒いウィンドウは閉じてよい）。</li>
   </ol>
   <div class="cb" data-lab="shell"><pre><span class="c-c"># 手でやる場合（同じ状態になる。自動実行の登録は「自動実行」を参照）</span>
 pip install -e ".[dev]"
@@ -175,6 +176,33 @@ python -m pytest
 <span class="c-c"># 最初の予想（画面に出すだけ）</span>
 python -m stoppred predict --date 2026-12-08 --dry-run</pre></div>
   <div class="note"><b>注意</b>xlrd が入っていない環境では、12/07 実データのテスト（<code>tests/test_real_1207.py</code>）の一部が落ちます。<code>pip install -e ".[dev]"</code> で入れてください。</div>
+  <p>次からは、デスクトップの「仲良し君」か <code>main.bat</code>（macOS は <code>main.command</code>）をダブルクリックすると<a href="#gui">メイン画面</a>が開きます。</p>
+</section>
+
+<section id="gui">
+  <h2>メイン画面（main.bat）</h2>
+  <p class="lead">コマンドを打たずに、毎日の操作をボタンで流し、入力・出力・予想の20銘柄を目で確かめるための画面です。</p>
+  <div class="tw"><table><thead><tr><th>PC</th><th>開き方</th></tr></thead><tbody>
+    <tr><td class="k">Windows</td><td>デスクトップの「仲良し君」か <code>main.bat</code> をダブルクリック（黒い画面はすぐ閉じ、メイン画面だけが残る）。「仲良し君」は setup が作る（消したら「ツール」メニューから作り直せる）。setup が終わったときにも自動で開く。</td></tr>
+    <tr><td class="k">macOS</td><td><code>main.command</code> をダブルクリック。</td></tr>
+    <tr><td class="k">Linux</td><td><code>bash main.sh</code></td></tr>
+  </tbody></table></div>
+  <p>中身は <a href="#cli-gui"><code>python -m stoppred gui</code></a>（Python 標準の tkinter。追加のインストールは要りません。先に setup を1回）。</p>
+  <div class="tw"><table class="stack"><thead><tr><th>場所</th><th>中身</th></tr></thead><tbody>
+    <tr><td class="k">上</td><td>日付（◀ ▶・今日）と予想パターン。開いたときは今日（休場日なら次の営業日）。</td></tr>
+    <tr><td class="k">左</td><td>日付の一覧。入力（<code>_READY</code>）・予想（<code>_DONE</code>）・答え合わせ（<code>_JUDGED</code>）を ✓ 済み／⚠ 警告つき／✗ 止まった（数字は<a href="#exit">終了コード</a>）で並べる。</td></tr>
+    <tr><td class="k">右上のカード</td><td>入力データ（ファイル数・collect した時刻・必須の欠け）、予想（作成時刻・銘柄数・止まった理由と対応）、答え合わせ（◎☆〇× の数と到達率）、毎日の自動実行（登録の有無・次に動く時刻・<code>out/daily.log</code> の最後の結果）。</td></tr>
+    <tr><td class="k">操作</td><td>朝: ① 入力を集める（<code>collect</code>）② 予想する（<code>predict</code>）「朝の処理をまとめて」。夜: ③ 答え合わせの入力を集める（<code>collect --for judge</code>）④ 答え合わせ（<code>judge</code>）「夜の処理をまとめて」。保守: 較正・休場日カレンダー更新・入力の検査（<code>check-layout</code>）・セットアップ。「まとめて」は<a href="#auto">自動実行</a>のスクリプトと同じ並び。</td></tr>
+    <tr><td class="k">タブ</td><td>提供スペース（predict.json／judge.json から提供スペースと同じ列で描いた見本）・予想の一覧（全列）・実行ログ・run.log・入力ファイル（collect.json の中身とファイル一覧）・画像・自動実行の記録（daily.log・setup.log・登録状況）。</td></tr>
+  </tbody></table></div>
+  <ul>
+    <li>ボタンは <code>python -m stoppred …</code> を別に流すだけなので、コマンドで流したときと同じファイルができます。流した出力は「実行ログ」タブと <code>out/gui.log</code> に残ります。</li>
+    <li>「試し実行」は <code>--dry-run</code>、「警告も停止扱い」は <code>--strict</code>、「手で置いたフォルダも集め直す」は collect の <code>--force</code>、「最大○分待つ」は collect の <code>--wait-min</code>（既定 0 = 待たない）。</li>
+    <li>1週間保有（hold_1week）の「④ 答え合わせ」は、表示している日の予想を5営業日目の終値で答え合わせします（judge に5営業日目の日付を渡す）。</li>
+    <li>開いているあいだも数秒ごとに読み直すので、6:00・19:00 の自動実行の結果もそのまま映ります（画面を閉じていても自動実行は動く）。</li>
+    <li>配信する画像そのものは erume が作ります。erume の画像も「画像」タブで見るなら <code>config/gui.toml</code> の <code>image_dirs</code> にそのフォルダを書きます。</li>
+  </ul>
+  <div class="note"><b>Excel は閉じる</b><code>predict.xlsx</code> や入力ファイルを Excel で開いたままにすると、次の予想・collect が書き換えられず「アクセスが拒否されました」で止まります。見たら閉じてください。メイン画面が開けないときの原因は <code>out/gui_error.log</code> に残ります。</div>
 </section>
 
 <section id="daily">
@@ -317,14 +345,24 @@ python -m stoppred calibrate --records tests/fixtures/records/予想記録.csv -
 
 <section id="cli-setup">
   <h3>setup</h3>
-  <div class="sig"><span class="badge">CLI</span>python -m stoppred setup [--extractor-out DIR] [--no-schedule] [--unschedule] [--test] [--dry-run]</div>
-  <p><code>setup.bat</code>／<code>setup.command</code>／<code>setup.sh</code> が <code>.venv</code> と依存を入れたあとに呼ぶ本体です（<a href="#quickstart">一括セットアップ</a>の 2〜6）。何度実行しても同じ結果になります。✗ が1つでもあれば終了コード1。</p>
+  <div class="sig"><span class="badge">CLI</span>python -m stoppred setup [--extractor-out DIR] [--no-schedule] [--unschedule] [--test] [--dry-run] [--no-open]</div>
+  <p><code>setup.bat</code>／<code>setup.command</code>／<code>setup.sh</code> が <code>.venv</code> と依存を入れたあとに呼ぶ本体です（<a href="#quickstart">一括セットアップ</a>の 2〜7）。何度実行しても同じ結果になります。✗ が1つでもあれば終了コード1。</p>
   <div class="tw"><table><thead><tr><th>パラメータ</th><th>既定</th><th>説明</th></tr></thead><tbody>
     <tr><td class="k">--extractor-out<span class="ty">path</span></td><td>自動で探す</td><td>抽出ロイド君のフォルダか、その output フォルダ。<code>config/collect.local.toml</code> に書く。</td></tr>
     <tr><td class="k">--no-schedule<span class="ty">flag</span></td><td>off</td><td>毎日の自動実行を登録しない。</td></tr>
     <tr><td class="k">--unschedule<span class="ty">flag</span></td><td>off</td><td>登録した自動実行を消して終わる。</td></tr>
     <tr><td class="k">--test<span class="ty">flag</span></td><td>off</td><td>最後に <code>python -m pytest</code> も流す（数分）。</td></tr>
     <tr><td class="k">--dry-run<span class="ty">flag</span></td><td>off</td><td>何をするか出すだけで何も変えない。</td></tr>
+    <tr><td class="k">--no-open<span class="ty">flag</span></td><td>off</td><td>終わったあとメイン画面を開かない（メイン画面の「セットアップ」ボタンはこれを付けて流す）。いつも開かないなら <code>config/setup.toml</code> の <code>[gui] open_after_setup = false</code>。</td></tr>
+  </tbody></table></div>
+</section>
+
+<section id="cli-gui">
+  <h3>gui</h3>
+  <div class="sig"><span class="badge">CLI</span>python -m stoppred gui [--date YYYY-MM-DD]</div>
+  <p><a href="#gui">メイン画面</a>を開きます（<code>main.bat</code>／<code>main.command</code>／<code>main.sh</code> の中身）。ボタンは他のコマンドを別プロセスで流すだけで、画面そのものはファイルを読むだけです（書くのは <code>out/gui.log</code> と、開けなかったときの <code>out/gui_error.log</code> だけ）。</p>
+  <div class="tw"><table><thead><tr><th>パラメータ</th><th>既定</th><th>説明</th></tr></thead><tbody>
+    <tr><td class="k">--date<span class="ty">YYYY-MM-DD</span></td><td>今日</td><td>開いたときの日付。既定は今日（日本時間）、休場日なら次の営業日。</td></tr>
   </tbody></table></div>
 </section>
 
@@ -584,8 +622,9 @@ python -m stoppred calibrate --records tests/fixtures/records/予想記録.csv -
     <tr><td class="k">config/layouts/*.toml</td><td>列名の別名。レイアウトが変わったらここに足す</td></tr>
     <tr><td class="k">config/material_keywords.toml</td><td>好材料・悪材料のキーワード辞書</td></tr>
     <tr><td class="k">config/holidays.csv</td><td>東証休場日（平日分、今年と来年）。<code>calendar</code> が作る。UTF-8 BOM付きなので Excel で開いても化けない。臨時休場は手で足してよい</td></tr>
-    <tr><td class="k">config/setup.toml</td><td>一括セットアップの設定。自動実行の時刻（予想 06:00・答え合わせ 19:00・較正 土曜 09:00）、スリープ解除、休場日を何年先まで、抽出ロイド君を探す場所</td></tr>
+    <tr><td class="k">config/setup.toml</td><td>一括セットアップの設定。自動実行の時刻（予想 06:00・答え合わせ 19:00・較正 土曜 09:00）、スリープ解除、休場日を何年先まで、抽出ロイド君を探す場所、デスクトップのショートカットと終わったあとメイン画面を開くか（<code>[gui]</code>）</td></tr>
     <tr><td class="k">config/collect.local.toml</td><td>この PC だけの上書き（setup が見つけた抽出ロイド君の場所）。git に入れない</td></tr>
+    <tr><td class="k">config/gui.toml</td><td>メイン画面の設定。「画像」タブで見るフォルダ（<code>image_dirs</code>、既定は空）。無くても動く</td></tr>
   </tbody></table></div>
 </section>
 

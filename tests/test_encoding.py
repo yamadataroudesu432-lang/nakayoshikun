@@ -38,8 +38,8 @@ def test_config_csvs_with_kanji_have_bom():
 
 
 def test_bat_files_are_utf8_crlf_with_chcp():
-    bats = [ROOT / "setup.bat", *sorted((ROOT / "scripts").glob("*.bat"))]
-    assert len(bats) >= 4
+    bats = [ROOT / "setup.bat", ROOT / "main.bat", *sorted((ROOT / "scripts").glob("*.bat"))]
+    assert len(bats) >= 5
     for p in bats:
         b = p.read_bytes()
         assert not b.startswith(BOM), p.name                     # BOM があると1行目の @echo off が壊れる
@@ -54,7 +54,8 @@ def test_bat_files_are_utf8_crlf_with_chcp():
 
 
 def test_shell_scripts_are_lf():
-    for p in [ROOT / "setup.sh", ROOT / "setup.command", *(ROOT / "scripts").glob("*.sh")]:
+    for p in [ROOT / "setup.sh", ROOT / "setup.command", ROOT / "main.sh", ROOT / "main.command",
+              *(ROOT / "scripts").glob("*.sh")]:
         assert b"\r\n" not in p.read_bytes(), p.name
 
 

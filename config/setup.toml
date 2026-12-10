@@ -19,6 +19,12 @@ years_ahead = 1
 # auto = 内閣府の祝日一覧を取りにいき、取れなければ祝日法の規則で計算 / cao = 内閣府だけ / rules = 計算だけ（ネット不要）
 source = "auto"
 
+[gui]
+# Windows だけ: デスクトップに「仲良し君」のショートカット（メイン画面を開く）を作る
+desktop_shortcut = true
+# setup が終わったらメイン画面を開く（setup --no-open でもその回だけ止められる。メイン画面から流す setup は開かない）
+open_after_setup = true
+
 [extractor]
 # 抽出ロイド君のフォルダが config/collect.toml の extractor_out に無いとき、ここに挙げた場所から
 # 名前が次のどれかで始まるフォルダを探す（見つけたら config/collect.local.toml に書く）

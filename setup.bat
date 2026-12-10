@@ -5,7 +5,8 @@ rem  仲良し君 一括セットアップ（Windows）。このファイルを�
 rem    1. Python 3.11 以上を探す（無ければ winget で Python 3.12 を入れる）
 rem    2. .venv（このフォルダ専用の Python 環境）を作り、pandas・openpyxl・xlrd・pytest を入れる
 rem    3. python -m stoppred setup を流す（フォルダ・休場日カレンダー・抽出ロイド君の場所・
-rem       タスク スケジューラへの毎日の自動実行の登録・動作確認）
+rem       タスク スケジューラへの毎日の自動実行の登録・動作確認・デスクトップに「仲良し君」のショートカット）
+rem    4. 最後にメイン画面（main.bat と同じ画面）を開く
 rem  抽出ロイド君のフォルダをこのファイルの上にドラッグ＆ドロップすると、その場所を使う。
 rem  何度実行してもよい（足りない分だけ足し、タスクは登録し直す）。時刻は config\setup.toml。
 rem  このファイルは UTF-8・CRLF。1行目は ASCII のままにする（2行目の chcp 65001 から後を UTF-8 で読ませるため）。
@@ -90,6 +91,12 @@ goto end
 echo.
 if "%RC%"=="0" echo  終わりました。結果は out\setup.log にも残っています。
 if not "%RC%"=="0" echo  うまくいかなかった項目があります（上の [x] や ✗ の行）。結果は out\setup.log にも残っています。
+if not exist ".venv\Scripts\pythonw.exe" goto endpause
+echo.
+echo  メイン画面が別のウィンドウで開きます（開かなければ main.bat をダブルクリック）。
+echo  このウィンドウは閉じてかまいません。メイン画面は開いたままです。
+echo  次からはデスクトップの「仲良し君」か、このフォルダの main.bat をダブルクリックしてください。
+:endpause
 echo.
 pause
 exit /b %RC%
