@@ -50,3 +50,15 @@ def test_judge_copy_is_read_with_its_own_date(tmp_path):
     assert [name.split("（")[1].split("・")[0] for name, _ in out] == ["2026/12/09", "2026/12/10"]
     df = pd.DataFrame(out[1][1].values[1:], columns=out[1][1].values[0]).set_index("証券コード")
     assert (df.loc["1301", "前日終値"], df.loc["1301", "現在値"]) == ("4,585", "4,600")
+
+
+def test_json_is_preferred_over_partial_jpxquote_book(tmp_path):
+    """12/10 の実例: jpxquote の残り190行の冊だけがあっても、全銘柄そろった JSON を使う。"""
+    import shutil
+    from stoppred.core.discover import discover
+    for p in FIX.glob("JPX株価_[0-9]*.json"):
+        shutil.copy(p, tmp_path / p.name)
+    (tmp_path / "抽出roid君1号_jpxquote_20261210_184849.xlsx").write_bytes(b"dummy")
+    inv = discover(tmp_path, require_ready=False)
+    names = [f.name for f in inv.files["quote_today"]]
+    assert names and all(n.startswith("JPX株価_") for n in names)
