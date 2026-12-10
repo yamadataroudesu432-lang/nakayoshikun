@@ -1,4 +1,5 @@
-# 仲良し君の毎日の自動実行（Linux / macOS の cron）。`crontab -e` に貼り、/path/to を置き換える。
+# 仲良し君の毎日の自動実行（Linux / macOS の cron）。ふつうは一括セットアップ（bash setup.sh）が登録するので貼らなくてよい。
+# 手で登録するときは `crontab -e` に貼り、/path/to を置き換える。
 # 休場日は stoppred が終了コード3で何もしないので、平日だけ指定すればよい。
 CRON_TZ=Asia/Tokyo
 # 前提: 抽出ロイド君の自動トリガー（trigger_plan）が 05:30 予想直前・17:30 大引け後を取る。
@@ -8,4 +9,4 @@ CRON_TZ=Asia/Tokyo
 # 答え合わせ: 平日 19:00（「大引け後」の jpxquote が終わるのを最大150分待つ。夜22時の配信に間に合わせる）
 0 19 * * 1-5 /path/to/nakayoshikun/scripts/daily_judge.sh
 # 較正の更新案: 土曜 9:00（設定は書き換えない。人が比較表を見て採る）
-0 9 * * 6    cd /path/to/nakayoshikun && python3 -m stoppred calibrate >> out/daily.log 2>&1
+0 9 * * 6    /path/to/nakayoshikun/scripts/weekly_calibrate.sh

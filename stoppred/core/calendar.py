@@ -1,4 +1,7 @@
-"""営業日・休場日の判定（設計書 E15）。外部ライブラリに頼らず config/holidays.csv を読む。"""
+"""営業日・休場日の判定（設計書 E15）。外部ライブラリに頼らず config/holidays.csv を読む。
+
+holidays.csv は `python -m stoppred calendar` が祝日法の計算・内閣府の祝日一覧から作る（core/jp_calendar.py）。
+"""
 from __future__ import annotations
 
 import csv
@@ -29,7 +32,8 @@ class Calendar:
     def _check_covered(self, d: date) -> None:
         if d.year not in self.covered_years:
             raise ValueError(
-                f"{d.year} 年の休場日が config/holidays.csv にありません（年1回更新してください）")
+                f"{d.year} 年の休場日が config/holidays.csv にありません"
+                f"（python -m stoppred calendar --years {d.year} で入ります）")
 
     def is_business_day(self, d: date | str) -> bool:
         d = to_date(d)

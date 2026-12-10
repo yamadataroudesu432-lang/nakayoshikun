@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# 仲良し君 一括セットアップ（macOS / Linux）。`bash setup.sh` で初期設定が全部終わる（macOS は setup.command をダブルクリックでも可）。
+#   1. Python 3.11 以上を探す
+#   2. .venv（このフォルダ専用の Python 環境）を作り、pandas・openpyxl・xlrd・pytest を入れる
+#   3. python -m stoppred setup を流す（フォルダ・休場日カレンダー・抽出ロイド君の場所・crontab への登録・動作確認）
+# 引数に抽出ロイド君のフォルダを渡すとその場所を使う。--no-schedule などのオプションはそのまま setup に渡す。
+# 何度実行してもよい。時刻は config/setup.toml。
+set -u
+cd "$(dirname "$0")"
+echo "=============================================="
+echo "  仲良し君 一括セットアップ"
+echo "=============================================="
+
+PY=""
+for c in python3.13 python3.12 python3.11 python3; do
+  if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; then
+    PY="$c"
+    break
+  fi
+done
+if [ -z "${PY}" ]; then
+  echo "✗ Python 3.11 以上が見つかりません。"
+  echo "  macOS: https://www.python.org/downloads/ から Python 3.12 を入れる（または brew install python@3.12）"
+  echo "  Linux: sudo apt install python3.12 python3.12-venv など"
+  echo "  入れたら、もう一度 setup を実行してください。"
+  exit 1
+fi
+echo "✓ Python: $(command -v "${PY}")"
+
+if [ ! -x .venv/bin/python ]; then
+  echo "  .venv（このフォルダ専用の Python 環境）を作っています…"
+  "${PY}" -m venv .venv || { echo "✗ .venv を作れませんでした（Linux は python3-venv を入れる）"; exit 1; }
+fi
+echo "  必要なライブラリ（pandas・openpyxl・xlrd・pytest）を入れています…"
+.venv/bin/python -m pip install --disable-pip-version-check -q --upgrade pip
+.venv/bin/python -m pip install --disable-pip-version-check -q -e ".[dev]" \
+  || { echo "✗ ライブラリを入れられませんでした。インターネットにつながっているか確かめてください"; exit 1; }
+echo "✓ ライブラリを入れました"
+
+export PYTHONUTF8=1
+if [ $# -gt 0 ] && [ -d "$1" ]; then
+  .venv/bin/python -m stoppred setup --extractor-out "$1"
+else
+  .venv/bin/python -m stoppred setup "$@"
+fi

@@ -116,9 +116,9 @@ ol,ul{padding-left:1.4em;margin:0 0 14px}li{margin:3px 0}
 <div class="wrap">
 <nav class="side" id="nav" aria-label="目次">
   <div class="grp"><h4>はじめに</h4>
-    <a href="#overview">概要</a><a href="#quickstart">クイックスタート</a><a href="#daily">毎日の運用</a></div>
+    <a href="#overview">概要</a><a href="#quickstart">クイックスタート（一括セットアップ）</a><a href="#daily">毎日の運用</a></div>
   <div class="grp"><h4>CLI リファレンス</h4>
-    <a href="#cli">共通オプション</a><a href="#cli-collect">collect</a><a href="#cli-predict">predict</a><a href="#cli-judge">judge</a><a href="#cli-backtest">backtest</a><a href="#cli-calibrate">calibrate</a><a href="#cli-check-layout">check-layout</a></div>
+    <a href="#cli">共通オプション</a><a href="#cli-collect">collect</a><a href="#cli-predict">predict</a><a href="#cli-judge">judge</a><a href="#cli-backtest">backtest</a><a href="#cli-calibrate">calibrate</a><a href="#cli-check-layout">check-layout</a><a href="#cli-calendar">calendar</a><a href="#cli-setup">setup</a></div>
   <div class="grp"><h4>Python API</h4>
     <a href="#api-predict">api.predict</a><a href="#api-judge">api.judge</a><a href="#api-run">run_predict / RunResult</a></div>
   <div class="grp"><h4>入出力</h4>
@@ -152,18 +152,27 @@ ol,ul{padding-left:1.4em;margin:0 0 14px}li{margin:3px 0}
 </section>
 
 <section id="quickstart">
-  <h2>クイックスタート</h2>
-  <p>Python 3.11 以上が必要です。依存は pandas・openpyxl・xlrd（開発用に pytest）。</p>
-  <div class="cb" data-lab="shell"><pre><span class="c-c"># 1. インストール（リポジトリのフォルダで）</span>
+  <h2>クイックスタート（一括セットアップ）</h2>
+  <p>初期設定は1回のダブルクリックで全部終わります。何度実行しても同じ結果になります（足りない分だけ足し、自動実行は登録し直す）。結果は画面と <code>out/setup.log</code> に出ます。</p>
+  <div class="tw"><table><thead><tr><th>PC</th><th>やること</th></tr></thead><tbody>
+    <tr><td class="k">Windows</td><td><code>setup.bat</code> をダブルクリック（初回は3〜10分。「Windows によって PC が保護されました」と出たら「詳細情報」→「実行」）。抽出ロイド君のフォルダを <code>setup.bat</code> の上にドラッグ＆ドロップすると、その場所を使います。</td></tr>
+    <tr><td class="k">macOS</td><td><code>setup.command</code> をダブルクリック（初回は右クリック →「開く」）。</td></tr>
+    <tr><td class="k">Linux</td><td><code>bash setup.sh</code></td></tr>
+  </tbody></table></div>
+  <ol>
+    <li>Python 3.11 以上を探す（Windows で無ければ winget で 3.12 を入れる）。<code>.venv</code> を作り <code>pip install -e ".[dev]"</code>。</li>
+    <li><code>data/raw/</code>・<code>data/history/</code>・<code>out/</code> を作る。</li>
+    <li>休場日カレンダー <code>config/holidays.csv</code> に今年と来年を入れる（<a href="#cli-calendar"><code>calendar</code></a>）。</li>
+    <li>抽出ロイド君の <code>output</code> を探し、<code>config/collect.toml</code> の場所と違えば <code>config/collect.local.toml</code>（この PC だけ、git に入れない）に書く。</li>
+    <li>毎日の自動実行を登録する（<a href="#auto">自動実行</a>。時刻は <code>config/setup.toml</code>）。</li>
+    <li>合成データで predict を1回流して動作を確かめる（<code>--test</code> で <code>python -m pytest</code> も）。</li>
+  </ol>
+  <div class="cb" data-lab="shell"><pre><span class="c-c"># 手でやる場合（同じ状態になる。自動実行の登録は「自動実行」を参照）</span>
 pip install -e ".[dev]"
-
-<span class="c-c"># 2. 休場日の確認: 当年と翌年の東証休場日が入っていること</span>
-cat config/holidays.csv
-
-<span class="c-c"># 3. テストがすべて通ること</span>
+python -m stoppred calendar
 python -m pytest
 
-<span class="c-c"># 4. 最初の予想（画面に出すだけ）</span>
+<span class="c-c"># 最初の予想（画面に出すだけ）</span>
 python -m stoppred predict --date 2026-12-08 --dry-run</pre></div>
   <div class="note"><b>注意</b>xlrd が入っていない環境では、12/07 実データのテスト（<code>tests/test_real_1207.py</code>）の一部が落ちます。<code>pip install -e ".[dev]"</code> で入れてください。</div>
 </section>
@@ -289,6 +298,33 @@ python -m stoppred calibrate --records tests/fixtures/records/予想記録.csv -
     <tr><td class="k">--date</td><td>フォルダ名</td><td>予想する日。</td></tr>
   </tbody></table></div>
   <p><b>終了コード</b> <span class="ex ok">0</span> 問題なし、<span class="ex ng">5</span> レイアウト不一致。ずれていたら <code>config/layouts/*.toml</code> に別名を足してから本番に入れます。</p>
+</section>
+
+<section id="cli-calendar">
+  <h3>calendar</h3>
+  <div class="sig"><span class="badge">CLI</span>python -m stoppred calendar [--years Y ...] [--refresh] [--check] [--source auto|cao|rules] [--quiet]</div>
+  <p>東証の休場日（国民の祝日・休日＋年末年始の 12/31・1/2・1/3）を Python で作って <code>config/holidays.csv</code> に入れます。土日はプログラムが自分で休みにするので、平日に当たる日だけを書きます。祝日は内閣府の「国民の祝日」CSV（毎年2月ごろに翌年分まで公表）を取りにいき、取れない年・ネットにつながらないときは祝日法の規則（ハッピーマンデー・春分秋分の近似式・振替休日・国民の休日）で計算します。両方あるときは食い違いを表示します。</p>
+  <div class="tw"><table><thead><tr><th>パラメータ</th><th>既定</th><th>説明</th></tr></thead><tbody>
+    <tr><td class="k">--years<span class="ty">int ...</span></td><td>今年と来年</td><td>対象の年。</td></tr>
+    <tr><td class="k">--refresh<span class="ty">flag</span></td><td>off</td><td>入っている年も作り直す（増えた日・消えた日を表示）。既定はまだ1日も入っていない年だけ足し、入っている年には触らない（手で足した臨時休場も残る）。</td></tr>
+    <tr><td class="k">--check<span class="ty">flag</span></td><td>off</td><td>書き込まず、計算・内閣府の一覧と食い違いが無いか確かめる。足りない日があれば終了コード1。</td></tr>
+    <tr><td class="k">--source</td><td class="k">auto</td><td>auto＝内閣府→取れなければ計算、cao＝内閣府だけ、rules＝計算だけ（ネット不要）。</td></tr>
+    <tr><td class="k">--quiet<span class="ty">flag</span></td><td>off</td><td>何も変えなかったときは何も出さない（毎朝の daily_predict が使う）。</td></tr>
+  </tbody></table></div>
+  <p>書き出す CSV は UTF-8（BOM付き）・CRLF で、Excel で開いても漢字が化けません。BOM の無い古いファイルは中身が同じでも書き直します。</p>
+</section>
+
+<section id="cli-setup">
+  <h3>setup</h3>
+  <div class="sig"><span class="badge">CLI</span>python -m stoppred setup [--extractor-out DIR] [--no-schedule] [--unschedule] [--test] [--dry-run]</div>
+  <p><code>setup.bat</code>／<code>setup.command</code>／<code>setup.sh</code> が <code>.venv</code> と依存を入れたあとに呼ぶ本体です（<a href="#quickstart">一括セットアップ</a>の 2〜6）。何度実行しても同じ結果になります。✗ が1つでもあれば終了コード1。</p>
+  <div class="tw"><table><thead><tr><th>パラメータ</th><th>既定</th><th>説明</th></tr></thead><tbody>
+    <tr><td class="k">--extractor-out<span class="ty">path</span></td><td>自動で探す</td><td>抽出ロイド君のフォルダか、その output フォルダ。<code>config/collect.local.toml</code> に書く。</td></tr>
+    <tr><td class="k">--no-schedule<span class="ty">flag</span></td><td>off</td><td>毎日の自動実行を登録しない。</td></tr>
+    <tr><td class="k">--unschedule<span class="ty">flag</span></td><td>off</td><td>登録した自動実行を消して終わる。</td></tr>
+    <tr><td class="k">--test<span class="ty">flag</span></td><td>off</td><td>最後に <code>python -m pytest</code> も流す（数分）。</td></tr>
+    <tr><td class="k">--dry-run<span class="ty">flag</span></td><td>off</td><td>何をするか出すだけで何も変えない。</td></tr>
+  </tbody></table></div>
 </section>
 
 <section id="api-predict">
@@ -542,11 +578,13 @@ python -m stoppred calibrate --records tests/fixtures/records/予想記録.csv -
   <h3>その他の設定</h3>
   <div class="tw"><table class="stack"><thead><tr><th>ファイル</th><th>中身</th></tr></thead><tbody>
     <tr><td class="k">config/features.toml</td><td>入力側の閾値。照合ゲート（<code>date_match_min = 0.50</code>）、材料の時間帯（前営業日15:00〜当日8:00）、カバー率など</td></tr>
-    <tr><td class="k">config/collect.toml</td><td>collect の設定。抽出ロイド君の output の場所（<code>extractor_out</code>）、使う取得の時間帯（15:30〜8:30）、必須モード、ナイトを固定する時間帯</td></tr>
+    <tr><td class="k">config/collect.toml</td><td>collect の設定。抽出ロイド君の output の場所（<code>extractor_out</code>。<code>collect.local.toml</code> があればそちらが優先）、使う取得の時間帯（15:30〜8:30）、必須モード、ナイトを固定する時間帯</td></tr>
     <tr><td class="k">config/sources.toml</td><td>論理名（quote_today・limit_master・pts_night など）ごとのファイル名パターン</td></tr>
     <tr><td class="k">config/layouts/*.toml</td><td>列名の別名。レイアウトが変わったらここに足す</td></tr>
     <tr><td class="k">config/material_keywords.toml</td><td>好材料・悪材料のキーワード辞書</td></tr>
-    <tr><td class="k">config/holidays.csv</td><td>東証休場日（当年と翌年）</td></tr>
+    <tr><td class="k">config/holidays.csv</td><td>東証休場日（平日分、今年と来年）。<code>calendar</code> が作る。UTF-8 BOM付きなので Excel で開いても化けない。臨時休場は手で足してよい</td></tr>
+    <tr><td class="k">config/setup.toml</td><td>一括セットアップの設定。自動実行の時刻（予想 06:00・答え合わせ 19:00・較正 土曜 09:00）、スリープ解除、休場日を何年先まで、抽出ロイド君を探す場所</td></tr>
+    <tr><td class="k">config/collect.local.toml</td><td>この PC だけの上書き（setup が見つけた抽出ロイド君の場所）。git に入れない</td></tr>
   </tbody></table></div>
 </section>
 
@@ -606,21 +644,25 @@ python -m stoppred calibrate --records tests/fixtures/records/予想記録.csv -
   <h2>自動実行</h2>
   <p>抽出ロイド君側は、設定「自動取得と営業日」の <code>trigger_plan</code> に <code>[["05:30", "batch_stop_pre"], ["17:30", "batch_stop"]]</code> を入れて起動しておきます。<code>scripts/</code> に毎日の予想と答え合わせのスクリプトがあります。予想する日は日本時間の今日で、結果と終了コードは <code>out/daily.log</code> に追記されます。</p>
   <div class="tw"><table class="stack"><thead><tr><th>スクリプト</th><th>いつ</th><th>中身</th></tr></thead><tbody>
-    <tr><td class="k">daily_predict.sh / .bat</td><td>平日 6:00</td><td>collect（「予想直前」の終わりを最大30分待つ）→ predict</td></tr>
+    <tr><td class="k">daily_predict.sh / .bat</td><td>平日 6:00</td><td>休場日カレンダーの確認（<code>calendar --quiet</code>）→ collect（「予想直前」の終わりを最大30分待つ）→ predict</td></tr>
     <tr><td class="k">daily_judge.sh / .bat</td><td>平日 19:00</td><td>collect --for judge（「大引け後」の jpxquote の終わりを最大150分待つ）→ judge。予想が無いパターンは飛ばす</td></tr>
+    <tr><td class="k">weekly_calibrate.sh / .bat</td><td>土曜 9:00</td><td>calibrate（到達率表の更新案を出すだけ）</td></tr>
   </tbody></table></div>
+  <p>登録は<a href="#quickstart">一括セットアップ</a>がやります。Windows はタスク スケジューラの「仲良し君 予想」「仲良し君 答え合わせ」「仲良し君 較正」（スリープ中なら起こし、止まっていた時刻の分は次に起動したときに流す）、macOS / Linux は crontab の <code># &gt;&gt;&gt; nakayoshikun</code> の区画です。時刻は <code>config/setup.toml</code> で変え、setup をもう一度実行すると登録し直します。消すときは <code>python -m stoppred setup --unschedule</code>。</p>
+  <p>Windows の <code>.bat</code> は UTF-8・CRLF で、先頭の <code>chcp 65001</code> と <code>PYTHONUTF8=1</code> で日本語とログの文字化けを防いでいます。</p>
   <div class="tw"><table><thead><tr><th>環境変数</th><th>既定</th><th>説明</th></tr></thead><tbody>
     <tr><td class="k">STRATEGIES</td><td class="k">stop_next_day hold_1week</td><td>流すパターン（空白区切り）。終了コードは一番大きいもの。</td></tr>
     <tr><td class="k">WAIT_MIN</td><td class="k">30</td><td>朝の collect と <code>_READY</code> を待つ分数。</td></tr>
     <tr><td class="k">JUDGE_WAIT_MIN</td><td class="k">150</td><td>夜の collect が jpxquote を待つ分数。</td></tr>
     <tr><td class="k">COLLECT</td><td class="k">1</td><td>0 にすると collect を飛ばす（手で置く運用。<code>_READY</code> だけ待つ）。</td></tr>
-    <tr><td class="k">PYTHON</td><td class="k">python3</td><td>使う Python。</td></tr>
+    <tr><td class="k">PYTHON</td><td class="k">.venv の Python</td><td>使う Python（<code>.venv</code> が無ければ <code>python3</code>／Windows は <code>python</code>）。</td></tr>
   </tbody></table></div>
   <p>erume 側は朝 6:30 と夜 20:00 に <code>deliver.mjs --from-predictor</code> を流すと、<code>_DONE</code>／<code>_JUDGED</code> を待って予想記録シートと配信画像を作り、7:00／22:00 の配信を登録します（erume の README「仲良し君の予想から自動で配信」）。</p>
+  <p>手で登録する場合:</p>
   <div class="cb" data-lab="crontab（Linux / macOS）"><pre>CRON_TZ=Asia/Tokyo
 0 6 * * 1-5  /path/to/nakayoshikun/scripts/daily_predict.sh
 0 19 * * 1-5 /path/to/nakayoshikun/scripts/daily_judge.sh
-0 9 * * 6    cd /path/to/nakayoshikun &amp;&amp; python3 -m stoppred calibrate &gt;&gt; out/daily.log 2&gt;&amp;1</pre></div>
+0 9 * * 6    /path/to/nakayoshikun/scripts/weekly_calibrate.sh</pre></div>
   <div class="cb" data-lab="Windows（コマンド プロンプト）"><pre>schtasks /Create /TN "仲良し君 予想" /TR "C:\path\to\nakayoshikun\scripts\daily_predict.bat" /SC WEEKLY /D MON,TUE,WED,THU,FRI /ST 06:00
 schtasks /Create /TN "仲良し君 答え合わせ" /TR "C:\path\to\nakayoshikun\scripts\daily_judge.bat" /SC WEEKLY /D MON,TUE,WED,THU,FRI /ST 19:00</pre></div>
 </section>
@@ -628,7 +670,7 @@ schtasks /Create /TN "仲良し君 答え合わせ" /TR "C:\path\to\nakayoshikun
 <section id="tests">
   <h2>テスト</h2>
   <p><code>python -m pytest</code> で全部を確かめます。予想記録680件（<code>tests/fixtures/records/</code>）で確度の再現率（90%以上）と組み合わせ別到達率を、合成データ（<code>tests/synth.py</code>）で predict → judge の通しを、12/07 の実データ（<code>tests/fixtures/2026-12-07/</code>）で提供スペース20行の答え合わせを確かめています。GitHub では main への push とすべての PR で、Python 3.11 と 3.13 の両方でテストが自動で回ります。</p>
-  <p class="foot">元の資料: README.md・docs/設計書.md（rev51）・stoppred/__main__.py・stoppred/api.py・stoppred/collect.py・config/*.toml・strategies/*.toml・schemas/predict.schema.json（main は PR 24 まで、2026-12-10 時点）。</p>
+  <p class="foot">元の資料: README.md・docs/設計書.md（rev51）・stoppred/__main__.py・stoppred/api.py・stoppred/collect.py・config/*.toml・strategies/*.toml・schemas/predict.schema.json（main は PR 24 まで＋一括セットアップ・calendar、2026-12-10 時点）。</p>
 </section>
 </main>
 </div>
