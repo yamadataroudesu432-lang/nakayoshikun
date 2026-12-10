@@ -90,7 +90,7 @@ layout = "limit_hits"
 
 # ---------------- 推奨（12.2） ----------------
 [disclosure]
-# jpxdetail は 12/10 時点の取得には入っていない。相場日の TDnet 一覧（disclosure_tdnet）があれば材料は欠けていない扱い
+# jpxdetail は毎日の取得（12/09 夜まで）には入っていない（12/08 1:31 の単独ブック1本だけ）。相場日の TDnet 一覧（disclosure_tdnet）があれば材料は欠けていない扱い
 patterns = ["抽出roid君1号_jpxdetail_*.xlsx"]
 sheet = "JPX詳細_適時開示"
 required = false
