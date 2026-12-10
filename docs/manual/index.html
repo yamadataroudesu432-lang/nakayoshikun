@@ -710,7 +710,7 @@ schtasks /Create /TN "仲良し君 答え合わせ" /TR "C:\path\to\nakayoshikun
 <section id="tests">
   <h2>テスト</h2>
   <p><code>python -m pytest</code> で全部を確かめます。予想記録680件（<code>tests/fixtures/records/</code>）で確度の再現率（90%以上）と組み合わせ別到達率を、合成データ（<code>tests/synth.py</code>）で predict → judge の通しを、12/07 の実データ（<code>tests/fixtures/2026-12-07/</code>）で提供スペース20行の答え合わせを確かめています。GitHub では main への push とすべての PR で、Python 3.11 と 3.13 の両方でテストが自動で回ります。</p>
-  <p class="foot">元の資料: README.md・docs/設計書.md（rev51）・stoppred/__main__.py・stoppred/api.py・stoppred/collect.py・config/*.toml・strategies/*.toml・schemas/predict.schema.json（main は PR 24 まで＋一括セットアップ・calendar、2026-12-10 時点。取得時刻などは PR 27 で実データに合わせて訂正）。</p>
+  <p class="foot">元の資料: README.md・docs/設計書.md（rev51）・stoppred/__main__.py・stoppred/api.py・stoppred/collect.py・config/*.toml・strategies/*.toml・schemas/predict.schema.json（main は PR 32 まで、2026-12-10 時点）。</p>
 </section>
 </main>
 </div>
