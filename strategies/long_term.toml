@@ -1,0 +1,96 @@
+# 長期目線（数か月〜1年）の予想。B。
+# 実装は stoppred/strategies/long_term/。AI・機械学習は使わず、下の点数表の足し算だけで並べる。
+# 予想する日（D）の始値で買い、D から数えて horizon_days 営業日目の終値で売ったときの騰落率で答え合わせする。
+#
+# 使うデータ（いま手元にあるもの）:
+#   JPX株価_<コード>.json の A_HISTDAYL（約1年分の日足）… 勢い（L2）・値動きの小ささ（L3）・平均売買代金
+#   同じ JSON の INDEX_INFOMATION・MKCP          … PER・PBR（L1 割安）、ROE、1株配当（配当利回り）、時価総額
+#   tdnet_<日付>.csv を data/history/long_term/tdnet.csv に毎日貯めたもの … 上方修正の回数（L6）、増配・自己株式取得（L5）
+# まだ使っていないもの（データが貯まってから）: 指数入替（L4）、外国人保有（L7）、市場区分の昇格（L8）、
+#   IPO 後（L9）、信用需給の長期の偏り（L10）、季節性（L11）、XBRL の決算数値の推移。
+#
+# 閾値・重みはすべてこのファイル。最初の値は検証前の仮置き（rule_version = "v0-draft"）で、
+# 答え合わせが貯まってから人が決め直す（自動では書き換えない）。
+
+name = "long_term"
+title = "長期目線（3か月）"
+horizon_days = 60             # 60営業日（約3か月）後の終値で判定
+directions = ["up"]
+n = 10
+features = ["price", "history", "fundamentals", "tdnet_log"]
+label = "return_over_horizon"
+rank = "score"
+entry = "next_open"
+exit = "close_after_horizon"
+rule_version = "v0-draft"
+function_name = "long_term {conditions}"
+output_sheets = ["予想記録", "集計", "説明"]
+
+[universe]
+# core/universe.py（A）が読む。stop_next_day・hold_1week と同じ考え方
+markets_include = ["プライム", "スタンダード", "グロース"]
+markets_exclude = ["外国", "ETF", "ETN", "REIT", "インフラ", "PRO Market", "TPM", "出資", "ベンチャー"]
+pts_stock_type_include = ["Common Stock", "普通株"]
+min_base_px = 100
+ipo_business_days = 10
+exclude_halted = true
+exclude_tob = true
+
+[pts]
+# features/price.py（A）が読む。長期の判定には使わないが、特徴量を作るのに要る
+night_value_min_yen = 1000000
+
+[history]
+# 日足から指標を作る窓（営業日）
+year = 245                     # 12か月
+month = 21                     # 直近1か月
+vol = 60                       # 値動きの大きさ（日々の騰落率の標準偏差 × √245）
+value = 60                     # 平均売買代金
+
+[select]
+# 候補にする条件（すべて満たすもの）
+min_history_days = 200         # 日足が200営業日以上ある（上場して日が浅い銘柄は外す）
+min_avg_value_yen = 100000000  # 60営業日の平均売買代金 1億円以上
+min_market_cap_yen = 30000000000  # 時価総額 300億円以上（値が無い銘柄は外さない）
+max_ret_1m = 0.30              # 直近1か月で30%を超えて上がった銘柄は過熱として外す
+min_ret_1m = -0.25             # 直近1か月で25%を超えて下げた銘柄も外す（悪材料の途中）
+exclude_loss = true            # PER が無い・0以下（赤字）は外す
+max_pbr = 10.0                 # PBR 10倍超は外す
+exclude_material_bad = true    # 当日の悪材料は外す
+
+[score]
+# 点数 = 下の各項目の合計。どれも 0〜1 に揃えてから重みを掛ける（順位は候補の中での位置）
+w_value = 1.0                  # 割安（L1）: PBR の低さと PER の低さの順位の平均
+w_momentum = 1.0               # 勢い（L2）: 12か月前〜1か月前の騰落率の順位
+w_low_vol = 0.7                # 値動きの小ささ（L3）: 60日の値動きが小さいほど 1
+w_quality = 0.5                # 稼ぐ力: ROE の順位
+w_yield = 0.5                  # 配当利回りの順位
+w_shareholder = 0.5            # 株主還元（L5）: lookback に増配・自己株式取得の開示があれば 1
+w_upward = 0.8                 # 上方修正（L6）: lookback の上方修正の回数 ÷ upward_cap（1 で頭打ち）
+upward_cap = 2
+lookback_days = 365            # 開示を数える期間（暦日）
+tag_rank = 0.8                 # 順位がこれ以上なら「割安」「勢い」などを conditions に書く
+max_per_sector = 2             # 同じ33業種は2銘柄まで
+
+[events]
+# TDnet の表題の分類（data/history/long_term/tdnet.csv の kind 列）
+upward = ["上方修正"]
+dividend = ["増配", "記念配当", "特別配当"]
+buyback = ["自己株式取得", "自己株式の取得", "自社株買い"]
+exclude = ["下方修正", "取得終了", "取得状況", "訂正"]
+
+[confidence]
+top_score_min = 3.2            # ◎
+mid_score_min = 2.6            # ○（それ未満は △）
+
+[hit_rate]
+# 到達率見積り（horizon_days 後に reach_return 以上上がっている率）。検証前の仮置き。
+"◎" = 0.35
+"○" = 0.28
+"△" = 0.20
+
+[judge]
+lot = 100
+reach_return = 0.10            # 騰落率がこれ以上なら到達（☆）。big_return 以上は ◎
+big_return = 0.20
+stop_tolerance = 0.0001        # judge 共通の項目（ここでは使わない）

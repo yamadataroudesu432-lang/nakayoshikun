@@ -148,8 +148,8 @@ def strategies(root: Path) -> list[StrategyInfo]:
 
 
 def daily_strategies(root: Path) -> list[str]:
-    """毎日の自動実行と同じパターン（環境変数 STRATEGIES、既定 stop_next_day hold_1week）。"""
-    names = os.environ.get("STRATEGIES", "").split() or ["stop_next_day", "hold_1week"]
+    """毎日の自動実行と同じパターン（環境変数 STRATEGIES、既定 stop_next_day hold_1week long_term）。"""
+    names = os.environ.get("STRATEGIES", "").split() or ["stop_next_day", "hold_1week", "long_term"]
     known = {s.name for s in strategies(root)}
     return [n for n in names if n in known] or ["stop_next_day"]
 
@@ -819,7 +819,7 @@ HELP: dict[str, str] = {
     "nav.next": "次の営業日を表示する（休場日は飛ばす）。",
     "nav.today": "今日を表示する。休場日なら次の営業日。",
     "nav.date": "表示する日（予想する日）。YYYY-MM-DD で打って Enter でも移れる。",
-    "nav.strategy": "予想パターン。stop_next_day は翌日のストップ高・安、hold_1week は1週間持つ予想。",
+    "nav.strategy": "予想パターン。stop_next_day は翌日のストップ高・安、hold_1week は1週間持つ予想、long_term は3か月持つ長期目線の予想。",
     "nav.refresh": "フォルダを読み直して表示を新しくする（数秒ごとに自動でも読み直している）。",
     # 左の一覧
     "list.dates": "日付ごとの状態。入力＝データが集まったか（_READY）、予想＝予想ができたか（_DONE）、"

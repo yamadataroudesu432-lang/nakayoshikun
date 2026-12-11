@@ -33,9 +33,9 @@ ping -n 61 127.0.0.1 >nul
 set /a W+=1
 goto wait
 :run
-rem パターンは STRATEGIES（空白区切り、既定 stop_next_day hold_1week）。終了コードは一番大きいもの。
+rem パターンは STRATEGIES（空白区切り、既定 stop_next_day hold_1week long_term）。終了コードは一番大きいもの。
 rem ログの echo は「>> ファイル」を先に書く（「コード 4>>」と書くと 4 が別の出力先の番号と読まれるため）。
-if "%STRATEGIES%"=="" set STRATEGIES=stop_next_day hold_1week
+if "%STRATEGIES%"=="" set STRATEGIES=stop_next_day hold_1week long_term
 set AM=
 if "%ALLOW_MISSING%"=="1" set AM=--allow-missing
 set CODE=0

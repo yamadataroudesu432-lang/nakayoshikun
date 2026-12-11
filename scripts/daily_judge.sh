@@ -18,9 +18,9 @@ if [ "${COLLECT:-1}" != "0" ]; then
   "${PY}" -m stoppred collect --for judge --date "${DATE}" --wait-min "${JUDGE_WAIT_MIN:-150}" >> "${LOG}" 2>&1
   echo "[$(TZ=Asia/Tokyo date '+%F %T')] collect --for judge ${DATE} 終了コード $?" >> "${LOG}"
 fi
-# パターンは STRATEGIES（空白区切り、既定 "stop_next_day hold_1week"）。終了コードは一番大きいもの。
+# パターンは STRATEGIES（空白区切り、既定 "stop_next_day hold_1week long_term"）。終了コードは一番大きいもの。
 code=0
-for st in ${STRATEGIES:-stop_next_day hold_1week}; do
+for st in ${STRATEGIES:-stop_next_day hold_1week long_term}; do
   echo "[$(TZ=Asia/Tokyo date '+%F %T')] judge ${DATE} ${st} 開始" >> "${LOG}"
   "${PY}" -m stoppred judge --date "${DATE}" --strategy "${st}" --skip-missing >> "${LOG}" 2>&1
   c=$?
