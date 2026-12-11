@@ -68,7 +68,14 @@ def run_predict(target_date: date | str, strategy: str = "stop_next_day",
             write_all(ctx)
         return RunResult(e.exit_code, None, ctx)
 
-    pred = st.score(st.select(fs.table, st.cfg), st.cfg)
+    table = fs.table
+    prepare = getattr(st, "prepare", None)
+    if callable(prepare):
+        # 長期目線など、特徴量の表に自分で列を足すパターン（日足・TDnet の台帳など）
+        raw = Path(raw_dir) if raw_dir else root / "data" / "raw" / t.isoformat()
+        table = prepare(fs, raw, history_dir=Path(history_dir or root / "data" / "history"),
+                        backfill_root=raw.parent)
+    pred = st.score(st.select(table, st.cfg), st.cfg)
     ctx.prediction = pred
     ctx.trade_date = fs.trade_date
     ctx.meta = fs.meta

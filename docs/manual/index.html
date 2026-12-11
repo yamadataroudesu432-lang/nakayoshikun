@@ -200,7 +200,7 @@ python -m stoppred predict --date 2026-12-08 --dry-run</pre></div>
     <li>ボタン・チェック・カード・タブ・表の列見出しにカーソルを合わせて少し待つと、何をするものかの説明が出ます（文は <code>stoppred/gui/state.py</code> の <code>HELP</code>）。</li>
     <li>ボタンは <code>python -m stoppred …</code> を別に流すだけなので、コマンドで流したときと同じファイルができます。流した出力は「実行ログ」タブと <code>out/gui.log</code> に残ります。</li>
     <li>「足りなくても代用して予想する」（既定で印あり。<code>config/gui.toml</code> の <code>allow_missing</code>）は predict の <code>--allow-missing</code>、「試し実行」は <code>--dry-run</code>、「警告も停止扱い」は <code>--strict</code>（代用と一緒には使えない）、「手で置いたフォルダも集め直す」は collect の <code>--force</code>、「最大○分待つ」は collect の <code>--wait-min</code>（既定 0 = 待たない）。</li>
-    <li>1週間保有（hold_1week）の「④ 答え合わせ」は、表示している日の予想を5営業日目の終値で答え合わせします（judge に5営業日目の日付を渡す）。</li>
+    <li>1週間保有（hold_1week）の「④ 答え合わせ」は、表示している日の予想を5営業日目の終値で答え合わせします（judge に5営業日目の日付を渡す）。長期目線（long_term）は60営業日目です。</li>
     <li>開いているあいだも数秒ごとに読み直すので、6:00・19:00 の自動実行の結果もそのまま映ります（画面を閉じていても自動実行は動く）。</li>
     <li>配信する画像そのものは erume が作ります。erume の画像も「画像」タブで見るなら <code>config/gui.toml</code> の <code>image_dirs</code> にそのフォルダを書きます。</li>
   </ul>
@@ -711,6 +711,7 @@ python -m stoppred calibrate --records tests/fixtures/records/予想記録.csv -
     <li><code>python -m stoppred backtest --strategy &lt;名前&gt; --from … --to …</code> で過去日を検証する。</li>
   </ol>
   <div class="note"><b>hold_1week</b>1週間保有のパターンは雛形（<code>rule_version = "v0-draft"</code>）です。閾値は検証前の仮置きなので、backtest の結果を見て決め直してください。</div>
+  <div class="note"><b>long_term</b>長期目線（60営業日＝約3か月保有）のパターン。<code>JPX株価_&lt;コード&gt;.json</code> の1年分の日足と投資指標（PER・PBR・ROE・配当）、TDnet を貯めた <code>data/history/long_term/tdnet.csv</code>（上方修正・増配・自己株式取得、XBRL の URL つき）から、割安・勢い・値動きの小ささ・ROE・配当・還元・上方修正の点数を足して10銘柄を出します。閾値は <code>strategies/long_term.toml</code>（v0-draft）。パターンが <code>prepare</code> を持つと、predict は特徴量の表を渡す前にそれを呼びます。</div>
 </section>
 
 <section id="exit">
@@ -737,7 +738,7 @@ python -m stoppred calibrate --records tests/fixtures/records/予想記録.csv -
   <p>登録は<a href="#quickstart">一括セットアップ</a>がやります。Windows はタスク スケジューラの「仲良し君 予想」「仲良し君 答え合わせ」「仲良し君 較正」（スリープ中なら起こし、止まっていた時刻の分は次に起動したときに流す）、macOS / Linux は crontab の <code># &gt;&gt;&gt; nakayoshikun</code> の区画です。時刻は <code>config/setup.toml</code> で変え、setup をもう一度実行すると登録し直します。消すときは <code>python -m stoppred setup --unschedule</code>。</p>
   <p>Windows の <code>.bat</code> は UTF-8・CRLF で、先頭の <code>chcp 65001</code> と <code>PYTHONUTF8=1</code> で日本語とログの文字化けを防いでいます。</p>
   <div class="tw"><table><thead><tr><th>環境変数</th><th>既定</th><th>説明</th></tr></thead><tbody>
-    <tr><td class="k">STRATEGIES</td><td class="k">stop_next_day hold_1week</td><td>流すパターン（空白区切り）。終了コードは一番大きいもの。</td></tr>
+    <tr><td class="k">STRATEGIES</td><td class="k">stop_next_day hold_1week long_term</td><td>流すパターン（空白区切り）。終了コードは一番大きいもの。</td></tr>
     <tr><td class="k">WAIT_MIN</td><td class="k">30</td><td>朝の collect と <code>_READY</code> を待つ分数。</td></tr>
     <tr><td class="k">JUDGE_WAIT_MIN</td><td class="k">150</td><td>夜の collect が jpxquote を待つ分数。</td></tr>
     <tr><td class="k">COLLECT</td><td class="k">1</td><td>0 にすると collect を飛ばす（手で置く運用。<code>_READY</code> だけ待つ）。</td></tr>

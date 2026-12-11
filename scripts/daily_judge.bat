@@ -18,9 +18,9 @@ if "%COLLECT%"=="0" goto nocollect
 "%PYTHON%" -m stoppred collect --for judge --date %D% --wait-min %JUDGE_WAIT_MIN% >> out\daily.log 2>&1
 >> out\daily.log echo [%date% %time%] collect --for judge %D% 終了コード %ERRORLEVEL%
 :nocollect
-rem パターンは STRATEGIES（空白区切り、既定 stop_next_day hold_1week）。終了コードは一番大きいもの。
+rem パターンは STRATEGIES（空白区切り、既定 stop_next_day hold_1week long_term）。終了コードは一番大きいもの。
 rem ログの echo は「>> ファイル」を先に書く（「コード 4>>」と書くと 4 が別の出力先の番号と読まれるため）。
-if "%STRATEGIES%"=="" set STRATEGIES=stop_next_day hold_1week
+if "%STRATEGIES%"=="" set STRATEGIES=stop_next_day hold_1week long_term
 set CODE=0
 for %%s in (%STRATEGIES%) do call :one %%s
 exit /b %CODE%

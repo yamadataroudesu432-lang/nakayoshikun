@@ -147,11 +147,12 @@ def test_build_job_matches_daily_scripts(repo, monkeypatch):
         ("collect", "--date", "2026-12-08"),
         ("predict", "--date", "2026-12-08", "--strategy", "stop_next_day"),
         ("predict", "--date", "2026-12-08", "--strategy", "hold_1week"),
+        ("predict", "--date", "2026-12-08", "--strategy", "long_term"),
     ]
     e = S.build_job("evening", d, "stop_next_day", o, root=repo, cal=cal)
     assert e[0].args == ("collect", "--date", "2026-12-08", "--for", "judge")
     assert e[1].args == ("judge", "--date", "2026-12-08", "--strategy", "stop_next_day", "--skip-missing")
-    assert len(e) == 3
+    assert len(e) == 4
 
     o = S.Options(dry_run=True, strict=True, wait_min=30, force=True)
     assert S.build_job("collect", d, "stop_next_day", o, root=repo, cal=cal)[0].args == \

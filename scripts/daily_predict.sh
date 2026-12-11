@@ -35,11 +35,11 @@ while [ ! -f "${RAW}/_READY" ] && [ "${waited}" -lt "${WAIT_MIN}" ]; do
   waited=$((waited + 1))
 done
 
-# パターンは STRATEGIES（空白区切り、既定 "stop_next_day hold_1week"）。終了コードは一番大きいもの。
+# パターンは STRATEGIES（空白区切り、既定 "stop_next_day hold_1week long_term"）。終了コードは一番大きいもの。
 code=0
 AM=""
 [ "${ALLOW_MISSING:-0}" = "1" ] && AM="--allow-missing"
-for st in ${STRATEGIES:-stop_next_day hold_1week}; do
+for st in ${STRATEGIES:-stop_next_day hold_1week long_term}; do
   echo "[$(TZ=Asia/Tokyo date '+%F %T')] predict ${DATE} ${st} 開始（_READY 待ち ${waited} 分）" >> "${LOG}"
   "${PY}" -m stoppred predict --date "${DATE}" --strategy "${st}" ${AM} >> "${LOG}" 2>&1
   c=$?
