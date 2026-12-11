@@ -6,6 +6,10 @@
   必須データ … ファイルが無ければ MissingInputError（終了コード1）、
                レイアウトが外れたら LayoutError（終了コード5）
   推奨データ … 無い・外れたら空の表で続け、warnings に書く（設計書 14.2）
+
+predict --allow-missing（代用して予想する）のときは、必須データが無い・別の日・読めないときも止めず、
+ctx.extra["substitutes"] に記録して代わりの扱い（config/source_info.toml の substitute）で続ける。
+当日の4本値（quote_today）だけは空にできないので、JAX 全銘柄_ナイトと PTS から作る（loaders/substitute.py）。
 """
 from __future__ import annotations
 
@@ -147,6 +151,28 @@ class LoadContext:
     def gate(self, name: str, status: str, detail: str) -> None:
         self.gates.append({"name": name, "status": status, "detail": detail})
 
+    # -- 代用（predict --allow-missing） ---------------------------------------
+    @property
+    def allow_missing(self) -> bool:
+        return bool(self.extra.get("allow_missing"))
+
+    def substitute(self, logical: str, reason: str) -> None:
+        """必須データを代わりの扱いで済ませたことを残す（predict.json の data_quality・run.log・画面に出る）。"""
+        from stoppred.core.readiness import substitute_text
+        how = substitute_text(logical, self.layout_dir.parent)
+        subs = self.extra.setdefault("substitutes", [])
+        if any(x["logical"] == logical for x in subs):
+            return
+        subs.append({"logical": logical, "reason": reason, "how": how})
+        self.warnings.append(f"[{logical}] 代用: {reason} → {how}")
+        self.gate(f"substitute:{logical}", "warn", f"{reason} → {how}")
+
+    def dropped(self, logical: str) -> None:
+        """推奨データを使わなかった（無い・別の日・読めない）。データの集まり具合の計算に使う。"""
+        lst = self.extra.setdefault("dropped", [])
+        if logical not in lst:
+            lst.append(logical)
+
 
 def _call_loader(ctx: LoadContext, logical: str) -> pd.DataFrame | None:
     src = ctx.source(logical)
@@ -158,24 +184,41 @@ def _call_loader(ctx: LoadContext, logical: str) -> pd.DataFrame | None:
             ctx.warnings.append("[limit_master] ファイルなし（答え合わせのみなので jpxquote の日付列で判定）")
             return None
         if src.required:
+            if ctx.allow_missing:
+                ctx.substitute(logical, "ファイルなし")
+                return None
             raise MissingInputError(f"必須ファイルがありません: {logical}（{src.patterns}）",
                                     logical=logical)
         ctx.warnings.append(f"[{logical}] ファイルなし（推奨データ。使わずに続行）")
+        ctx.dropped(logical)
         return None
     mod = importlib.import_module(f"stoppred.loaders.{src.loader}")
     try:
         df = mod.load(ctx, logical)
     except DateGateError as e:
-        if src.required:
+        if src.required and not ctx.allow_missing:
             raise
+        if src.required:
+            ctx.substitute(logical, f"別の日のデータ（{e}）")
+            return None
         ctx.warnings.append(f"[{logical}] 別の日のデータのため不使用: {e}")
         ctx.gate(f"date_gate:{logical}", "warn", str(e))
+        ctx.dropped(logical)
         return None
     except LayoutError as e:
-        if src.required:
+        if src.required and not ctx.allow_missing:
             raise
+        if src.required:
+            ctx.substitute(logical, f"読めない（{e}）")
+            return None
         ctx.warnings.append(f"[{logical}] レイアウト不一致のため不使用: {e}")
         ctx.gate(f"layout:{logical}", "warn", str(e))
+        ctx.dropped(logical)
+        return None
+    except MissingInputError as e:          # 2倍値幅帯のマスター（E02）など
+        if not (src.required and ctx.allow_missing):
+            raise
+        ctx.substitute(logical, f"使えない（{e}）")
         return None
     validate_loader_table(contract_of(logical), df)
     return df
@@ -184,8 +227,9 @@ def _call_loader(ctx: LoadContext, logical: str) -> pd.DataFrame | None:
 def load_all(inventory: Inventory, target_date: date | str, *, calendar: Calendar | None = None,
              history: LayoutHistory | None = None, config_dir: Path = CONFIG_DIR,
              layout_dir: Path = DEFAULT_LAYOUT_DIR, only: list[str] | None = None,
-             labels_only: bool = False) -> tuple[dict[str, pd.DataFrame], LoadContext]:
-    """data/raw/<target_date>/ の全論理名を読み、contracts の表に束ねて返す。"""
+             labels_only: bool = False, allow_missing: bool = False) -> tuple[dict[str, pd.DataFrame], LoadContext]:
+    """data/raw/<target_date>/ の全論理名を読み、contracts の表に束ねて返す。
+    allow_missing=True なら必須データが欠けても代用して続ける（predict --allow-missing）。"""
     cal = calendar or Calendar.load(Path(config_dir) / "holidays.csv")
     t = to_date(target_date)
     ctx = LoadContext(target_date=t, trade_date=cal.prev_business_day(t), inventory=inventory,
@@ -193,6 +237,7 @@ def load_all(inventory: Inventory, target_date: date | str, *, calendar: Calenda
                       layout_dir=Path(layout_dir), history=history)
     ctx.warnings.extend(inventory.warnings)
     ctx.extra["labels_only"] = labels_only
+    ctx.extra["allow_missing"] = bool(allow_missing) and not labels_only
 
     parts: dict[str, list[pd.DataFrame]] = {}
     for logical in LOAD_ORDER:
@@ -209,6 +254,18 @@ def load_all(inventory: Inventory, target_date: date | str, *, calendar: Calenda
         # 予想側と答え側の jpxquote を振り分けた結果（quote_today ローダーが置く）
         if logical == "quote_today" and "labels_quote" in ctx.extra:
             parts.setdefault("labels", []).append(ctx.extra["labels_quote"])
+
+    if ctx.allow_missing and "quote_today" in inventory.sources and (only is None or "quote_today" in only) \
+            and not any(d is not None and len(d) for d in parts.get("quote_today", [])):
+        # 当日の4本値は空にできない。JAX 全銘柄_ナイト（基準値段＝当日終値）と PTS の前日終値から作る
+        from stoppred.loaders.substitute import quote_from_masters
+        q = quote_from_masters(ctx, parts)
+        if q is None:
+            raise MissingInputError("当日の4本値（JPX株価・jpx 日報）が無く、代わりも作れない"
+                                    "（JAX 全銘柄_ナイトか夜間PTS、それと日中PTSかJAX 全銘柄_デイが要る）",
+                                    logical="quote_today")
+        validate_loader_table("quote_today", q)
+        parts["quote_today"] = [q]
 
     out: dict[str, pd.DataFrame] = {}
     for key in BUNDLE_KEYS:

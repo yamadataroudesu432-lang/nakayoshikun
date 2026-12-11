@@ -5,6 +5,7 @@
 #     抽出ロイド君の「ストップ予想 予想直前」が終わっていなければ最大 WAIT_MIN 分（既定30分）待つ。
 #     抽出ロイド君を使わず手でファイルを置く運用は COLLECT=0（collect を飛ばし、_READY だけ待つ）。
 #   - 手で置いたフォルダ（_READY があり collect.json が無い）は collect が触らない。
+#   - ALLOW_MISSING=1 なら、必須データが足りなくても代用して予想する（predict --allow-missing。信用度が下がる）。
 #   - 終了コードは stoppred のもの（0 正常 / 1 欠落 / 2 日付照合 / 3 休場 / 4 候補不足 / 5 レイアウト）。
 set -u
 cd "$(dirname "$0")/.."
@@ -36,9 +37,11 @@ done
 
 # パターンは STRATEGIES（空白区切り、既定 "stop_next_day hold_1week"）。終了コードは一番大きいもの。
 code=0
+AM=""
+[ "${ALLOW_MISSING:-0}" = "1" ] && AM="--allow-missing"
 for st in ${STRATEGIES:-stop_next_day hold_1week}; do
   echo "[$(TZ=Asia/Tokyo date '+%F %T')] predict ${DATE} ${st} 開始（_READY 待ち ${waited} 分）" >> "${LOG}"
-  "${PY}" -m stoppred predict --date "${DATE}" --strategy "${st}" >> "${LOG}" 2>&1
+  "${PY}" -m stoppred predict --date "${DATE}" --strategy "${st}" ${AM} >> "${LOG}" 2>&1
   c=$?
   echo "[$(TZ=Asia/Tokyo date '+%F %T')] predict ${DATE} ${st} 終了コード ${c}" >> "${LOG}"
   [ "${c}" -gt "${code}" ] && code=${c}

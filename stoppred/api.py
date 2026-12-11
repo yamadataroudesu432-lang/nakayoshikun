@@ -46,8 +46,10 @@ def run_predict(target_date: date | str, strategy: str = "stop_next_day",
                 raw_dir: str | Path | None = None, *, root: str | Path = ROOT,
                 out_root: str | Path | None = None, n: int | None = None, strict: bool = False,
                 write: bool = True, now: datetime | None = None,
-                history_dir: str | Path | None = None, require_ready: bool = True) -> RunResult:
-    """予想を作る。止まっても例外は投げず、status.json を書いて終了コードを返す（CLI 用）。"""
+                history_dir: str | Path | None = None, require_ready: bool = True,
+                allow_missing: bool = False) -> RunResult:
+    """予想を作る。止まっても例外は投げず、status.json を書いて終了コードを返す（CLI 用）。
+    allow_missing=True なら必須データが欠けても代用して予想する（predict.json の data_quality に信用度と中身）。"""
     from stoppred.features import build
 
     root = Path(root)
@@ -59,7 +61,7 @@ def run_predict(target_date: date | str, strategy: str = "stop_next_day",
                        generated_at=now_iso(outputs["json"]["timezone"], now), root=root)
     try:
         fs = build(t, raw_dir, strategy=strategy, root=root, strict=strict,
-                   history_dir=history_dir, require_ready=require_ready)
+                   history_dir=history_dir, require_ready=require_ready, allow_missing=allow_missing)
     except StopPredError as e:
         ctx.exit_code, ctx.error = e.exit_code, e.to_status()
         if write:

@@ -1,0 +1,302 @@
+# 入力データの取得元と、無いときの扱い（メイン画面の「入力データ」タブ・予想の信用度に使う）。
+# 論理名は config/sources.toml と同じ。予想の判定そのものには使わない（読み込みの約束は sources.toml）。
+#
+#   label      … 画面に出す名前
+#   role       … 予想の何に使うか
+#   site / url … 取得元のサイト名と URL（抽出ロイド君 docs/抽出先台帳・core/jpxsources.py などで確認。2026-12-11）
+#   file       … data/raw/<日付>/ に置かれるファイル名（抽出ロイド君が保存する名前）
+#   when       … いつ出るか（取り直すならいつ）
+#   extractor  … 抽出ロイド君のどの取得で入るか
+#   substitute … 無いとき、代用して予想する（predict --allow-missing・画面の「足りなくても代用して予想する」）と、どう扱うか
+#   weight     … データの集まり具合（%）の重み。0 は数えない（代わりの元・答え合わせ用）
+#   keep       … これが無いとき、全部そろったときと同じ銘柄が残る割合（信用度の掛け率）。
+#                過去の日でこの入力を抜いて予想し直して測った値（python -m stoppred.tools.measure_confidence。下の [measured]）
+#   keep_fallback … sources.toml の fallback で代わりのファイルを読んだときの掛け率
+
+[measured]
+# keep を測ったときの条件（measure_confidence が書く）
+days = ["2026-10-29", "2026-11-05", "2026-11-06", "2026-11-09", "2026-11-10", "2026-11-19", "2026-12-10"]
+note = "7 日（2026-10-29〜2026-12-10）で1つずつ抜いて予想し直し、同じ銘柄が残った割合の平均"
+# 2026-12-11 の計測（20銘柄×7日）。◎＋☆の到達率は全部そろって 20%、当日の4本値を JAX ナイトから作ると 9%、
+# 夜間PTSなしで 16%、それ以外はほぼ変わらず。日数が少ないので、データが増えたら測り直す。
+
+# ---------------- 必須 ----------------
+[quote_today]
+label = "当日の4本値（JPX株価）"
+role = "当日の終値・高値・安値・前日終値。当日のストップ（条件②）と一時ストップ、翌日の基準"
+site = "JPX 株価情報（日本取引所グループ）"
+url = "https://quote.jpx.co.jp/jpxhp/main/index.aspx"
+file = "JPX株価_<コード>.json（1銘柄1ファイル）か 抽出roid君1号_jpxquote_*.xlsx"
+when = "大引け後。抽出ロイド君「ストップ予想 大引け後」の最後で、全銘柄に約100〜130分かかる"
+extractor = "一括「ストップ予想 大引け後」（batch_stop）の jpxquote"
+substitute = "jpx 日報（株式相場表）を使う。それも無ければ JAX 全銘柄_ナイトの基準値段を終値、日中PTSから前日終値を作る（高値・安値が分からないので一時ストップは見ない）"
+weight = 30
+keep = 0.19
+# jpx 日報で読むのは同じ4本値（計測した7日はどれも日報の4本値で予想している）ので下げない
+keep_fallback = 1.0
+
+[limit_master]
+label = "翌営業日の値幅表（JAX 全銘柄）"
+role = "翌営業日の基準値段とストップ値段（値幅拡大・権利落ちを反映済み）"
+site = "JapanAlternativeX（JAX、PTS）"
+url = "https://www.japanalternativex.co.jp/api/web/instruments/day/list/csv/"
+file = "jax_JAX_全銘柄_デイ.csv（夜に取ったときは jax_JAX_全銘柄_ナイト.csv が翌営業日用）"
+when = "大引け後（ナイトは夜間取引が始まった後）と翌朝"
+extractor = "一括「ストップ予想 大引け後」「予想直前」の jax（JAX_全銘柄_デイ・JAX_全銘柄_ナイト）"
+substitute = "当日の終値から東証の値幅表で計算する（値幅拡大・権利落ちの銘柄はずれる）"
+weight = 15
+keep = 0.96
+keep_fallback = 1.0
+
+[limit_master_night]
+label = "翌営業日の値幅表（JAX 全銘柄_ナイト）"
+role = "夜に取ったときの翌営業日用の値幅表（デイと比べてどちらかを使う）"
+site = "JapanAlternativeX（JAX、PTS）"
+url = "https://www.japanalternativex.co.jp/api/web/instruments/night/list/csv/"
+file = "jax_JAX_全銘柄_ナイト.csv"
+when = "夜間取引が始まった後"
+extractor = "一括「ストップ予想 大引け後」「予想直前」の jax（JAX_全銘柄_ナイト）"
+substitute = "デイを使う"
+weight = 0
+keep = 1.0
+
+[pts_night]
+label = "夜間PTS（Japannext FSA四本値_夜）"
+role = "夜間PTSの値段と売買代金。r（ストップまでの距離）と条件①③"
+site = "ジャパンネクスト証券（Japannext PTS）"
+url = "https://www.japannext.co.jp/pub_data/fsa_daily_reports/jnx_daily_stock_quotation_NGHT_<相場日>.csv"
+file = "pts_Japannext_<相場日>_FSA四本値_夜.csv"
+when = "夜間取引の翌日（翌日 0:30 より後〜18:47 のどこかで出る。朝6時に出ているかは未確認）"
+extractor = "一括「ストップ予想 予想直前」（batch_stop_pre）の jpts（FSA四本値_夜。出るまで 6:15 まで待つ）"
+substitute = "夜間の約定なしとして扱い、日中PTSで判定する（v3.4 と同じ。日中PTSだけの行は到達率見積りが半分）"
+weight = 20
+keep = 0.48
+
+[pts_day]
+label = "日中PTS（Japannext FSA四本値_昼）"
+role = "夜間PTSの代金が少ない銘柄を日中PTSで判定する（v3.4）"
+site = "ジャパンネクスト証券（Japannext PTS）"
+url = "https://www.japannext.co.jp/pub_data/fsa_daily_reports/jnx_daily_stock_quotation_DAY_<相場日>.csv"
+file = "pts_Japannext_<相場日>_FSA四本値_昼.csv"
+when = "当日の夜〜翌朝"
+extractor = "一括「ストップ予想 予想直前」（batch_stop_pre）の jpts（FSA四本値_昼）"
+substitute = "日中PTSなしとして扱う（夜間PTSだけで判定）"
+weight = 10
+keep = 0.88
+
+[short_sale_jax_night]
+label = "空売り規制（JAX ナイト）"
+role = "条件④（S安）: 空売り価格規制の抵触"
+site = "JapanAlternativeX（JAX、PTS）"
+url = "https://www.japanalternativex.co.jp/api/web/instruments/night/short_sale_restriction/csv/"
+file = "jax_JAX_空売り規制トリガー抵触_ナイト.csv"
+when = "夜間取引のあと〜翌朝"
+extractor = "一括「ストップ予想 大引け後」「予想直前」の jax（JAX_空売り規制トリガー抵触_ナイト）"
+substitute = "抵触なしとして扱う（条件④が付かない）"
+weight = 5
+keep = 1.0
+
+[short_sale_jpx]
+label = "空売り規制（東証の確定分）"
+role = "条件④（S安）: 空売り価格規制の抵触"
+site = "JPX 日本取引所グループ"
+url = "https://www.jpx.co.jp/markets/equities/ss-reg/index.html"
+file = "jpx_空売り規制_トリガー抵触.xls（JPX の YYYYMMDD_Triggered_Stocks.xls）"
+when = "大引け後"
+extractor = "一括「ストップ予想 大引け後」「予想直前」の jpx（空売り規制_トリガー抵触）"
+substitute = "抵触なしとして扱う（条件④が付かない）"
+weight = 8
+keep = 0.8
+
+# ---------------- 推奨 ----------------
+[short_sale_jax_day]
+label = "空売り規制（JAX デイ）"
+role = "条件④（S安）の補い"
+site = "JapanAlternativeX（JAX、PTS）"
+url = "https://www.japanalternativex.co.jp/api/web/instruments/day/short_sale_restriction/csv/"
+file = "jax_JAX_空売り規制トリガー抵触_デイ.csv"
+when = "大引け後"
+extractor = "一括「ストップ予想 大引け後」「予想直前」の jax（JAX_空売り規制トリガー抵触_デイ）"
+substitute = "使わずに続ける"
+weight = 1
+keep = 1.0
+
+[limit_hits]
+label = "制限値幅の該当銘柄（ストップ配分）"
+role = "ストップ配分（v3.3、◎）と連続日数"
+site = "JPX 日本取引所グループ"
+url = "https://www.jpx.co.jp/equities/trading/domestic/06.html"
+file = "jpx_制限値幅_該当銘柄.csv（JPX の MMDD.csv）"
+when = "大引け後"
+extractor = "一括「ストップ予想 大引け後」「予想直前」の jpx（制限値幅_該当銘柄）"
+substitute = "配分なしとして扱う（ストップ引けは終値で分かる。配分だけ ◎ にできない）"
+weight = 3
+keep = 1.0
+
+[disclosure]
+label = "適時開示（JPX 上場会社詳細）"
+role = "材料（条件③）。TDnet の一覧があれば無くてよい"
+site = "JPX 東証上場会社情報サービス"
+url = "https://www2.jpx.co.jp/tseHpFront/JJK010010Action.do"
+file = "抽出roid君1号_jpxdetail_*.xlsx"
+when = "随時"
+extractor = "jpxdetail（2026-12-10 時点の一括取得には入っていない）"
+substitute = "使わずに続ける（TDnet の一覧で材料を見る）"
+weight = 1
+keep = 1.0
+
+[disclosure_tdnet]
+label = "適時開示（TDnet の一覧）"
+role = "材料（条件③）と TOB 発表済みの除外（v3.2）"
+site = "TDnet 適時開示情報閲覧サービス"
+url = "https://www.release.tdnet.info/inbs/I_main_00.html"
+file = "tdnet_YYYYMMDD.csv"
+when = "随時（大引け後と翌朝に取る）"
+extractor = "一括「ストップ予想 大引け後」（当日）「予想直前」（前営業日〜今日）の tdnet"
+substitute = "使わずに続ける（材料なしとして扱う）"
+weight = 6
+keep = 1.0
+
+[halt]
+label = "売買停止情報"
+role = "材料（TOB・統合）と売買停止中の除外"
+site = "JPX 日本取引所グループ"
+url = "https://www.jpx.co.jp/markets/equities/suspended/index.html"
+file = "jpx_売買停止情報.csv"
+when = "随時（夜のうちに決まった分は翌朝）"
+extractor = "一括「ストップ予想 大引け後」「予想直前」の jpx（売買停止情報）"
+substitute = "使わずに続ける"
+weight = 3
+keep = 0.98
+
+[buyback]
+label = "自己株式立会外買付"
+role = "材料（自社株買い）"
+site = "JPX 日本取引所グループ"
+url = "https://www.jpx.co.jp/markets/equities/off-auction-ownshares/index.html"
+file = "jpx_自己株式立会外買付.csv"
+when = "大引け後"
+extractor = "一括「ストップ予想 大引け後」の jpx（自己株式立会外買付）"
+substitute = "使わずに続ける"
+weight = 1
+keep = 0.99
+
+[distribution]
+label = "立会外分売"
+role = "材料（需給）"
+site = "JPX 日本取引所グループ"
+url = "https://www.jpx.co.jp/markets/equities/off-auction-distro/index.html"
+file = "jpx_立会外分売.csv"
+when = "大引け後"
+extractor = "一括「ストップ予想 大引け後」の jpx（立会外分売）"
+substitute = "使わずに続ける"
+weight = 1
+keep = 1.0
+
+[alert]
+label = "注意喚起情報"
+role = "材料"
+site = "JPX 日本取引所グループ"
+url = "https://www.jpx.co.jp/markets/equities/alerts/index.html"
+file = "jpx_注意喚起情報.csv"
+when = "随時"
+extractor = "一括「ストップ予想 大引け後」「予想直前」の jpx（注意喚起情報）"
+substitute = "使わずに続ける"
+weight = 1
+keep = 1.0
+
+[sector_index]
+label = "市場指数（33業種）"
+role = "業種の強さ（参考）"
+site = "JPX 指数値"
+url = "https://www.jpx.co.jp/market/indices/indices_stock_price3.1.txt"
+file = "jindex_市場指数.csv"
+when = "大引け後"
+extractor = "一括「ストップ予想 大引け後」の jindex"
+substitute = "使わずに続ける"
+weight = 1
+keep = 1.0
+
+[margin_balance]
+label = "個別銘柄信用取引残高表"
+role = "需給（取組）"
+site = "JPX 日本取引所グループ"
+url = "https://www.jpx.co.jp/markets/statistics-equities/margin/index.html"
+file = "jpx_個別銘柄信用取引残高表.csv（JPX の YYYYMMDD_mtdaily.xlsx）"
+when = "JPX が公表した日の大引け後"
+extractor = "一括「ストップ予想 大引け後」の jpx（個別銘柄信用取引残高表）"
+substitute = "使わずに続ける"
+weight = 1
+keep = 1.0
+
+[lending_restriction]
+label = "PTS 信用取引禁止銘柄"
+role = "需給"
+site = "JapanAlternativeX（JAX、PTS）"
+url = "https://www.japanalternativex.co.jp/api/web/instruments/margin_restriction/csv/"
+file = "jax_JAX_PTS信用取引禁止銘柄.csv"
+when = "大引け後"
+extractor = "一括「ストップ予想 大引け後」の jax（JAX_PTS信用取引禁止銘柄）"
+substitute = "使わずに続ける"
+weight = 1
+keep = 1.0
+
+[listing]
+label = "新規上場銘柄一覧"
+role = "上場10営業日以内の除外"
+site = "JPX 日本取引所グループ"
+url = "https://www.jpx.co.jp/listing/stocks/new/index.html"
+file = "jpx_新規上場銘柄一覧.csv"
+when = "随時"
+extractor = "一括「ストップ予想 大引け後」の jpx（新規上場銘柄一覧）"
+substitute = "使わずに続ける（上場直後の銘柄が混ざることがある）"
+weight = 1
+keep = 1.0
+
+[market_change]
+label = "市場区分の変更銘柄一覧"
+role = "市場区分の補正"
+site = "JPX 日本取引所グループ"
+url = "https://www.jpx.co.jp/listing/stocks/transfers/index.html"
+file = "jpx_市場区分の変更銘柄一覧.csv"
+when = "随時"
+extractor = "一括「ストップ予想 大引け後」の jpx（市場区分の変更銘柄一覧）"
+substitute = "使わずに続ける"
+weight = 1
+keep = 1.0
+
+[delisting]
+label = "上場廃止銘柄一覧"
+role = "上場廃止予定の除外"
+site = "JPX 日本取引所グループ"
+url = "https://www.jpx.co.jp/listing/stocks/delisted/index.html"
+file = "jpx_上場廃止銘柄一覧.csv"
+when = "随時"
+extractor = "一括「ストップ予想 大引け後」の jpx（上場廃止銘柄一覧）"
+substitute = "使わずに続ける"
+weight = 1
+keep = 1.0
+
+[ex_rights]
+label = "権利落（価格調整）"
+role = "権利落ち日の補正"
+site = "JPX 日本取引所グループ"
+url = "https://www.jpx.co.jp/listing/others/ex-rights/index.html"
+file = "jpx_権利落_価格調整.xls"
+when = "大引け後"
+extractor = "一括「ストップ予想 大引け後」の jpx（権利落_価格調整）"
+substitute = "使わずに続ける"
+weight = 1
+keep = 1.0
+
+[labels_daily]
+label = "jpx 日報（株式相場表）"
+role = "当日の4本値が無いときの代わりと、答え合わせ"
+site = "JPX 日本取引所グループ"
+url = "https://www.jpx.co.jp/markets/statistics-equities/daily/index.html"
+file = "jpx_日報_株式相場表.csv（JPX の stq_YYYYMMDD.pdf を表にしたもの）"
+when = "大引け後（夕方）"
+extractor = "一括「ストップ予想 大引け後」「予想直前」の jpx（日報_株式相場表）"
+substitute = "使わずに続ける"
+weight = 0
+keep = 1.0

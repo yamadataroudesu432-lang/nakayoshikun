@@ -30,7 +30,7 @@ def repo(tmp_path):
     root = tmp_path / "repo"
     (root / "config").mkdir(parents=True)
     (root / "strategies").mkdir()
-    for name in ("holidays.csv", "setup.toml"):
+    for name in ("holidays.csv", "setup.toml", "sources.toml", "source_info.toml"):
         (root / "config" / name).write_bytes((ROOT / "config" / name).read_bytes())
     for p in (ROOT / "strategies").glob("*.toml"):
         (root / "strategies" / p.name).write_bytes(p.read_bytes())
@@ -175,6 +175,68 @@ def test_build_job_matches_daily_scripts(repo, monkeypatch):
     assert S.daily_strategies(repo) == ["stop_next_day"]
 
 
+def test_build_job_allow_missing(repo):
+    cal = S.load_calendar(repo)
+    d = date(2026, 12, 8)
+    o = S.Options(allow_missing=True, strict=True)              # 一緒には使えないので代用を優先する
+    st = S.build_job("predict", d, "stop_next_day", o, root=repo, cal=cal)[0]
+    assert st.args == ("predict", "--date", "2026-12-08", "--strategy", "stop_next_day", "--allow-missing")
+    assert "代用" in st.label
+    m = S.build_job("morning", d, "stop_next_day", S.Options(allow_missing=True), root=repo, cal=cal)
+    assert all("--allow-missing" in s.args for s in m if s.args[0] == "predict")
+    assert not any("--allow-missing" in s.args for s in m if s.args[0] != "predict")
+
+
+def test_help_covers_every_widget():
+    """画面に付けた説明（self.tip の key・ボタンの btn.<kind>・列の col./lcol.）が state.HELP に全部ある。"""
+    import re
+    src = (ROOT / "stoppred" / "gui" / "app.py").read_text(encoding="utf-8")
+    keys = set(re.findall(r'"((?:nav|list|card|btn|opt|tab|col|miss|lcol)\.[a-z_]+)"', src))
+    kinds = set(re.findall(r'btn\(\d, \d, "[^"]+", "([a-z_]+)"', src))
+    kinds |= set(re.findall(r'\("[^"]+", "([a-z_]+)"\)', src.split("for text, kind in", 1)[1].split("]", 1)[0]))
+    keys |= {f"btn.{k}" for k in kinds}
+    from stoppred.gui.app import App, LIST_COLS
+    keys |= {f"lcol.{k}" for k, *_ in LIST_COLS} | {f"col.{k}" for k, *_ in App.MISS_COLS}
+    missing = sorted(k for k in keys if k not in S.HELP)
+    assert not missing, missing
+    assert len(kinds) >= 10 and all(S.HELP[k].strip() for k in keys)
+
+
+def test_level_view_quality_text_and_placeholders(tmp_path):
+    from stoppred.core.readiness import Readiness
+    r = Readiness(date(2026, 12, 8), date(2026, 12, 7), tmp_path, True, True, [], 0.9, 0.95, 4, "必須はそろった",
+                  True, True)
+    pred = {"data_quality": {"level": 1, "level_text": "代用あり", "confidence": 0.38, "coverage": 0.69,
+                             "substituted": ["pts_night"],
+                             "items": [{"logical": "pts_night", "label": "夜間PTS", "status": "substituted",
+                                        "reason": "別の日"}]}}
+    v = S.level_view(r, pred, pred_mtime=200.0, raw_latest=100.0)          # 入力は予想のあと変わっていない
+    assert v["actual"] and v["level"] == 1 and v["confidence"] == 0.38 and v["subs"] == {"pts_night": "別の日"}
+    v = S.level_view(r, pred, pred_mtime=100.0, raw_latest=200.0)          # 予想のあとファイルが増えた
+    assert not v["actual"] and v["level"] == 4 and v["subs"] == {}
+    assert S.quality_text(pred) == "データ: レベル 1/5・信用度 38%・代用 夜間PTS"
+    assert S.quality_text({}) == ""
+    assert S.fill_placeholders("NGHT_<相場日>.csv", date(2026, 12, 7)) == "NGHT_2026-12-07.csv"
+    assert S.fill_placeholders("NGHT_<相場日>.csv", None) == "NGHT_<相場日>.csv"
+    assert S.pct(0.384) == "38%" and S.pct(None) == "－"
+    assert S.level_color(5) == S.level_color(4) != S.level_color(1)
+
+
+def test_readiness_is_cached_until_folder_changes(repo):
+    from synth import make_raw
+    raw = make_raw(repo / "data" / "raw" / "2026-12-08")
+    cal = S.load_calendar(repo)
+    d = date(2026, 12, 8)
+    S.forget_readiness()
+    assert S.cached_readiness(repo, d) is None
+    r1 = S.readiness(repo, d, cal)
+    assert S.readiness(repo, d, cal) is r1 and S.cached_readiness(repo, d) is r1
+    assert r1.can_predict and r1.level >= 4
+    (raw / "_READY").unlink()                                 # 中身が変わったら数え直す
+    r2 = S.readiness(repo, d, cal)
+    assert r2 is not r1 and not r2.ready
+
+
 def test_command_line_uses_console_python_next_to_pythonw(tmp_path, monkeypatch):
     pyw = _w(tmp_path / "Scripts" / "pythonw.exe")
     _w(tmp_path / "Scripts" / "python.exe")
@@ -272,6 +334,35 @@ def test_app_opens_and_shows_state(repo):
         assert app.tree.exists("2026-12-10")
         app.move(1)
         assert app.day == date(2026, 12, 11)
+        # データの集まり具合・足りないデータ（取得元つき）
+        from synth import make_raw
+        make_raw(repo / "data" / "raw" / "2026-12-08")
+        for p in (repo / "data" / "raw" / "2026-12-08").glob("*FSA四本値_夜.csv"):
+            p.unlink()
+        app.set_day(date(2026, 12, 8))
+        app._show_readiness(S.readiness(repo, date(2026, 12, 8), app.cal))
+        app.tk.update()
+        assert app.lv_main.cget("text").startswith("レベル")
+        assert "信用度" in app.lv_conf.cget("text")
+        assert app.allow_var.get() is True                       # 足りなくても代用して予想する（既定）
+        assert app.miss_tv.get_children()[0] == "pts_night"       # 足りない必須が先頭
+        vals = app.miss_tv.item("pts_night", "values")
+        assert any(str(v).startswith("https://www.japannext.co.jp/") for v in vals)
+        assert "取得元" in app.miss_detail.get("1.0", "end")
+        assert len(app.tab_help) == len(app.nb.tabs())
+        app.allow_var.set(False)
+        app._allow_changed()
+        assert "代用すれば" in app.lv_conf.cget("text")
+        assert "--allow-missing" not in S.build_job("predict", app.day, app.strategy, app.options(),
+                                                    root=repo, cal=app.cal)[0].args
+        # カーソルを合わせたときの説明
+        from stoppred.gui.app import Tooltip
+        t = Tooltip(app.stop_btn, "説明")
+        t.cur = "説明"
+        t.show()
+        assert t.tip is not None
+        t.hide()
+        assert t.tip is None
     finally:
         app.tk.destroy()
 
