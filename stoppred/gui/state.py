@@ -604,6 +604,8 @@ def build_job(kind: str, d: date, strategy: str, opts: Options, *, root: Path,
     if kind == "check_layout":
         return [Step("入力の検査", ("check-layout", "--raw", str(Path(root) / "data" / "raw" / ds),
                                    "--date", ds, "--strategy", strategy))]
+    if kind == "doctor":
+        return [Step("運用チェック", ("doctor", "--date", ds))]
     if kind == "setup":
         return [Step("セットアップ", ("setup", "--no-open"))]   # この画面から流すので、もう1枚は開かない
     if kind == "unschedule":
@@ -628,6 +630,7 @@ JOB_TITLES = {
     "calendar_check": "休場日カレンダーの確認",
     "check_layout": "入力の検査",
     "setup": "セットアップ",
+    "doctor": "運用チェック",
     "unschedule": "自動実行を消す",
     "backtest": "バックテスト（直近20営業日）",
 }
@@ -850,6 +853,9 @@ HELP: dict[str, str] = {
     "btn.calendar": "東証の休場日カレンダー（config/holidays.csv）に、まだ入っていない年を足す。",
     "btn.check_layout": "この日の入力ファイルの列や形が、いつもと変わっていないか調べる（check-layout）。",
     "btn.setup": "初期設定をもう一度やる（フォルダ・休場日・抽出ロイド君の場所・毎日の自動実行の登録・動作確認）。",
+    "btn.doctor": "毎日の流れが回っているかを、表示している日までの5営業日分まとめて確かめる（doctor）。"
+                  "抽出ロイド君の「大引け後」「予想直前」が何時に動いたか・夜間PTSと4本値が待ち時間に間に合ったか・"
+                  "予想と答え合わせが自動実行で出たか・erume への知らせが届いたか。何も書き換えない。結果は out/doctor.log。",
     "btn.stop": "流している処理を止める。",
     "btn.open_out": "この日の予想の出力フォルダ（out/日付/パターン/）を開く。",
     "btn.open_raw": "この日の入力フォルダ（data/raw/日付/）を開く。",

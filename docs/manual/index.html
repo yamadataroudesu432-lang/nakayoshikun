@@ -234,11 +234,11 @@ dl.gl dt{border-bottom:0;padding-bottom:0}
   </div>
   <div class="book" data-tab="guide">
     <h4>はじめる</h4><a href="#quickstart">クイックスタート</a><a href="#gui">メイン画面</a>
-    <h4>運用する</h4><a href="#daily">毎日の運用</a><a href="#readiness">データが足りないとき</a><a href="#automation">自動実行を設定する</a><a href="#notify">予想が出たらすぐ配信する</a>
+    <h4>運用する</h4><a href="#daily">毎日の運用</a><a href="#readiness">データが足りないとき</a><a href="#automation">自動実行を設定する</a><a href="#doctor">運用チェック</a><a href="#notify">予想が出たらすぐ配信する</a>
     <h4>拡張する</h4><a href="#scorers">補助スコアを足す</a><a href="#new-strategy">予想パターンを追加する</a>
   </div>
   <div class="book" data-tab="ref">
-    <h4>CLI</h4><a href="#cli">CLI の概要</a><a href="#cli-collect">collect</a><a href="#cli-predict">predict</a><a href="#cli-readiness">readiness</a><a href="#cli-judge">judge</a><a href="#cli-backtest">backtest</a><a href="#cli-calibrate">calibrate</a><a href="#cli-check-layout">check-layout</a><a href="#cli-calendar">calendar</a><a href="#cli-setup">setup</a><a href="#cli-gui">gui</a>
+    <h4>CLI</h4><a href="#cli">CLI の概要</a><a href="#cli-collect">collect</a><a href="#cli-predict">predict</a><a href="#cli-readiness">readiness</a><a href="#cli-judge">judge</a><a href="#cli-backtest">backtest</a><a href="#cli-calibrate">calibrate</a><a href="#cli-check-layout">check-layout</a><a href="#cli-doctor">doctor</a><a href="#cli-calendar">calendar</a><a href="#cli-setup">setup</a><a href="#cli-gui">gui</a>
     <h4>Python</h4><a href="#api">Python API</a>
     <h4>設定</h4><a href="#config">設定ファイル</a>
   </div>
@@ -269,14 +269,14 @@ dl.gl dt{border-bottom:0;padding-bottom:0}
       <li class="ex-c"><time>5:30</time><i></i><b>予想直前の取得</b><span>夜間PTSを 6:15 まで待つ</span></li>
       <li class="me-c"><time>6:00</time><i></i><b>collect</b><span><code>data/raw/T/</code> と <code>_READY</code></span></li>
       <li class="me-c"><time>6:00</time><i></i><b>predict</b><span><code>predict.json</code> と <code>_DONE</code></span></li>
-      <li class="er-c"><time>6:30</time><i></i><b>erume</b><span>画像を作り 7:00 に配信</span></li>
+      <li class="er-c"><time>6:50</time><i></i><b>erume</b><span><code>_DONE</code> を最大30分待って画像を作り配信</span></li>
     </ol></div>
   <div class="lane"><div class="lh">夜の答え合わせ<span>予想した日 T の大引け後</span></div>
     <ol class="stn">
       <li class="ex-c"><time>17:30</time><i></i><b>大引け後の取得（T）</b><span>当日の4本値</span></li>
-      <li class="me-c"><time>19:00</time><i></i><b>collect --for judge</b><span>4本値を最大150分待つ</span></li>
+      <li class="me-c"><time>19:00</time><i></i><b>collect --for judge</b><span>4本値を最大200分（22:20 まで）待つ</span></li>
       <li class="me-c"><time>19:00〜</time><i></i><b>judge</b><span><code>judge.json</code> と <code>_JUDGED</code></span></li>
-      <li class="er-c"><time>20:00</time><i></i><b>erume</b><span>結果を作り 22:00 に配信</span></li>
+      <li class="er-c"><time>22:00</time><i></i><b>erume</b><span><code>_JUDGED</code> を最大30分待って結果を配信</span></li>
     </ol></div>
   <figcaption><span class="lg ex-c">抽出ロイド君</span><span class="lg me-c">仲良し君</span><span class="lg er-c">erume</span><span>図 1. 1日の流れ。時刻は日本時間の予定で、ツール同士はファイルだけでつながります。</span></figcaption>
 </figure>
@@ -434,7 +434,7 @@ dl.gl dt{border-bottom:0;padding-bottom:0}
   <tr><td class="k">③ 答え合わせの入力を集める</td><td><code>collect --date T --for judge</code></td></tr>
   <tr><td class="k">④ 答え合わせ</td><td><code>judge</code>。1週間保有は T の予想を5営業日目、長期目線は60営業日目の終値で答え合わせする</td></tr>
   <tr><td class="k">夜の処理をまとめて</td><td><code>collect --for judge</code> → 毎日のパターンごとに <code>judge --skip-missing</code></td></tr>
-  <tr><td class="k">保守</td><td>較正 <code>calibrate</code>・休場日カレンダー更新 <code>calendar</code>・入力の検査 <code>check-layout</code>・セットアップ <code>setup --no-open</code>（「ツール」メニューには、カレンダーの作り直し・確認、直近20営業日のバックテスト <code>backtest</code>、自動実行を消す <code>setup --unschedule</code> もある）</td></tr>
+  <tr><td class="k">保守</td><td>運用チェック <code>doctor</code>（<a href="#doctor">運用チェック</a>）・較正 <code>calibrate</code>・休場日カレンダー更新 <code>calendar</code>・入力の検査 <code>check-layout</code>・セットアップ <code>setup --no-open</code>（「ツール」メニューには、カレンダーの作り直し・確認、直近20営業日のバックテスト <code>backtest</code>、自動実行を消す <code>setup --unschedule</code> もある）</td></tr>
 </tbody></table></div>
 <h2 id="gui-options">チェックとコマンドの対応</h2>
 <p>ボタンは <code>python -m stoppred …</code> を別に流すだけなので、コマンドで流したときと同じファイルができます。流した出力は「実行ログ」タブと <code>out/gui.log</code> に残ります。</p>
@@ -462,11 +462,11 @@ dl.gl dt{border-bottom:0;padding-bottom:0}
   <tr><td class="t">5:30</td><td class="t">抽出ロイド君</td><td>「ストップ予想 予想直前」（自動。前営業日の夜間PTSが出るまで 6:15 まで待つ）</td><td>—</td></tr>
   <tr><td class="t">6:00</td><td class="t">仲良し君</td><td>取得記録から <code>data/raw/&lt;予想する日&gt;/</code> を作り <code>_READY</code> を置く</td><td><code>collect --date T</code></td></tr>
   <tr><td class="t">6:00</td><td class="t">仲良し君</td><td>予想を作る</td><td><code>predict --date T</code></td></tr>
-  <tr><td class="t">6:30</td><td class="t">erume</td><td><code>_DONE</code> を待って予想記録と画像を作り、7:00 の配信を登録</td><td>—</td></tr>
+  <tr><td class="t">6:50</td><td class="t">erume</td><td><code>_DONE</code> を最大30分待って予想記録と画像を作り、確認・承認のうえ配信を登録</td><td>—</td></tr>
   <tr><td class="t">17:30</td><td class="t">抽出ロイド君</td><td>「ストップ予想 大引け後」（当日の4本値）</td><td>—</td></tr>
   <tr><td class="t">19:00〜</td><td class="t">仲良し君</td><td>当日の4本値と日報を同じフォルダに足す</td><td><code>collect --for judge --date T</code></td></tr>
   <tr><td class="t">同上</td><td class="t">仲良し君</td><td>答え合わせ</td><td><code>judge --date T</code></td></tr>
-  <tr><td class="t">20:00</td><td class="t">erume</td><td><code>_JUDGED</code> を待って結果の画像を作り、22:00 の配信を登録</td><td>—</td></tr>
+  <tr><td class="t">22:00</td><td class="t">erume</td><td><code>_JUDGED</code> を最大30分待って結果の画像を作り、確認・承認のうえ配信を登録</td><td>—</td></tr>
   <tr><td class="t">土曜 9:00</td><td class="t">仲良し君</td><td>到達率表の更新案を出す</td><td><code>calibrate</code></td></tr>
 </tbody></table></div>
 <p>コマンドはどれも <code>python -m stoppred</code> の後に続けます。</p>
@@ -478,7 +478,7 @@ python -m stoppred predict --date 2026-12-08</pre></div>
 <p><code>collect --for judge</code> は T の 15:30 以降の取得から、当日の jpxquote と日報だけを足します。予想に使ったファイルと同じ名前のものは上書きせず、<code>__judge</code> を付けて置きます。judge は ◎☆〇× を付けて judge.json を書き、<code>data/history/stop_next_day/records.csv</code> にも追記します。</p>
 <div class="cb" data-lab="shell"><pre>python -m stoppred collect --for judge --date 2026-12-08
 python -m stoppred judge --date 2026-12-08</pre></div>
-<div class="warning"><b class="k">警告:</b>4本値がいつそろうかは取得の時刻しだいです。12/10 分は 16〜18時台に保存されて 19:00 前にそろいましたが、12/09 分の JSON は 21:00 ごろから翌 0:34 ごろまでかかりました。自動実行の judge は 19:00 から最大150分（21:30 まで）しか待たないので、12/09 と同じ時刻だと間に合いません。<a href="#known-issues">既知の課題</a></div>
+<div class="warning"><b class="k">警告:</b>4本値がいつそろうかは取得の時刻しだいです。12/10 分は 16〜18時台に保存されて 19:00 前にそろいましたが、12/09 分の JSON は 21:00 ごろから翌 0:34 ごろまでかかりました。自動実行の judge は 19:00 から最大200分（22:20 まで。erume の夜の配信が 22:30 まで待つのに間に合う最後）待つので、12/09 と同じ時刻だと間に合いません。何時に入ったかは <a href="#doctor">運用チェック</a> で分かります。<a href="#known-issues">既知の課題</a></div>
 <h2 id="d-weekly">週1回: 到達率表を見直す</h2>
 <p>calibrate は貯まった答え合わせから更新案を出すだけで、設定ファイルは書き換えません。<code>out/calibrate_*_compare.csv</code> の更新前・更新後・件数を見て、採るなら人が <code>strategies/stop_next_day.toml</code> に写します。件数が10未満の行は「据え置き」になります。</p>
 <div class="cb" data-lab="shell"><pre>python -m stoppred calibrate</pre></div>
@@ -536,7 +536,7 @@ python -m stoppred judge --date 2026-12-08</pre></div>
 <p><code>scripts/</code> に毎日の予想・答え合わせと週1回の較正のスクリプトがあります。予想する日は日本時間の今日で、休場日は終了コード 3 で何もしません。結果と終了コードは <code>out/daily.log</code> に追記されます。どのスクリプトも setup が作った <code>.venv</code> の Python を使います。</p>
 <div class="tw"><table class="stack"><thead><tr><th>スクリプト</th><th>いつ</th><th>中身</th></tr></thead><tbody>
   <tr><td class="k">daily_predict.sh / .bat</td><td class="t">平日 6:00</td><td>休場日カレンダーの確認（<code>calendar --quiet</code>）→ collect（「予想直前」の終わりを最大30分待つ）→ predict</td></tr>
-  <tr><td class="k">daily_judge.sh / .bat</td><td class="t">平日 19:00</td><td>collect --for judge（「大引け後」の4本値の終わりを最大150分待つ）→ judge。予想が無いパターンは飛ばす</td></tr>
+  <tr><td class="k">daily_judge.sh / .bat</td><td class="t">平日 19:00</td><td>collect --for judge（「大引け後」の4本値の終わりを最大200分＝22:20 まで待つ）→ judge。予想が無いパターンは飛ばす</td></tr>
   <tr><td class="k">weekly_calibrate.sh / .bat</td><td class="t">土曜 9:00</td><td>calibrate（到達率表の更新案を出すだけ）</td></tr>
 </tbody></table></div>
 <h3 id="au-register">登録</h3>
@@ -557,25 +557,60 @@ schtasks /Create /TN "仲良し君 答え合わせ" /TR "C:\path\to\nakayoshikun
 <div class="tw"><table><thead><tr><th>名前</th><th>既定</th><th>説明</th></tr></thead><tbody>
   <tr><td class="k">STRATEGIES</td><td class="k">stop_next_day hold_1week long_term</td><td>流すパターン（空白区切り）。終了コードは一番大きいものを返す。</td></tr>
   <tr><td class="k">WAIT_MIN</td><td class="k">30</td><td>朝の collect と <code>_READY</code> を待つ分数。</td></tr>
-  <tr><td class="k">JUDGE_WAIT_MIN</td><td class="k">150</td><td>夜の collect が4本値を待つ分数。</td></tr>
+  <tr><td class="k">JUDGE_WAIT_MIN</td><td class="k">200</td><td>夜の collect が4本値を待つ分数（19:00 から 22:20 まで。erume の夜の配信が <code>_JUDGED</code> を 22:00 から30分待つのに間に合う最後）。</td></tr>
   <tr><td class="k">COLLECT</td><td class="k">1</td><td>0 にすると collect を飛ばし、<code>_READY</code> だけを待つ（手で置く運用）。</td></tr>
   <tr><td class="k">ALLOW_MISSING</td><td class="k">0</td><td>1 にすると、必須データが足りなくても代用して予想する（<a href="#rd-substitute">代わりの一覧</a>）。</td></tr>
   <tr><td class="k">PYTHON</td><td>.venv の Python</td><td>使う Python（<code>.venv</code> が無ければ <code>python3</code>、Windows は <code>python</code>）。</td></tr>
 </tbody></table></div>
 <div class="note"><b class="k">注:</b>Windows の <code>.bat</code> は UTF-8・CRLF で、先頭の <code>chcp 65001</code> と <code>PYTHONUTF8=1</code> で日本語とログの文字化けを防いでいます。編集するときも UTF-8・CRLF のまま保存してください。</div>
 <h2 id="au-erume">erume の配信</h2>
-<p>erume 側は朝 6:30 と夜 20:00 に次を流します。<code>_DONE</code>／<code>_JUDGED</code> を待って予想記録シートと配信画像を作り、7:00／22:00 の一斉配信を登録します。</p>
-<div class="cb" data-lab="erume のフォルダで"><pre><span class="c-c"># 朝 6:30</span>
-node scripts/deliver.mjs --kind morning --from-predictor --wait-min 10 --register --approval-dir logs
-<span class="c-c"># 夜 20:00</span>
-node scripts/deliver.mjs --kind result --from-predictor --wait-min 90 --register --approval-dir logs</pre></div>
+<p>erume 側は erume 自身の毎日の自動実行（<code>scripts/daily.mjs</code>）が、既定で朝 6:50 と夜 22:00 に <code>deliver.mjs --from-predictor</code> を流します。<code>_DONE</code>／<code>_JUDGED</code> を最大30分（<code>waitMin</code>）待って予想記録シートと配信画像を作り、確認・承認のうえ配信を登録します。時刻と朝・夜の入切は erume の <code>config.json</code> の <code>schedule</code>、仲良し君の out フォルダの場所は <code>predictor.outDir</code>（既定 <code>../nakayoshikun/out</code>）です。</p>
+<div class="cb" data-lab="erume のフォルダで"><pre><span class="c-c"># 毎日の自動実行をこの PC のスケジューラに登録する（config.json の schedule を変えたらもう一度）</span>
+npm run schedule -- install
+<span class="c-c"># 手で流すとき</span>
+node scripts/deliver.mjs --kind morning --from-predictor --wait-min 30 --register --approval-dir logs
+node scripts/deliver.mjs --kind result --from-predictor --wait-min 30 --register --approval-dir logs</pre></div>
 <div class="note"><b class="k">注:</b>erume の受け口は <code>scripts/from_predictor.py</code> です。judge.json には答え合わせの4本値（prev_close・open・high・low・close）も載っていて、erume が「一時S高（○円）」などを書くのに使います。詳しくは erume の README「仲良し君の予想から自動で配信」を見てください。</div>
-<p>6:30 を待たずに、予想が出た直後に erume を起動したり Discord に送ったりするなら <a href="#notify">予想が出たらすぐ配信する</a> を設定します。</p>
+<p>6:50 を待たずに、予想が出た直後に erume を起動したり Discord に送ったりするなら <a href="#notify">予想が出たらすぐ配信する</a> を設定します。3つがつながって毎日回っているかは <a href="#doctor">運用チェック</a> で確かめます。</p>
+</article>
+
+<article class="page" id="doctor" data-tab="guide" data-title="運用チェック" hidden>
+<h1>運用チェック</h1>
+<div class="sig"><span class="badge">CLI</span>python -m stoppred doctor [--date YYYY-MM-DD] [--days 5] [--json]</div>
+<p class="lead">抽出ロイド君 → 仲良し君 → erume はファイルだけでつながっているので、どこかが動いていなくても、それぞれは自分の仕事が終わったと言うだけです。運用チェックは、毎日の流れが本当に回っているかを、読むだけで1回で確かめます（何も書き換えません）。</p>
+<p>メイン画面の「保守」の <b>運用チェック</b>（表示している日まで）か、「ツール」メニューから流します。コマンドなら <code>python -m stoppred doctor</code>（今日まで）。結果は「実行ログ」タブと <code>out/doctor.log</code> に出ます。</p>
+<h2 id="dc-what">見るところ</h2>
+<div class="tw"><table class="stack"><thead><tr><th>まとまり</th><th>中身</th></tr></thead><tbody>
+  <tr><td class="k">この PC の準備</td><td>Python・ライブラリの版（pandas 4 は .xls が読めないので ✗）・休場日カレンダーに今年と来年があるか・抽出ロイド君の場所と取得記録・毎日の自動実行の登録</td></tr>
+  <tr><td class="k">営業日ごと</td><td>抽出ロイド君の「大引け後」（前営業日 17:30）と「予想直前」（5:30）が何時に動いたか、前営業日の夜間PTS（<code>FSA四本値_夜</code>）が何時に取れたか（予想の待ち 6:30 に間に合ったか）、答え合わせ用の当日の4本値が何時までに入ったか（答え合わせの待ち 22:20 に間に合ったか）。仲良し君の予想・答え合わせの終了コードと時刻、自動実行で動いたか（<code>out/daily.log</code>）、erume などへの知らせ（<code>notify.json</code>）が届いたか</td></tr>
+  <tr><td class="k">erume への受け渡し</td><td>out フォルダの場所、<a href="#notify">[notify]</a> の送り先（command の cwd があるか・Webhook の URL があるか）、<code>config/gui.toml</code> の <code>image_dirs</code></td></tr>
+  <tr><td class="k">まとめ</td><td>✗（止まっている）・⚠（気をつける）を問題ごとに日付を並べて出し、それぞれの対応を → で書く</td></tr>
+</tbody></table></div>
+<div class="cb" data-lab="out/doctor.log（例）"><pre>■ 12/9（水）
+  ✓ 抽出（予想用）: 大引け後 12/8 17:30〜19:40 ／ 予想直前 05:30〜05:48 ／ 夜間PTS（12/8 夜の分）05:30
+  ⚠ 抽出（答え合わせ用）: 大引け後 17:30〜23:59 ／ 当日の4本値 3636 本・最後 23:59（答え合わせは 22:20 まで待つ）
+  ✓ 予想: 06:01 終了コード 4（候補不足（参考で補った））・自動実行
+  ✓ 知らせ erume（予想）06:01: 終了コード 0
+
+■ まとめ
+  ✗ 「ストップ予想 予想直前」（5:30）が動いていない日: 12/10（木）
+      → 抽出ロイド君の自動トリガー（trigger_plan）に平日 5:30「ストップ予想 予想直前」を入れ、PC を起こしておく
+  ⚠ 当日の4本値が答え合わせの待ち（22:20）より後まで入っていた日: 12/9（水） 23:59
+      → 答え合わせの時刻（config/setup.toml の judge）を遅らせるか、入り終わってからメイン画面の「夜の処理をまとめて」を押す</pre></div>
+<h2 id="dc-args">引数</h2>
+<div class="tw"><table><thead><tr><th>引数</th><th>既定</th><th>説明</th></tr></thead><tbody>
+  <tr><td class="k">--date<span class="ty">YYYY-MM-DD</span></td><td>今日</td><td>この日までを見る。</td></tr>
+  <tr><td class="k">--days<span class="ty">int</span></td><td class="k">5</td><td>さかのぼる営業日数。</td></tr>
+  <tr><td class="k">--json<span class="ty">flag</span></td><td>off</td><td>機械向けに JSON で出す（日ごとの取得時刻・結果と、問題の一覧）。</td></tr>
+  <tr><td class="k">--no-schedule<span class="ty">flag</span></td><td>off</td><td>自動実行の登録状況（schtasks / crontab）を調べない。</td></tr>
+</tbody></table></div>
+<p>終了コードは <span class="ex g">0</span> ✗ なし、<span class="ex r">1</span> ✗ あり。</p>
+<div class="note"><b class="k">注:</b>予想・答え合わせの待ちの時刻より前の日は「まだ」と出し、✗ にしません。使い始める前の日は ✗ が並ぶので、使い始めて数日たってから見てください。夜間PTSが朝に、4本値が夜に間に合うかは日によって違います（<a href="#known-issues">既知の課題</a>）。⚠ が続くなら <code>config/setup.toml</code> の時刻を変えるか、その日はメイン画面から手で流します。</div>
 </article>
 
 <article class="page" id="notify" data-tab="guide" data-title="予想が出たらすぐ配信する" hidden>
 <h1>予想が出たらすぐ配信する</h1>
-<p class="lead"><code>config/outputs.toml</code> の <code>[notify]</code> を <code>enabled = true</code> にすると、予想を書き終えて <code>_DONE</code> を置いた直後に、並べた送り先へすぐ送ります。6:30 の erume の待ちを待ちません。既定は切です。</p>
+<p class="lead"><code>config/outputs.toml</code> の <code>[notify]</code> を <code>enabled = true</code> にすると、予想を書き終えて <code>_DONE</code> を置いた直後に、並べた送り先へすぐ送ります。6:50 の erume の自動実行を待ちません。既定は切です。</p>
 <h2 id="nt-types">送り先の種類</h2>
 <div class="tw"><table class="stack"><thead><tr><th>type</th><th>送るもの</th></tr></thead><tbody>
   <tr><td class="k">discord</td><td>Discord の Webhook に、上位の銘柄（方向ごとに <code>top</code> 件）を文字で</td></tr>
@@ -709,7 +744,7 @@ r_min = <span class="c-n">0.5</span></pre></div>
 <!-- ============ リファレンス ============ -->
 <article class="page" id="cli" data-tab="ref" data-title="CLI の概要" hidden>
 <h1>CLI の概要</h1>
-<p class="lead">入口は <code>python -m stoppred &lt;コマンド&gt;</code> です。コマンドは10あります。</p>
+<p class="lead">入口は <code>python -m stoppred &lt;コマンド&gt;</code> です。コマンドは11あります。</p>
 <div class="tw"><table class="stack"><thead><tr><th>コマンド</th><th>何をするか</th><th>いつ</th></tr></thead><tbody>
   <tr><td class="k"><a href="#cli-collect">collect</a></td><td>抽出ロイド君の取得記録から <code>data/raw/&lt;日付&gt;/</code> を作り <code>_READY</code> を置く</td><td>6:00・19:00</td></tr>
   <tr><td class="k"><a href="#cli-predict">predict</a></td><td>予想20銘柄を作る</td><td>6:00</td></tr>
@@ -717,6 +752,7 @@ r_min = <span class="c-n">0.5</span></pre></div>
   <tr><td class="k"><a href="#cli-backtest">backtest</a></td><td>期間を通して予想と答え合わせを繰り返す</td><td>必要なとき</td></tr>
   <tr><td class="k"><a href="#cli-calibrate">calibrate</a></td><td>到達率表の更新案を出す</td><td>土曜</td></tr>
   <tr><td class="k"><a href="#cli-check-layout">check-layout</a></td><td>抽出ロイド君の新しい出力を本番前に検査する</td><td>出力が変わったとき</td></tr>
+  <tr><td class="k"><a href="#cli-doctor">doctor</a></td><td>運用チェック（抽出の取得時刻・予想と答え合わせの結果・erume への知らせ）</td><td>毎日の流れを確かめたいとき</td></tr>
   <tr><td class="k"><a href="#cli-readiness">readiness</a></td><td>入力の集まり具合と、今予想したときの信用度の目安を出す</td><td>予想の前</td></tr>
   <tr><td class="k"><a href="#cli-calendar">calendar</a></td><td>休場日カレンダー <code>config/holidays.csv</code> を作る</td><td>毎朝（自動）</td></tr>
   <tr><td class="k"><a href="#cli-setup">setup</a></td><td>初回の準備と自動実行の登録</td><td>最初と設定を変えたとき</td></tr>
@@ -842,6 +878,21 @@ r_min = <span class="c-n">0.5</span></pre></div>
 </tbody></table></div>
 <h2 id="cl-out">結果と対処</h2>
 <p>終了コードは <span class="ex g">0</span> 問題なし、<span class="ex r">5</span> レイアウト不一致です。ずれていたら <code>config/layouts/*.toml</code> に列名の別名を足してから本番に入れます。検査の中身は <a href="#errors-layout">読み込み時のチェック</a> にあります。</p>
+</article>
+
+<article class="page" id="cli-doctor" data-tab="ref" data-title="doctor" hidden>
+<h1>doctor</h1>
+<div class="sig"><span class="badge">CLI</span>python -m stoppred doctor [--date YYYY-MM-DD] [--days 5] [--json] [--no-schedule]</div>
+<p class="lead">運用チェック。直近の営業日ごとに、抽出ロイド君の取得時刻・仲良し君の予想と答え合わせの結果・erume への知らせを確かめ、止まっているところと対応を出します。何も書き換えず、結果を <code>out/doctor.log</code> に残します。見方は <a href="#doctor">運用チェック</a> にあります。</p>
+<h2 id="dcc-args">引数</h2>
+<div class="tw"><table><thead><tr><th>引数</th><th>既定</th><th>説明</th></tr></thead><tbody>
+  <tr><td class="k">--date<span class="ty">YYYY-MM-DD</span></td><td>今日</td><td>この日までを見る。</td></tr>
+  <tr><td class="k">--days<span class="ty">int</span></td><td class="k">5</td><td>さかのぼる営業日数。</td></tr>
+  <tr><td class="k">--json<span class="ty">flag</span></td><td>off</td><td>JSON で出す。</td></tr>
+  <tr><td class="k">--no-schedule<span class="ty">flag</span></td><td>off</td><td>自動実行の登録状況を調べない。</td></tr>
+</tbody></table></div>
+<h2 id="dcc-exit">終了コード</h2>
+<p><span class="ex g">0</span> ✗ なし、<span class="ex r">1</span> ✗ あり（⚠ だけなら 0）。</p>
 </article>
 
 <article class="page" id="cli-readiness" data-tab="ref" data-title="readiness" hidden>
@@ -1322,6 +1373,7 @@ no_pts             = <span class="c-s">"PTS約定なし"</span></pre></div>
 <p class="lead">predict や judge が止まった、または予想の中身がおかしいときに見る順番です。</p>
 <h2 id="ts-where">まず見る場所</h2>
 <ol>
+  <li><a href="#doctor">運用チェック</a>（メイン画面の「保守」か <code>python -m stoppred doctor</code>）: どの日のどこで止まったか（抽出ロイド君・仲良し君・erume への知らせ）と対応。</li>
   <li><code>out/daily.log</code>: 自動実行の結果と終了コード。</li>
   <li><code>out/&lt;日付&gt;/stop_next_day/status.json</code>: 終了コードと、原因の論理名・ファイル・列。</li>
   <li><code>out/&lt;日付&gt;/stop_next_day/run.log</code>: ✗ の行が止まった原因、⚠ の行が精度を下げているもの。</li>
@@ -1355,9 +1407,9 @@ python -m stoppred judge --date 2026-12-08</pre></div>
 <h1>既知の課題</h1>
 <p class="lead">2026-12-11 時点で分かっている、運用上の注意と確認待ちのことです。実際に何時に何が入ったかは <code>docs/データ棚卸し_2026-12-08.md</code>（最後の章が最新）に記録しています。</p>
 <h2 id="ki-pts">前営業日の夜間PTSが朝に出ているか分からない</h2>
-<p>12/08 夜の夜間PTSは 12/09 0:30 の取得には無く、次の 18:47 の取得にありました。12/09 夜の分も 12/10 2:19 の取得には無く、18:58 と 21:06 の取得にありました。その間は取得していないので、朝6時に出ているかはまだ確かめられていません。抽出ロイド君は 6:15 まで待ってあきらめ、出ていなければ predict は終了コード 1 で止まります（<code>--allow-missing</code> なら日中PTSで判定して出します）。</p>
+<p>12/08 夜の夜間PTSは 12/09 0:30 の取得には無く、次の 18:47 の取得にありました。12/09 夜の分も 12/10 2:19 の取得には無く、18:58 と 21:06 の取得にありました。その間は取得していないので、朝6時に出ているかはまだ確かめられていません。抽出ロイド君は 6:15 まで待ってあきらめ、出ていなければ predict は終了コード 1 で止まります（<code>--allow-missing</code> なら日中PTSで判定して出します）。毎朝の自動実行が始まったら、<a href="#doctor">運用チェック</a> の「夜間PTS（…夜の分）」の時刻で、何時に取れたかが日ごとに分かります。</p>
 <h2 id="ki-judge">4本値がそろう時刻が日によって違う</h2>
-<p>12/09 分の4本値の JSON（<code>JPX株価_&lt;コード&gt;.json</code>）は 21:00 ごろから翌 0:34 ごろまで約3時間半かけて1銘柄ずつ保存され、xlsx のまとめは翌 0:31 でした。12/10 分は 16〜18時台に4,496本が保存され、xlsx のまとめも 16:53〜18:48 で、19:00 の前にそろいました。自動実行の judge は 19:00 から最大150分（21:30 まで）待つので、12/09 と同じ時刻だと間に合いません。</p>
+<p>12/09 分の4本値の JSON（<code>JPX株価_&lt;コード&gt;.json</code>）は 21:00 ごろから翌 0:34 ごろまで約3時間半かけて1銘柄ずつ保存され、xlsx のまとめは翌 0:31 でした。12/10 分は 16〜18時台に4,496本が保存され、xlsx のまとめも 16:53〜18:48 で、19:00 の前にそろいました。自動実行の judge は 19:00 から最大200分（22:20 まで。erume の夜の配信が 22:30 まで待つのに間に合う最後）待つので、12/09 と同じ時刻だと間に合いません。日ごとの入り終わりの時刻は <a href="#doctor">運用チェック</a> で分かります。</p>
 <h2 id="ki-jpxdetail">jpxdetail が毎日の取得に入っていない</h2>
 <p>適時開示の <code>抽出roid君1号_jpxdetail_*.xlsx</code> は 12/10 の取得にもありません（12/08 1:31 に単独で取った1,659銘柄分のブックが1本あるだけ）。材料は TDnet の一覧で見ていて、相場日の一覧があれば欠けていない扱いです。</p>
 <h2 id="ki-draft">まだ仮のもの</h2>
@@ -1369,7 +1421,7 @@ python -m stoppred judge --date 2026-12-08</pre></div>
 </article>
 
 <div class="pager" id="pager"></div>
-<p class="upd">最終更新日 2026-12-11（日本時間）。元の資料はリポジトリの README.md・docs/設計書.md・docs/データ棚卸し_2026-12-08.md・stoppred/__main__.py・config/*.toml・strategies/*.toml・schemas/predict.schema.json（main は PR 37 まで）です。</p>
+<p class="upd">最終更新日 2026-12-11（日本時間）。元の資料はリポジトリの README.md・docs/設計書.md・docs/データ棚卸し_2026-12-08.md・stoppred/__main__.py・config/*.toml・strategies/*.toml・schemas/predict.schema.json（main は PR 37 まで＋運用チェック）です。</p>
 </div>
 <aside class="toc" id="toc" aria-label="このページの内容"></aside>
 </main>

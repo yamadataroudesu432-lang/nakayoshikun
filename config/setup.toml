@@ -6,7 +6,7 @@
 enabled = true
 # 時刻は日本時間（PC の時計が日本時間である前提）。曜日: 予想・答え合わせは平日、較正は土曜。休場日は stoppred が終了コード3で何もしない。
 predict = "06:00"      # 抽出ロイド君「予想直前」(05:30) の後。collect が最大30分待つ（daily_predict の WAIT_MIN）
-judge = "19:00"        # 抽出ロイド君「大引け後」(17:30) の後。collect が最大150分待つ（daily_judge の JUDGE_WAIT_MIN）
+judge = "19:00"        # 抽出ロイド君「大引け後」(17:30) の後。collect が最大200分＝22:20 まで待つ（daily_judge の JUDGE_WAIT_MIN）
 calibrate = "09:00"    # 土曜。到達率表の更新案を出すだけで設定は書き換えない
 # Windows だけ: スリープ中なら起こして実行する（電源オプションの「スリープ解除タイマーの許可」が有効なとき）
 wake_to_run = true

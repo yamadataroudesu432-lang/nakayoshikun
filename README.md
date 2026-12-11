@@ -72,7 +72,7 @@ setup（1章）が終わったときにも自動で開く。中身は `python -m
 | 左 | 日付の一覧。入力（`_READY`）・予想（`_DONE`）・答え合わせ（`_JUDGED`）を ✓ 済み／⚠ 警告つき／✗ 止まった（数字は終了コード）で並べる |
 | 右上のカード | 入力データ（ファイル数・collect した時刻・必須の欠け）・予想（作成時刻・銘柄数・止まった理由と対応・代用したときはレベルと信用度）・答え合わせ（◎☆〇× の数）・毎日の自動実行（登録の有無・次に動く時刻・`out/daily.log` の最後の結果） |
 | データの集まり具合 | レベル 0〜5 の目盛りと、今の入力で予想したときの信用度（%）・足りない必須の名前（下の「データの集まり具合と信用度」） |
-| 操作 | 朝: ① 入力を集める（collect）② 予想する（predict）「朝の処理をまとめて」／夜: ③ 答え合わせの入力を集める（collect --for judge）④ 答え合わせ（judge）「夜の処理をまとめて」／保守: 較正・休場日カレンダー更新・入力の検査（check-layout）・セットアップ。「まとめて」は毎日の自動実行（7章）と同じ並び |
+| 操作 | 朝: ① 入力を集める（collect）② 予想する（predict）「朝の処理をまとめて」／夜: ③ 答え合わせの入力を集める（collect --for judge）④ 答え合わせ（judge）「夜の処理をまとめて」／保守: 運用チェック（doctor。7章）・較正・休場日カレンダー更新・入力の検査（check-layout）・セットアップ。「まとめて」は毎日の自動実行（7章）と同じ並び |
 | タブ | 提供スペース（predict.json／judge.json から提供スペースと同じ列で描いた見本）・足りないデータ（入力ごとの取得元のサイト名・URL・ファイル名・いつ出るか・無いときの扱い）・予想の一覧（全列）・実行ログ・run.log・入力ファイル（collect.json の中身とファイル一覧）・画像・自動実行の記録（daily.log・setup.log・登録状況） |
 
 - ボタン・チェック・カード・タブ・表の列見出しにカーソルを合わせて少し待つと、何をするものかの説明が出る（文は `stoppred/gui/state.py` の `HELP`）。
@@ -207,6 +207,7 @@ calibrate は `out/calibrate_*.toml`（更新案）と `out/calibrate_*_compare.
 - `--strict`: 警告（日付照合・カバー率不足）も停止扱いにする。
 - `--allow-missing`: 必須データが足りなくても代用して予想する（2章「足りなくても代用して予想する」。`--strict` とは一緒に使えない）。
 - `readiness --date 2026-12-08 [--json]`: 入力の集まり具合（レベル）と、今予想したときの信用度の目安・足りないデータの取得元を出す。
+- `doctor [--date 2026-12-10] [--days 5] [--json]`: 運用チェック。直近の営業日ごとに、抽出ロイド君の取得時刻・予想と答え合わせの結果・erume への知らせを確かめる（7章「運用チェック」）。
 - `--strategy stop_next_day`: 予想パターン（`strategies/<名前>.toml`）。
 - `--out <フォルダ>`: 出力先の親フォルダ（既定は `out/`）。
 - `backtest --from 2026-12-01 --to 2026-12-31`: 期間を通して検証し、条件別・r帯別の到達率を出す。
@@ -247,19 +248,19 @@ calibrate は `out/calibrate_*.toml`（更新案）と `out/calibrate_*_compare.
 | スクリプト | いつ | 中身 |
 | --- | --- | --- |
 | `daily_predict.sh` / `.bat` | 平日 6:00 | 休場日カレンダーの確認（`calendar --quiet`）→ collect（「予想直前」の終わりを最大30分待つ。`WAIT_MIN`）→ predict。手で置く運用は `COLLECT=0` で `_READY` だけ待つ。`ALLOW_MISSING=1` なら足りなくても代用して予想する（既定は止まる） |
-| `daily_judge.sh` / `.bat` | 平日 19:00 | collect --for judge（「大引け後」の jpxquote の終わりを最大150分待つ。`JUDGE_WAIT_MIN`）→ judge |
+| `daily_judge.sh` / `.bat` | 平日 19:00 | collect --for judge（「大引け後」の jpxquote の終わりを最大200分＝22:20 まで待つ。`JUDGE_WAIT_MIN`）→ judge |
 | `weekly_calibrate.sh` / `.bat` | 土曜 9:00 | calibrate（到達率表の更新案を出すだけ） |
 
 どのスクリプトも、setup が作った `.venv` の Python を使う（環境変数 `PYTHON` で変えられる）。
 Windows の `.bat` は UTF-8・CRLF で、先頭の `chcp 65001` と `PYTHONUTF8=1` で日本語とログの文字化けを防いでいる（`.bat` を編集するときも UTF-8・CRLF のまま保存する）。
 
 抽出ロイド君側は、設定「自動取得と営業日」の「時刻ごとのモード」（`trigger_plan`）に `[["05:30", "batch_stop_pre"], ["17:30", "batch_stop"]]` を入れて `python app.py` を起動しておく（またはタスク スケジューラから `python cli.py run --mode batch_stop_pre` と `--mode batch_stop`）。
-erume 側は、朝 6:30 に `node scripts/deliver.mjs --kind morning --from-predictor --wait-min 10 --register --approval-dir logs`、夜 20:00 に `--kind result --from-predictor --wait-min 90 …` を流すと、_DONE / _JUDGED を待って予想記録シート・配信画像を作り、7:00 / 22:00 の一斉配信を登録する（erume の README「仲良し君の予想から自動で配信」）。judge.json には答え合わせの4本値（prev_close・open・high・low・close）も載せ、erume が「一時S高（○円）」などを書くのに使う。
+erume 側は、毎日の自動実行（erume のフォルダで `npm run schedule -- install`。erume の `config.json` の `schedule`、既定は朝 06:50・夜 22:00）が `scripts/daily.mjs` → `deliver.mjs --from-predictor` を流し、_DONE / _JUDGED を最大30分（`waitMin`）待って予想記録シート・配信画像を作り、確認・承認のうえ配信を登録する（erume の README「仲良し君の予想から自動で配信」）。仲良し君の out フォルダは erume の `config.json` の `predictor.outDir`（既定 `../nakayoshikun/out`）。答え合わせの待ち（`JUDGE_WAIT_MIN` 200分＝22:20 まで）は、erume の夜の待ち（22:00 から30分）に間に合う最後に合わせてある。judge.json には答え合わせの4本値（prev_close・open・high・low・close）も載せ、erume が「一時S高（○円）」などを書くのに使う。
 
 ### 予想が出たらすぐ配信する
 
 `config/outputs.toml` の `[notify]` を `enabled = true` にすると、予想を書き終えて `_DONE` を置いた直後に、
-`[[notify.targets]]` に並べた送り先へすぐ送る（6:30 の erume の待ちを待たない）。答え合わせの後も送るなら `kinds = ["predict", "judge"]`。
+`[[notify.targets]]` に並べた送り先へすぐ送る（6:50 の erume の自動実行を待たない）。答え合わせの後も送るなら `kinds = ["predict", "judge"]`。
 
 | type | 送るもの |
 | --- | --- |
@@ -285,6 +286,23 @@ Windows はタスク スケジューラ（「タスク スケジューラ ライ
 schtasks /Create /TN "仲良し君 予想" /TR "C:\path\to\nakayoshikun\scripts\daily_predict.bat" /SC WEEKLY /D MON,TUE,WED,THU,FRI /ST 06:00
 schtasks /Create /TN "仲良し君 答え合わせ" /TR "C:\path\to\nakayoshikun\scripts\daily_judge.bat" /SC WEEKLY /D MON,TUE,WED,THU,FRI /ST 19:00
 ```
+
+### 運用チェック（`python -m stoppred doctor`）
+
+抽出ロイド君 → 仲良し君 → erume はファイルだけでつながっているので、どこかが動いていなくても、それぞれは自分の仕事が終わったと言うだけになる。
+運用チェックは、毎日の流れが本当に回っているかを、読むだけで1回で確かめる（何も書き換えない）。
+メイン画面の「保守」の「運用チェック」（表示している日まで）か、`python -m stoppred doctor`（今日まで）。結果は画面と `out/doctor.log` に出る。
+
+| 見るところ | 中身 |
+| --- | --- |
+| この PC の準備 | Python・ライブラリの版（pandas 4 は .xls が読めないので ✗）・休場日カレンダーに今年と来年があるか・抽出ロイド君の場所と取得記録・毎日の自動実行の登録 |
+| 営業日ごと（既定は直近5営業日） | 抽出ロイド君の「大引け後」（前営業日 17:30）と「予想直前」（5:30）が何時に動いたか、前営業日の夜間PTS（`FSA四本値_夜`）が何時に取れたか（予想の待ち 6:30 に間に合ったか）、答え合わせ用の当日の4本値が何時までに入ったか（答え合わせの待ち 22:20 に間に合ったか）。仲良し君の予想・答え合わせの終了コードと時刻、自動実行で動いたか（`out/daily.log`）、erume などへの知らせ（`notify.json`）が届いたか |
+| erume への受け渡し | out フォルダの場所、`[notify]` の送り先（command の cwd があるか・Webhook の URL があるか）、`config/gui.toml` の `image_dirs` |
+| まとめ | ✗（止まっている）・⚠（気をつける）を問題ごとに日付を並べて出し、それぞれの対応を → で書く |
+
+- 終了コードは ✗ が無ければ 0、あれば 1。`--days 10` でさかのぼる日数、`--date` で最後の日、`--json` で機械向け、`--no-schedule` で自動実行の登録を調べない。
+- 予想・答え合わせの待ちの時刻より前の日は「まだ」と出し、✗ にしない。使い始める前の日は ✗ が並ぶので、使い始めて数日たってから見る。
+- 夜間PTSが朝に間に合うか・4本値が夜に間に合うかは日によって違う（2章の時刻の表・`docs/データ棚卸し_2026-12-08.md`）。⚠ が続くなら、`config/setup.toml` の時刻を変えるか、その日はメイン画面から手で流す。
 
 初回の較正は、過去の運用の予想記録からもできる:
 `python -m stoppred calibrate --records tests/fixtures/records/予想記録.csv --from 2026-10-09`
