@@ -10,3 +10,4 @@ __pycache__/
 /.venv/
 /config/collect.local.toml
 *.tmp
+/config/outputs.local.toml
