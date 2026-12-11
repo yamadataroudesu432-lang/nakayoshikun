@@ -1,6 +1,8 @@
 """書き出し（B）。設計書 2.3・11.2。形式ごとに1ファイル（json / xlsx / status / log）。
 
 各形式のモジュールは write(ctx) -> list[Path] を持つ。どれを書くかは config/outputs.toml。
+status（_DONE / _JUDGED）の直後に notify（予想が出たらすぐ配信。[notify] が切なら何もしない）が動く。
+config/outputs.local.toml があれば outputs.toml に重ねる（この PC だけの設定・配信先の URL など。git に入れない）。
 """
 from __future__ import annotations
 
@@ -17,9 +19,21 @@ from stoppred.strategies.base import StrategyConfig
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def _merge(base: dict[str, Any], over: dict[str, Any]) -> dict[str, Any]:
+    out = dict(base)
+    for k, v in over.items():
+        out[k] = _merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+    return out
+
+
 def load_outputs(root: str | Path = ROOT) -> dict[str, Any]:
     with open(Path(root) / "config" / "outputs.toml", "rb") as f:
-        return tomllib.load(f)
+        d = tomllib.load(f)
+    local = Path(root) / "config" / "outputs.local.toml"
+    if local.exists():
+        with open(local, "rb") as f:
+            d = _merge(d, tomllib.load(f))
+    return d
 
 
 @dataclass
@@ -54,10 +68,14 @@ class WriteContext:
 
 
 def write_all(ctx: WriteContext, formats: list[str] | None = None) -> list[Path]:
-    """formats を順に書く。status は必ず最後（_DONE / _JUDGED を置くため）。"""
+    """formats を順に書く。status は必ず最後（_DONE / _JUDGED を置くため）、そのあと notify（配信）。"""
     fmts = list(formats if formats is not None else ctx.outputs[ctx.kind]["formats"])
+    notify = "notify" in fmts or (formats is None and bool((ctx.outputs.get("notify") or {}).get("enabled")))
+    fmts = [f for f in fmts if f != "notify"]
     if "status" in fmts:
         fmts = [f for f in fmts if f != "status"] + ["status"]
+    if notify:
+        fmts.append("notify")               # 配信は合図を置いた後（送れなくても予想は出ている）
     ctx.out_dir.mkdir(parents=True, exist_ok=True)
     for fmt in fmts:
         mod = importlib.import_module(f"stoppred.writers.{fmt}")

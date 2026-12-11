@@ -746,6 +746,9 @@ python -m stoppred calibrate --records tests/fixtures/records/予想記録.csv -
     <tr><td class="k">PYTHON</td><td class="k">.venv の Python</td><td>使う Python（<code>.venv</code> が無ければ <code>python3</code>／Windows は <code>python</code>）。</td></tr>
   </tbody></table></div>
   <p>erume 側は朝 6:30 と夜 20:00 に <code>deliver.mjs --from-predictor</code> を流すと、<code>_DONE</code>／<code>_JUDGED</code> を待って予想記録シートと配信画像を作り、7:00／22:00 の配信を登録します（erume の README「仲良し君の予想から自動で配信」）。</p>
+  <h3>予想が出たらすぐ配信する</h3>
+  <p><code>config/outputs.toml</code> の <code>[notify]</code> を <code>enabled = true</code> にすると、<code>_DONE</code> を置いた直後に <code>[[notify.targets]]</code> の送り先へすぐ送ります。<code>type</code> は <code>discord</code>（Webhook に上位銘柄を文字で）・<code>slack</code>（Incoming Webhook）・<code>webhook</code>（任意の URL に JSON。<code>text</code> と predict.json の中身 <code>payload</code>）・<code>command</code>（erume の <code>deliver.mjs</code> などを起動。<code>{date}</code> <code>{strategy}</code> <code>{erume_kind}</code> <code>{json}</code> が置き換わる）。</p>
+  <p>URL・トークンは環境変数（<code>url_env</code>）か git に入らない <code>config/outputs.local.toml</code> に書きます。送れなくても予想と終了コードは変わらず、結果は <code>notify.json</code> と <code>run.log</code> に残ります。同じ日に送れた送り先には二度送りません（<code>once</code>）。一時的に止めるなら <code>NAKAYOSHI_NOTIFY=0</code>。答え合わせの後も送るなら <code>kinds = ["predict", "judge"]</code>。</p>
   <p>手で登録する場合:</p>
   <div class="cb" data-lab="crontab（Linux / macOS）"><pre>CRON_TZ=Asia/Tokyo
 0 6 * * 1-5  /path/to/nakayoshikun/scripts/daily_predict.sh

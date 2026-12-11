@@ -230,7 +230,8 @@ calibrate は `out/calibrate_*.toml`（更新案）と `out/calibrate_*_compare.
 | `config/features.toml` | 入力側の閾値（照合ゲート・材料の時間帯など） | A |
 | `config/sources.toml`・`config/layouts/` | 入力ファイルの名前・列名の対応 | A |
 | `config/source_info.toml` | 入力ごとの取得元（サイト名・URL・ファイル名・いつ出るか）・無いときの扱い・集まり具合の重み・信用度の掛け率（メイン画面と `data_quality` に使う。予想の判定には使わない） | — |
-| `config/outputs.toml` | 書き出す形式・ファイル名・Excel の列見出し・候補不足でも `_DONE` を置くか | B |
+| `config/outputs.toml` | 書き出す形式・ファイル名・Excel の列見出し・候補不足でも `_DONE` を置くか・予想が出たらすぐ配信（`[notify]`） | B |
+| `config/outputs.local.toml` | この PC だけの出力設定（配信先の URL など）。git に入れない | B |
 | `config/holidays.csv` | 東証の休場日（平日分）。`python -m stoppred calendar` が作る。臨時休場は手で足してよい | A |
 | `config/setup.toml` | 一括セットアップの設定（自動実行の時刻・休場日を何年先まで・抽出ロイド君を探す場所・デスクトップのショートカットと終わったあとメイン画面を開くか） | — |
 | `config/collect.local.toml` | この PC だけの上書き（setup が見つけた抽出ロイド君の場所）。git に入れない | — |
@@ -254,6 +255,26 @@ Windows の `.bat` は UTF-8・CRLF で、先頭の `chcp 65001` と `PYTHONUTF8
 
 抽出ロイド君側は、設定「自動取得と営業日」の「時刻ごとのモード」（`trigger_plan`）に `[["05:30", "batch_stop_pre"], ["17:30", "batch_stop"]]` を入れて `python app.py` を起動しておく（またはタスク スケジューラから `python cli.py run --mode batch_stop_pre` と `--mode batch_stop`）。
 erume 側は、朝 6:30 に `node scripts/deliver.mjs --kind morning --from-predictor --wait-min 10 --register --approval-dir logs`、夜 20:00 に `--kind result --from-predictor --wait-min 90 …` を流すと、_DONE / _JUDGED を待って予想記録シート・配信画像を作り、7:00 / 22:00 の一斉配信を登録する（erume の README「仲良し君の予想から自動で配信」）。judge.json には答え合わせの4本値（prev_close・open・high・low・close）も載せ、erume が「一時S高（○円）」などを書くのに使う。
+
+### 予想が出たらすぐ配信する
+
+`config/outputs.toml` の `[notify]` を `enabled = true` にすると、予想を書き終えて `_DONE` を置いた直後に、
+`[[notify.targets]]` に並べた送り先へすぐ送る（6:30 の erume の待ちを待たない）。答え合わせの後も送るなら `kinds = ["predict", "judge"]`。
+
+| type | 送るもの |
+| --- | --- |
+| `discord` | Discord の Webhook に、上位の銘柄（方向ごとに `top` 件）を文字で |
+| `slack` | Slack の Incoming Webhook に、同じ文字を |
+| `webhook` | 任意の URL に JSON（文字 `text` と predict.json の中身 `payload`） |
+| `command` | 任意のコマンドを起動（例: erume の `deliver.mjs`。`{date}` `{strategy}` `{erume_kind}` `{json}` などが置き換わる） |
+
+- URL・トークンは `outputs.toml` に書かない。環境変数（`url_env` にその名前）か、git に入らない `config/outputs.local.toml` に `[notify]` ごと書く（`outputs.toml` に重なる）。
+- 送り先ごとに `strategies`・`kinds` で絞れる（erume は `strategies = ["stop_next_day"]` など）。
+- 送れなくても予想・`_DONE`・終了コードは変わらない。結果は `out/日付/パターン/notify.json` と `run.log` に残る。
+- 同じ日・同じパターンで送れた送り先には、流し直しても二度送らない（`once = true`）。一時的に止めるなら環境変数 `NAKAYOSHI_NOTIFY=0`。
+- 止まった日（`_DONE` なし）は送らない。`on_fail = true` なら「止まりました（終了コード）」を送る。
+- erume の起動と Discord を両方使う見本は `config/outputs.local.toml.example`（`config/outputs.local.toml` にコピーして erume の場所を直し、Discord の URL を環境変数 `NAKAYOSHI_DISCORD_WEBHOOK` に入れる）。
+- erume をすぐ起動しても、すぐ配信するか 7:00 の一斉配信に登録するかは erume 側の設定しだい。
 
 登録は一括セットアップ（1章）がやる。時刻は `config/setup.toml` の `[schedule]`（変えたら setup をもう一度）。
 Windows はタスク スケジューラ（「タスク スケジューラ ライブラリ」の「仲良し君 …」）、macOS / Linux は crontab の

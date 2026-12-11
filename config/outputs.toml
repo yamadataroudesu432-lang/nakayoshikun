@@ -57,3 +57,48 @@ low = "安値"
 [labels]
 up = "S高"
 down = "S安"
+
+# ---------------------------------------------------------------------------
+# 予想が出たらすぐ配信（B）。stoppred/writers/notify.py。
+# status が _DONE（答え合わせなら _JUDGED）を置いた直後に、下の送り先へすぐ送る。送れなくても予想そのものは変わらない。
+# 結果は out/日付/パターン/notify.json と run.log に残る。一時的に止めるなら環境変数 NAKAYOSHI_NOTIFY=0。
+# URL・トークンはこのファイルに書かない。環境変数（url_env にその名前を書く）か、
+# config/outputs.local.toml（git に入らない。この PC だけ）に [notify] ごと書いて上書きする。
+[notify]
+enabled = false               # true で有効
+kinds = ["predict"]           # 答え合わせの後もすぐ送るなら ["predict", "judge"]
+strategies = []               # 空なら全部（stop_next_day・hold_1week・long_term）。例 ["stop_next_day"]
+on_fail = false               # true なら止まったとき（_DONE なし）も「止まった」と送る
+once = true                   # 同じ日・同じパターンで送れた送り先には、流し直しても二度送らない
+top = 10                      # 文字の通知に載せる銘柄数（方向ごと）
+timeout_sec = 15
+
+# 送り先はいくつでも書ける（[[notify.targets]] を並べる）。type は discord / slack / webhook / command。
+# 送り先ごとに kinds・strategies・enabled を書けば、その送り先だけ絞れる（例 erume は strategies = ["stop_next_day"]）。
+# 例1: Discord（サーバー設定 → 連携サービス → ウェブフック で作った URL を環境変数に入れる）
+# [[notify.targets]]
+# name = "discord"
+# type = "discord"
+# url_env = "NAKAYOSHI_DISCORD_WEBHOOK"
+#
+# 例2: Slack の Incoming Webhook
+# [[notify.targets]]
+# name = "slack"
+# type = "slack"
+# url_env = "NAKAYOSHI_SLACK_WEBHOOK"
+#
+# 例3: 任意の URL に JSON（text と predict.json の中身 payload）
+# [[notify.targets]]
+# name = "webhook"
+# type = "webhook"
+# url_env = "NAKAYOSHI_WEBHOOK_URL"
+#
+# 例4: erume などのコマンドをすぐ起動する（{date} {strategy} {kind} {erume_kind} {out_dir} {json} {root} が置き換わる。
+#      環境変数 NAKAYOSHI_DATE なども渡す）。wait = false なら起動だけして待たない（出力は notify_command.log）。
+# [[notify.targets]]
+# name = "erume"
+# type = "command"
+# command = ["node", "scripts/deliver.mjs", "--kind", "{erume_kind}", "--from-predictor", "--wait-min", "0"]
+# cwd = "C:/Users/User/Desktop/erume"
+# wait = false
+# strategies = ["stop_next_day"]

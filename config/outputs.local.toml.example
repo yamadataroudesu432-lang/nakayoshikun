@@ -1,0 +1,30 @@
+# 予想が出たらすぐ配信（erume の起動＋Discord）の見本。
+# このファイルを config/outputs.local.toml という名前でコピーし、erume の場所を直して使う（git に入らない）。
+# Discord の Webhook URL は、環境変数 NAKAYOSHI_DISCORD_WEBHOOK に入れる（Windows なら
+#   setx NAKAYOSHI_DISCORD_WEBHOOK "https://discord.com/api/webhooks/..."  を一度実行）。
+# Slack も足すなら下の Slack の区画のコメントを外し、NAKAYOSHI_SLACK_WEBHOOK に URL を入れる。
+
+[notify]
+enabled = true
+kinds = ["predict"]           # 答え合わせの後も送るなら ["predict", "judge"]
+
+# erume を _DONE の直後に起動する（6:30 まで待たない）。stop_next_day だけ。
+# すぐ配信するか 7:00 の一斉配信に登録するかは erume 側の引数・設定しだい。
+[[notify.targets]]
+name = "erume"
+type = "command"
+command = ["node", "scripts/deliver.mjs", "--kind", "{erume_kind}", "--from-predictor", "--wait-min", "0"]
+cwd = "C:/Users/User/Desktop/erume"
+wait = false
+strategies = ["stop_next_day"]
+
+# Discord に上位銘柄を文字で（全部のパターン）
+[[notify.targets]]
+name = "discord"
+type = "discord"
+url_env = "NAKAYOSHI_DISCORD_WEBHOOK"
+
+# [[notify.targets]]
+# name = "slack"
+# type = "slack"
+# url_env = "NAKAYOSHI_SLACK_WEBHOOK"
