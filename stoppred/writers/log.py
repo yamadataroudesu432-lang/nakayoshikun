@@ -23,6 +23,11 @@ def lines(ctx) -> list[str]:
         out.append(f"  {line}")
     if "universe_count" in meta:
         out.append(f"  universe: {meta['universe_count']} 銘柄")
+    dq = meta.get("data_quality")
+    if dq:
+        out.append(f"  データ: レベル {dq['level']}/5（{dq['level_text']}）集まり具合 {dq['coverage']:.0%}"
+                   f" 信用度（目安）{dq['confidence']:.0%}"
+                   + (f" 代用: {'・'.join(dq['substituted'])}" if dq.get("substituted") else ""))
     for g in meta.get("gates", []):
         out.append(f"  {GATE_MARK.get(g.get('status'), '?')} {g.get('name', '')}: {g.get('detail', '')}")
     if ctx.error:

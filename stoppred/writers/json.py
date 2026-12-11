@@ -147,6 +147,9 @@ def payload(ctx) -> dict[str, Any]:
     if ctx.trade_date:
         d["trade_date"] = ctx.trade_date
     d["exit_code"] = ctx.exit_code
+    if ctx.kind == "predict" and (ctx.meta or {}).get("data_quality"):
+        # データの集まり具合・信用度（目安）・代用した入力（core/readiness.py）。項目の追加は契約上自由
+        d["data_quality"] = ctx.meta["data_quality"]
     if ctx.kind == "judge":
         d["summary"] = summary(pred) if len(pred) and "mark" in pred.columns else {}
     return d

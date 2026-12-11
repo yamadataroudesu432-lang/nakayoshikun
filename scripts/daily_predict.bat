@@ -6,6 +6,7 @@ rem Python の出力も UTF-8 にそろえる（out\daily.log が文字化けし
 rem まず collect で抽出ロイド君の取得記録（output\manifest\）から data\raw\<今日>\ を作って _READY を置く。
 rem 「ストップ予想 予想直前」が終わっていなければ最大 30 分待つ（WAIT_MIN で変えられる）。
 rem 手でファイルを置く運用は COLLECT=0（collect を飛ばして _READY だけ待つ）。終了コードは stoppred のもの。
+rem ALLOW_MISSING=1 なら、必須データが足りなくても代用して予想する（predict --allow-missing。信用度が下がる）。
 setlocal
 cd /d "%~dp0.."
 set PYTHONUTF8=1
@@ -35,13 +36,15 @@ goto wait
 rem パターンは STRATEGIES（空白区切り、既定 stop_next_day hold_1week）。終了コードは一番大きいもの。
 rem ログの echo は「>> ファイル」を先に書く（「コード 4>>」と書くと 4 が別の出力先の番号と読まれるため）。
 if "%STRATEGIES%"=="" set STRATEGIES=stop_next_day hold_1week
+set AM=
+if "%ALLOW_MISSING%"=="1" set AM=--allow-missing
 set CODE=0
 for %%s in (%STRATEGIES%) do call :one %%s
 exit /b %CODE%
 
 :one
 >> out\daily.log echo [%date% %time%] predict %D% %1 開始（_READY 待ち %W% 分）
-"%PYTHON%" -m stoppred predict --date %D% --strategy %1 >> out\daily.log 2>&1
+"%PYTHON%" -m stoppred predict --date %D% --strategy %1 %AM% >> out\daily.log 2>&1
 set C=%ERRORLEVEL%
 >> out\daily.log echo [%date% %time%] predict %D% %1 終了コード %C%
 if %C% GTR %CODE% set CODE=%C%

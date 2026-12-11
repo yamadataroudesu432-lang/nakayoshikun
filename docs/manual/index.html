@@ -116,9 +116,9 @@ ol,ul{padding-left:1.4em;margin:0 0 14px}li{margin:3px 0}
 <div class="wrap">
 <nav class="side" id="nav" aria-label="目次">
   <div class="grp"><h4>はじめに</h4>
-    <a href="#overview">概要</a><a href="#quickstart">クイックスタート（一括セットアップ）</a><a href="#gui">メイン画面（main.bat）</a><a href="#daily">毎日の運用</a></div>
+    <a href="#overview">概要</a><a href="#quickstart">クイックスタート（一括セットアップ）</a><a href="#gui">メイン画面（main.bat）</a><a href="#readiness">データの集まり具合と信用度</a><a href="#daily">毎日の運用</a></div>
   <div class="grp"><h4>CLI リファレンス</h4>
-    <a href="#cli">共通オプション</a><a href="#cli-collect">collect</a><a href="#cli-predict">predict</a><a href="#cli-judge">judge</a><a href="#cli-backtest">backtest</a><a href="#cli-calibrate">calibrate</a><a href="#cli-check-layout">check-layout</a><a href="#cli-calendar">calendar</a><a href="#cli-setup">setup</a><a href="#cli-gui">gui</a></div>
+    <a href="#cli">共通オプション</a><a href="#cli-collect">collect</a><a href="#cli-predict">predict</a><a href="#cli-readiness">readiness</a><a href="#cli-judge">judge</a><a href="#cli-backtest">backtest</a><a href="#cli-calibrate">calibrate</a><a href="#cli-check-layout">check-layout</a><a href="#cli-calendar">calendar</a><a href="#cli-setup">setup</a><a href="#cli-gui">gui</a></div>
   <div class="grp"><h4>Python API</h4>
     <a href="#api-predict">api.predict</a><a href="#api-judge">api.judge</a><a href="#api-run">run_predict / RunResult</a></div>
   <div class="grp"><h4>入出力</h4>
@@ -191,18 +191,43 @@ python -m stoppred predict --date 2026-12-08 --dry-run</pre></div>
   <div class="tw"><table class="stack"><thead><tr><th>場所</th><th>中身</th></tr></thead><tbody>
     <tr><td class="k">上</td><td>日付（◀ ▶・今日）と予想パターン。開いたときは今日（休場日なら次の営業日）。</td></tr>
     <tr><td class="k">左</td><td>日付の一覧。入力（<code>_READY</code>）・予想（<code>_DONE</code>）・答え合わせ（<code>_JUDGED</code>）を ✓ 済み／⚠ 警告つき／✗ 止まった（数字は<a href="#exit">終了コード</a>）で並べる。</td></tr>
-    <tr><td class="k">右上のカード</td><td>入力データ（ファイル数・collect した時刻・必須の欠け）、予想（作成時刻・銘柄数・止まった理由と対応）、答え合わせ（◎☆〇× の数と到達率）、毎日の自動実行（登録の有無・次に動く時刻・<code>out/daily.log</code> の最後の結果）。</td></tr>
+    <tr><td class="k">右上のカード</td><td>入力データ（ファイル数・collect した時刻・必須の欠け）、予想（作成時刻・銘柄数・止まった理由と対応・代用したときはレベルと信用度）、答え合わせ（◎☆〇× の数と到達率）、毎日の自動実行（登録の有無・次に動く時刻・<code>out/daily.log</code> の最後の結果）。</td></tr>
+    <tr><td class="k">データの集まり具合</td><td>レベル 0〜5 の目盛りと、今の入力で予想したときの信用度（%）・足りない必須の名前（<a href="#readiness">データの集まり具合と信用度</a>）。</td></tr>
     <tr><td class="k">操作</td><td>朝: ① 入力を集める（<code>collect</code>）② 予想する（<code>predict</code>）「朝の処理をまとめて」。夜: ③ 答え合わせの入力を集める（<code>collect --for judge</code>）④ 答え合わせ（<code>judge</code>）「夜の処理をまとめて」。保守: 較正・休場日カレンダー更新・入力の検査（<code>check-layout</code>）・セットアップ。「まとめて」は<a href="#auto">自動実行</a>のスクリプトと同じ並び。</td></tr>
-    <tr><td class="k">タブ</td><td>提供スペース（predict.json／judge.json から提供スペースと同じ列で描いた見本）・予想の一覧（全列）・実行ログ・run.log・入力ファイル（collect.json の中身とファイル一覧）・画像・自動実行の記録（daily.log・setup.log・登録状況）。</td></tr>
+    <tr><td class="k">タブ</td><td>提供スペース（predict.json／judge.json から提供スペースと同じ列で描いた見本）・足りないデータ（入力ごとの取得元のサイト名・URL・ファイル名・いつ出るか・無いときの扱い。ダブルクリックで取得元のページを開く）・予想の一覧（全列）・実行ログ・run.log・入力ファイル（collect.json の中身とファイル一覧）・画像・自動実行の記録（daily.log・setup.log・登録状況）。</td></tr>
   </tbody></table></div>
   <ul>
+    <li>ボタン・チェック・カード・タブ・表の列見出しにカーソルを合わせて少し待つと、何をするものかの説明が出ます（文は <code>stoppred/gui/state.py</code> の <code>HELP</code>）。</li>
     <li>ボタンは <code>python -m stoppred …</code> を別に流すだけなので、コマンドで流したときと同じファイルができます。流した出力は「実行ログ」タブと <code>out/gui.log</code> に残ります。</li>
-    <li>「試し実行」は <code>--dry-run</code>、「警告も停止扱い」は <code>--strict</code>、「手で置いたフォルダも集め直す」は collect の <code>--force</code>、「最大○分待つ」は collect の <code>--wait-min</code>（既定 0 = 待たない）。</li>
+    <li>「足りなくても代用して予想する」（既定で印あり。<code>config/gui.toml</code> の <code>allow_missing</code>）は predict の <code>--allow-missing</code>、「試し実行」は <code>--dry-run</code>、「警告も停止扱い」は <code>--strict</code>（代用と一緒には使えない）、「手で置いたフォルダも集め直す」は collect の <code>--force</code>、「最大○分待つ」は collect の <code>--wait-min</code>（既定 0 = 待たない）。</li>
     <li>1週間保有（hold_1week）の「④ 答え合わせ」は、表示している日の予想を5営業日目の終値で答え合わせします（judge に5営業日目の日付を渡す）。</li>
     <li>開いているあいだも数秒ごとに読み直すので、6:00・19:00 の自動実行の結果もそのまま映ります（画面を閉じていても自動実行は動く）。</li>
     <li>配信する画像そのものは erume が作ります。erume の画像も「画像」タブで見るなら <code>config/gui.toml</code> の <code>image_dirs</code> にそのフォルダを書きます。</li>
   </ul>
   <div class="note"><b>Excel は閉じる</b><code>predict.xlsx</code> や入力ファイルを Excel で開いたままにすると、次の予想・collect が書き換えられず「アクセスが拒否されました」で止まります。見たら閉じてください。メイン画面が開けないときの原因は <code>out/gui_error.log</code> に残ります。</div>
+</section>
+
+<section id="readiness">
+  <h2>データの集まり具合と信用度</h2>
+  <p class="lead">メイン画面の「データの集まり具合」と「足りないデータ」タブ、<a href="#cli-readiness"><code>readiness</code></a> コマンドは、<code>data/raw/&lt;予想する日&gt;/</code> のファイルを見て次の3つを出します。</p>
+  <div class="tw"><table class="stack"><thead><tr><th>項目</th><th>意味</th></tr></thead><tbody>
+    <tr><td class="k">レベル</td><td>5 全部そろった／4 必須はそろった（推奨の一部が無い）／3 必須の一部を代用・信用度 70% 以上／2 代用・40〜70%／1 代用・40% 未満／0 予想できない（当日の終値の元がどれも無い）。</td></tr>
+    <tr><td class="k">信用度（%）</td><td>全部そろったときの予想と同じ銘柄がどれだけ残るかの目安。<b>当たる確率ではありません</b>。足りない入力ごとの掛け率（<code>keep</code>）を掛けたもの。</td></tr>
+    <tr><td class="k">集まり具合（%）</td><td>重み（<code>weight</code>）付きで、そろっている入力の割合。</td></tr>
+  </tbody></table></div>
+  <p>掛け率は、全部そろっている過去の7日（10/29〜12/10）で入力を1つずつ抜いて予想し直し、20銘柄のうち同じ銘柄が残った割合の平均です（<code>python -m stoppred.tools.measure_confidence --raw-root &lt;日付フォルダの親&gt; --write</code> で測り直して書き込む）。2026-12-11 の計測では、当日の4本値（JPX株価・日報）が両方無いと 19%、夜間PTSが無いと 48%、日中PTSが無いと 88%、東証の空売り規制が無いと 80%、ほかはほぼ 100%。◎＋☆の到達率は全部そろって 20%、当日の4本値を JAX ナイトから作ると 9%、夜間PTSなしで 16% でした。</p>
+  <p>まだ予想していない日は「ファイルがあるか」と PTS のファイル名の日付だけで見積もります。予想を流したあと入力が変わっていなければ、予想で実際に使った値（<code>predict.json</code> の <code>data_quality</code>）を出します。取得元・無いときの扱い・重み・掛け率は <code>config/source_info.toml</code>。</p>
+  <h3>足りなくても代用して予想する</h3>
+  <p><code>predict --allow-missing</code>（メイン画面の「足りなくても代用して予想する」）は、必須の入力が無い・別の日のものしか無い・中身が読めないときも止めずに、代わりのもので済ませて予想します（<code>_READY</code> が無くても流す）。どれを代用したか・理由・レベル・信用度は <code>predict.json</code> の <code>data_quality</code>、<code>status.json</code>、<code>run.log</code> に残ります。</p>
+  <div class="tw"><table class="stack"><thead><tr><th>足りない入力</th><th>代わり</th></tr></thead><tbody>
+    <tr><td class="k">当日の4本値（JPX株価）</td><td>jpx 日報（今までどおり）。それも無ければ JAX 全銘柄_ナイトの基準値段（＝当日終値）を終値、日中PTSの前日終値を前日終値にする（高値・安値が分からないので一時ストップは見ない）。</td></tr>
+    <tr><td class="k">翌営業日の値幅表</td><td>デイが無ければナイト（今までどおり）。どちらも無ければ当日の終値から東証の値幅表で計算する（値幅拡大・権利落ちの銘柄はずれる）。</td></tr>
+    <tr><td class="k">夜間PTS</td><td>夜間の約定なしとして扱い、日中PTSで判定する（v3.4 と同じ）。</td></tr>
+    <tr><td class="k">日中PTS</td><td>日中PTSなしとして扱う（夜間PTSだけで判定）。</td></tr>
+    <tr><td class="k">空売り規制</td><td>抵触なしとして扱う（条件④が付かない）。</td></tr>
+    <tr><td class="k">推奨の入力</td><td>今までどおり無いものとして続ける。</td></tr>
+  </tbody></table></div>
+  <div class="note"><b>自動実行は今までどおり</b>毎朝 6:00 の <code>daily_predict</code> は、足りなければ止まります。代用して出すなら環境変数 <code>ALLOW_MISSING=1</code> を付けます（<a href="#auto">自動実行</a>）。</div>
 </section>
 
 <section id="daily">
@@ -257,7 +282,7 @@ python -m stoppred predict --date 2026-12-08 --dry-run</pre></div>
 
 <section id="cli-predict">
   <h3>predict</h3>
-  <div class="sig"><span class="badge">CLI</span>python -m stoppred predict --date YYYY-MM-DD [--raw DIR] [--n 10] [--dry-run] [--strict]</div>
+  <div class="sig"><span class="badge">CLI</span>python -m stoppred predict --date YYYY-MM-DD [--raw DIR] [--n 10] [--dry-run] [--strict | --allow-missing]</div>
   <p>前営業日の東証確定値・夜間PTS・規制・材料から、予想する日のストップ高10・ストップ安10を作ります。</p>
   <div class="tw"><table><thead><tr><th>パラメータ</th><th>既定</th><th>説明</th></tr></thead><tbody>
     <tr><td class="k">--date <span class="rq">必須</span><span class="ty">YYYY-MM-DD</span></td><td>—</td><td>予想する日。</td></tr>
@@ -265,6 +290,7 @@ python -m stoppred predict --date 2026-12-08 --dry-run</pre></div>
     <tr><td class="k">--n<span class="ty">int</span></td><td class="k">10</td><td>各方向の銘柄数（toml の <code>n</code> を上書き）。</td></tr>
     <tr><td class="k">--dry-run<span class="ty">flag</span></td><td>off</td><td>predict.json と同じ中身を画面に出すだけで、ファイルを書かない。</td></tr>
     <tr><td class="k">--strict<span class="ty">flag</span></td><td>off</td><td>警告（日付照合・カバー率不足）も停止扱いにする。</td></tr>
+    <tr><td class="k">--allow-missing<span class="ty">flag</span></td><td>off</td><td>必須データが足りなくても代用して予想する（<a href="#readiness">代わりの一覧</a>）。<code>--strict</code> とは一緒に使えない。</td></tr>
   </tbody></table></div>
   <p><b>出力</b> <code>out/&lt;date&gt;/&lt;strategy&gt;/</code> に predict.json・predict.xlsx・run.log・status.json、最後に <code>_DONE</code>。<b>終了コード</b> <span class="ex ok">0</span> <span class="ex ng">1</span> <span class="ex ng">2</span> <span class="ex w">3</span> <span class="ex w">4</span> <span class="ex ng">5</span>（<a href="#exit">一覧</a>）。</p>
   <div class="cb" data-lab="shell"><pre>python -m stoppred predict --date 2026-12-08
@@ -275,6 +301,24 @@ python -m stoppred predict --date 2026-12-08 --dry-run</pre></div>
 書き出し: out/2026-12-08/stop_next_day/run.log
 書き出し: out/2026-12-08/stop_next_day/status.json
 書き出し: out/2026-12-08/stop_next_day/_DONE</pre></div>
+</section>
+
+<section id="cli-readiness">
+  <h3>readiness</h3>
+  <div class="sig"><span class="badge">CLI</span>python -m stoppred readiness --date YYYY-MM-DD [--raw DIR] [--json]</div>
+  <p>入力フォルダを見て、<a href="#readiness">データの集まり具合（レベル）と、今予想したときの信用度</a>、足りないデータの取得元（サイト名・URL・ファイル名）を出します。ファイルは書きません。</p>
+  <div class="tw"><table><thead><tr><th>パラメータ</th><th>既定</th><th>説明</th></tr></thead><tbody>
+    <tr><td class="k">--date <span class="rq">必須</span><span class="ty">YYYY-MM-DD</span></td><td>—</td><td>予想する日。</td></tr>
+    <tr><td class="k">--raw<span class="ty">path</span></td><td class="k">data/raw/&lt;date&gt;/</td><td>入力フォルダを直接指定する。</td></tr>
+    <tr><td class="k">--json<span class="ty">flag</span></td><td>off</td><td>JSON で出す（入力ごとの status・files・site・url・file）。</td></tr>
+  </tbody></table></div>
+  <p><b>終了コード</b> <span class="ex ok">0</span> そのまま予想できる <span class="ex w">4</span> 代用すれば予想できる <span class="ex ng">1</span> 予想できない。</p>
+  <div class="cb" data-lab="shell"><pre>python -m stoppred readiness --date 2026-12-04
+2026-12-04 の入力（data/raw/2026-12-04）: レベル 2/5（代用あり・信用度 40〜70%）・集まり具合 76%・信用度 48%　※ _READY が無い（入力を集め終わっていない）
+  ✗ 夜間PTS（Japannext FSA四本値_夜）（必須）: 別の日のファイルしか無い — 相場日 12/03 の分が無い（あるのは 12/02）
+      取得元: ジャパンネクスト証券（Japannext PTS）  https://www.japannext.co.jp/pub_data/fsa_daily_reports/jnx_daily_stock_quotation_NGHT_2026-12-03.csv
+      ファイル名: pts_Japannext_2026-12-03_FSA四本値_夜.csv
+  …</pre></div>
 </section>
 
 <section id="cli-judge">
@@ -452,6 +496,7 @@ python -m stoppred calibrate --records tests/fixtures/records/予想記録.csv -
     <tr><td class="k">warnings <span class="rq">必須</span><span class="ty">string[]</span></td><td>⚠ の内容。例「適時開示のカバー率 2.7%」。</td></tr>
     <tr><td class="k">exit_code<span class="ty">integer</span></td><td>この実行の終了コード。</td></tr>
     <tr><td class="k">stop_high / stop_low <span class="rq">必須</span><span class="ty">Pick[]</span></td><td>S高・S安の予想。順位順。</td></tr>
+    <tr><td class="k">data_quality<span class="ty">object</span></td><td>使ったデータの集まり具合。<code>level</code>（0〜5）・<code>level_text</code>・<code>confidence</code>（信用度 0〜1）・<code>coverage</code>（集まり具合 0〜1）・<code>ready</code>（<code>_READY</code> があったか）・<code>substituted</code>（代用した論理名）・<code>items</code>（足りない・代用した入力ごとの <code>label</code>・<code>status</code>・<code>reason</code>・<code>how</code>・<code>site</code>・<code>url</code>・<code>file</code>）。<a href="#readiness">意味</a>。</td></tr>
   </tbody></table></div>
   <p><b>Pick オブジェクト</b>（すべて必須）</p>
   <div class="tw"><table><thead><tr><th>項目</th><th>型</th><th>説明</th></tr></thead><tbody>
@@ -619,12 +664,13 @@ python -m stoppred calibrate --records tests/fixtures/records/予想記録.csv -
     <tr><td class="k">config/features.toml</td><td>入力側の閾値。照合ゲート（<code>date_match_min = 0.50</code>）、材料の時間帯（前営業日15:00〜当日8:00）、カバー率など</td></tr>
     <tr><td class="k">config/collect.toml</td><td>collect の設定。抽出ロイド君の output の場所（<code>extractor_out</code>。<code>collect.local.toml</code> があればそちらが優先）、使う取得の時間帯（15:30〜8:30）、必須モード、ナイトを固定する時間帯</td></tr>
     <tr><td class="k">config/sources.toml</td><td>論理名（quote_today・limit_master・pts_night など）ごとのファイル名パターン</td></tr>
+    <tr><td class="k">config/source_info.toml</td><td>論理名ごとの取得元（サイト名・URL・ファイル名・いつ出るか）・無いときの扱い・集まり具合の重み（<code>weight</code>）・信用度の掛け率（<code>keep</code>）。メイン画面と <code>data_quality</code> に使い、予想の判定には使わない</td></tr>
     <tr><td class="k">config/layouts/*.toml</td><td>列名の別名。レイアウトが変わったらここに足す</td></tr>
     <tr><td class="k">config/material_keywords.toml</td><td>好材料・悪材料のキーワード辞書</td></tr>
     <tr><td class="k">config/holidays.csv</td><td>東証休場日（平日分、今年と来年）。<code>calendar</code> が作る。UTF-8 BOM付きなので Excel で開いても化けない。臨時休場は手で足してよい</td></tr>
     <tr><td class="k">config/setup.toml</td><td>一括セットアップの設定。自動実行の時刻（予想 06:00・答え合わせ 19:00・較正 土曜 09:00）、スリープ解除、休場日を何年先まで、抽出ロイド君を探す場所、デスクトップのショートカットと終わったあとメイン画面を開くか（<code>[gui]</code>）</td></tr>
     <tr><td class="k">config/collect.local.toml</td><td>この PC だけの上書き（setup が見つけた抽出ロイド君の場所）。git に入れない</td></tr>
-    <tr><td class="k">config/gui.toml</td><td>メイン画面の設定。「画像」タブで見るフォルダ（<code>image_dirs</code>、既定は空）。無くても動く</td></tr>
+    <tr><td class="k">config/gui.toml</td><td>メイン画面の設定。「画像」タブで見るフォルダ（<code>image_dirs</code>、既定は空）、「足りなくても代用して予想する」の最初の状態（<code>allow_missing</code>、既定 true）。無くても動く</td></tr>
   </tbody></table></div>
 </section>
 
@@ -695,6 +741,7 @@ python -m stoppred calibrate --records tests/fixtures/records/予想記録.csv -
     <tr><td class="k">WAIT_MIN</td><td class="k">30</td><td>朝の collect と <code>_READY</code> を待つ分数。</td></tr>
     <tr><td class="k">JUDGE_WAIT_MIN</td><td class="k">150</td><td>夜の collect が jpxquote を待つ分数。</td></tr>
     <tr><td class="k">COLLECT</td><td class="k">1</td><td>0 にすると collect を飛ばす（手で置く運用。<code>_READY</code> だけ待つ）。</td></tr>
+    <tr><td class="k">ALLOW_MISSING</td><td class="k">0</td><td>1 にすると、必須データが足りなくても代用して予想する（<code>predict --allow-missing</code>）。</td></tr>
     <tr><td class="k">PYTHON</td><td class="k">.venv の Python</td><td>使う Python（<code>.venv</code> が無ければ <code>python3</code>／Windows は <code>python</code>）。</td></tr>
   </tbody></table></div>
   <p>erume 側は朝 6:30 と夜 20:00 に <code>deliver.mjs --from-predictor</code> を流すと、<code>_DONE</code>／<code>_JUDGED</code> を待って予想記録シートと配信画像を作り、7:00／22:00 の配信を登録します（erume の README「仲良し君の予想から自動で配信」）。</p>

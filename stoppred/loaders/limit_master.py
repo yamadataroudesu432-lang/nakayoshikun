@@ -74,6 +74,11 @@ def _choose(ctx, logical: str):
             ctx.gate("limit_master:choose", "ok", f"デイが無いのでナイト {cands[0][1].name} を使う")
         return cands[0]
     closes = _closes(ctx)
+    if not closes and getattr(ctx, "allow_missing", False):
+        # 代用して予想するとき（当日の4本値が無い）: ナイトは夜に取っても朝に取っても基準値段＝当日終値（翌営業日用）
+        ctx.warnings.append("[limit_master] 比べる jpxquote・日報が無いので、翌営業日用のナイトを使う（代用して予想）")
+        ctx.gate("limit_master:choose", "warn", "比べる終値なし → ナイト（代用して予想）")
+        return cands[1]
     if not closes:
         ctx.warnings.append("[limit_master] デイとナイトの両方があるが、比べる jpxquote・日報が無いのでデイを使う")
         ctx.gate("limit_master:choose", "warn", "比べる終値なし → デイ")

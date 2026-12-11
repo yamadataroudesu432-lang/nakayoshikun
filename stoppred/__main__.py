@@ -1,6 +1,7 @@
 """コマンドの入口（B）。設計書 10章。
 
-  python -m stoppred predict  --date 2026-12-08 [--raw DIR] [--n 10] [--dry-run] [--strict]
+  python -m stoppred predict  --date 2026-12-08 [--raw DIR] [--n 10] [--dry-run] [--strict | --allow-missing]
+  python -m stoppred readiness --date 2026-12-08 [--raw DIR] [--json]（入力の集まり具合と信用度の目安）
   python -m stoppred judge    --date 2026-12-08 [--raw DIR] [--dry-run]
   python -m stoppred backtest --from 2026-12-01 --to 2026-12-31
   python -m stoppred calibrate [--from D1] [--to D2]
@@ -40,8 +41,17 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--raw", default=None, help="入力フォルダ（既定は data/raw/<date>/）")
     p.add_argument("--n", type=int, default=None, help="各方向の銘柄数")
     p.add_argument("--dry-run", action="store_true", help="画面に出すだけでファイルを書かない")
-    p.add_argument("--strict", action="store_true", help="警告も停止扱いにする")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--strict", action="store_true", help="警告も停止扱いにする")
+    g.add_argument("--allow-missing", action="store_true",
+                   help="必須データが足りなくても代用して予想する（信用度が下がる。中身は predict.json の data_quality）")
     _common(p)
+
+    p = sub.add_parser("readiness", help="入力データの集まり具合と、今予想したときの信用度（目安）を出す")
+    p.add_argument("--date", required=True, help="予想する日 YYYY-MM-DD")
+    p.add_argument("--raw", default=None, help="入力フォルダ（既定は data/raw/<date>/）")
+    p.add_argument("--json", action="store_true", help="JSON で出す")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
     p = sub.add_parser("judge", help="答え合わせ（当日15:30以降）")
     p.add_argument("--date", required=True)
@@ -121,11 +131,44 @@ def _print_payload(d: dict | None) -> None:
 def cmd_predict(args) -> int:
     from stoppred.api import run_predict
     res = run_predict(args.date, args.strategy, args.raw, root=_root(args), out_root=args.out,
-                      n=args.n, strict=args.strict, write=not args.dry_run)
+                      n=args.n, strict=args.strict, write=not args.dry_run, allow_missing=args.allow_missing)
     if args.dry_run:
         _print_payload(res.payload)
     _report(res)
     return res.exit_code
+
+
+def cmd_readiness(args) -> int:
+    """終了コード: 0 そのまま予想できる / 4 代用すれば予想できる / 1 予想できない。"""
+    from stoppred.core.calendar import Calendar, to_date
+    from stoppred.core.readiness import assess
+    root = _root(args)
+    t = to_date(args.date)
+    cal = Calendar.load(root / "config" / "holidays.csv")
+    raw = Path(args.raw) if args.raw else root / "data" / "raw" / t.isoformat()
+    r = assess(raw, t, root, cal=cal)
+
+    def fill(text) -> str:                       # source_info.toml の <相場日> を実際の日付に
+        text = str(text or "")
+        return text.replace("<相場日>", r.trade_date.isoformat()) if r.trade_date else text
+    if args.json:
+        print(json.dumps({"target_date": t.isoformat(), "raw": str(raw), "level": r.level,
+                          "level_text": r.level_text, "coverage": r.coverage, "confidence": r.confidence,
+                          "can_predict": r.can_predict, "can_substitute": r.can_substitute, "note": r.note,
+                          "inputs": [{"logical": x.logical, "label": x.label, "required": x.required,
+                                      "status": x.status, "files": x.files, "note": x.note,
+                                      "site": x.info.get("site", ""), "url": fill(x.info.get("url")),
+                                      "file": fill(x.info.get("file"))} for x in r.rows]},
+                         ensure_ascii=False, indent=2))
+    else:
+        print(f"{t} の入力（{raw}）: {r.summary()}" + (f"　※ {r.note}" if r.note else ""))
+        for x in r.rows:
+            print(f"  {x.mark} {x.label}（{'必須' if x.required else '推奨'}）: {x.status_text}"
+                  + (f" — {x.note}" if x.note else ""))
+            if x.status != "ok":
+                print(f"      取得元: {x.info.get('site', '')}  {fill(x.info.get('url'))}")
+                print(f"      ファイル名: {fill(x.info.get('file'))}")
+    return 0 if r.can_predict else (4 if r.can_substitute else 1)
 
 
 def cmd_judge(args) -> int:
@@ -227,7 +270,7 @@ def cmd_gui(args) -> int:
     return gui_main(_root(args), args.date)
 
 
-COMMANDS = {"predict": cmd_predict, "judge": cmd_judge, "backtest": cmd_backtest,
+COMMANDS = {"predict": cmd_predict, "readiness": cmd_readiness, "judge": cmd_judge, "backtest": cmd_backtest,
             "calibrate": cmd_calibrate, "check-layout": cmd_check_layout, "collect": cmd_collect,
             "calendar": cmd_calendar, "setup": cmd_setup, "gui": cmd_gui}
 

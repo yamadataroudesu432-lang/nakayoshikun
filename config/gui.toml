@@ -5,3 +5,8 @@
 # 例: erume の配信画像を見るなら image_dirs = ["C:/Users/User/Desktop/erume/input/images"]
 #     （\ ではなく / で書く。このフォルダからの相対でも書ける）
 image_dirs = []
+
+# 「足りなくても代用して予想する」の最初の状態。true なら、必須のデータが足りない・別の日のものしか無いときも
+# 止めずに代わりのもので予想する（predict --allow-missing。どれを代用したかと信用度は predict.json に残る）。
+# 毎朝の自動実行（scripts/daily_predict）はこの設定を見ない（ALLOW_MISSING=1 のときだけ代用する）。
+allow_missing = true

@@ -3,9 +3,11 @@
   上:   日付（◀ ▶ 今日）・パターン
   左:   日付の一覧（入力 _READY・予想 _DONE・答え合わせ _JUDGED の印）
   右上: 状態のカード4枚（入力データ・予想・答え合わせ・自動実行）
+  その下: データの集まり具合（レベル 0〜5・今予想したときの信用度 %。core/readiness.py）
   右中: 操作ボタン（朝・夜・保守）。押すと `python -m stoppred …` を別プロセスで流す
-  右下: タブ（提供スペースの見本・予想の一覧・実行ログ・run.log・入力ファイル・画像・自動実行の記録）
+  右下: タブ（提供スペースの見本・足りないデータ・予想の一覧・実行ログ・run.log・入力ファイル・画像・自動実行の記録）
 
+ボタン・項目・タブ・列にカーソルを合わせると説明が出る（文は state.HELP）。
 ボタンで流したコマンドの出力は「実行ログ」タブと out/gui.log に残る。
 """
 from __future__ import annotations
@@ -18,9 +20,10 @@ import subprocess
 import sys
 import threading
 import traceback
+import webbrowser
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import tkinter as tk
 from tkinter import font as tkfont
@@ -152,6 +155,112 @@ class Runner:
 # ---------------------------------------------------------------------------
 # 画面
 # ---------------------------------------------------------------------------
+class Tooltip:
+    """カーソルを合わせて少し待つと出る説明。text は文字か、イベントを受けて文字を返す関数（タブ・列見出し用）。
+
+    recursive=True なら中の部品にも付ける（カードのように部品が重なっていても、外に出るまで消えない）。
+    先に説明を付けた部品（ボタンなど）はそのまま残す。
+    """
+    owned: set[str] = set()
+
+    def __init__(self, widget: tk.Misc, text: str | Callable[[Any], str], *, wrap: int = 420, delay: int = 450,
+                 recursive: bool = False):
+        self.w = widget
+        self.text = text
+        self.wrap = wrap
+        self.delay = delay
+        self.tip: tk.Toplevel | None = None
+        self.after_id: str | None = None
+        self.cur = ""
+        for t in self._targets(widget, recursive):
+            t.bind("<Enter>", self._motion, add="+")
+            t.bind("<Motion>", self._motion, add="+")
+            t.bind("<Leave>", self._leave, add="+")
+            t.bind("<ButtonPress>", lambda _e: self.hide(), add="+")
+            t.bind("<MouseWheel>", lambda _e: self.hide(), add="+")
+            Tooltip.owned.add(str(t))
+
+    @staticmethod
+    def _targets(w: tk.Misc, recursive: bool) -> list[tk.Misc]:
+        out = [w]
+        if recursive:
+            for c in w.winfo_children():
+                if str(c) in Tooltip.owned:
+                    continue
+                out += Tooltip._targets(c, True)
+        return out
+
+    def _text_at(self, e: Any) -> str:
+        try:
+            t = self.text(e) if callable(self.text) else self.text
+        except tk.TclError:
+            t = ""
+        return t or ""
+
+    def _motion(self, e: Any) -> None:
+        t = self._text_at(e)
+        if t != self.cur:
+            self.hide()
+            self.cur = t
+        if not t or self.tip is not None or self.after_id is not None:
+            return
+        self.after_id = self.w.after(self.delay, self.show)
+
+    def _leave(self, _e: Any) -> None:
+        self.w.after(20, self._check_leave)
+
+    def _check_leave(self) -> None:
+        try:
+            x, y = self.w.winfo_pointerxy()
+            c = self.w.winfo_containing(x, y)
+        except (tk.TclError, KeyError):
+            c = None
+        if c is not None and str(c).startswith(str(self.w)):
+            return                                       # 中の部品に移っただけ
+        self.hide()
+        self.cur = ""
+
+    def show(self) -> None:
+        self.after_id = None
+        if not self.cur or self.tip is not None:
+            return
+        try:
+            x, y = self.w.winfo_pointerxy()
+        except tk.TclError:
+            return
+        tw = tk.Toplevel(self.w)
+        tw.wm_overrideredirect(True)
+        try:
+            tw.wm_attributes("-topmost", True)
+        except tk.TclError:
+            pass
+        lb = tk.Label(tw, text=self.cur, justify="left", background="#FFFDE7", foreground="#202124",
+                      relief="solid", borderwidth=1, wraplength=self.wrap, padx=8, pady=5,
+                      font=getattr(Tooltip, "font", None) or "TkDefaultFont")
+        lb.pack()
+        tw.update_idletasks()
+        w, h = tw.winfo_reqwidth(), tw.winfo_reqheight()
+        sw, sh = tw.winfo_screenwidth(), tw.winfo_screenheight()
+        nx = min(x + 14, sw - w - 4)
+        ny = y + 20 if y + 20 + h < sh - 4 else max(0, y - h - 8)
+        tw.wm_geometry(f"+{max(0, nx)}+{ny}")
+        self.tip = tw
+
+    def hide(self) -> None:
+        if self.after_id is not None:
+            try:
+                self.w.after_cancel(self.after_id)
+            except tk.TclError:
+                pass
+            self.after_id = None
+        if self.tip is not None:
+            try:
+                self.tip.destroy()
+            except tk.TclError:
+                pass
+            self.tip = None
+
+
 class Card:
     """状態のカード（見出し・大きい一行・説明）。"""
 
@@ -201,6 +310,11 @@ class App:
         self._tree_lock = False
         self.raw: S.RawState | None = None
         self.out: S.OutState | None = None
+        self.ready_now = None                            # core.readiness.Readiness（表示中の日）
+        self.ready_pending: tuple | None = None          # 数えている最中の入力フォルダ
+        self.miss_rows: dict[str, Any] = {}
+        self.miss_subs: dict[str, str] = {}
+        self.level_shown: dict[str, Any] | None = None
 
         self._menu()
         self._header()
@@ -232,6 +346,13 @@ class App:
             "base": (ui, 10), "small": (ui, 9), "bold": (ui, 10, "bold"), "card": (ui, 13, "bold"),
             "title": (ui, 16, "bold"), "sub": (ui, 10), "big": (ui, 11, "bold"), "mono": (mono, 10),
         }
+        Tooltip.font = (ui, 10)
+
+    def tip(self, widget: tk.Misc, key: str | Callable[[Any], str], recursive: bool = False) -> tk.Misc:
+        """カーソルを合わせたときの説明を付ける。key は state.HELP のキー（無ければその文字のまま）か関数。"""
+        text = S.HELP.get(key, key) if isinstance(key, str) else key
+        Tooltip(widget, text, wrap=int(440 * self.scale), recursive=recursive)
+        return widget
 
     def _style(self) -> None:
         st = ttk.Style(self.tk)
@@ -293,24 +414,26 @@ class App:
     def _toolbar(self) -> None:
         tb = ttk.Frame(self.tk, padding=(10, 8, 10, 6))
         tb.pack(fill="x")
-        ttk.Label(tb, text="日付", font=self.fonts["bold"]).pack(side="left")
-        ttk.Button(tb, text="◀", width=3, command=lambda: self.move(-1)).pack(side="left", padx=(6, 0))
+        self.tip(ttk.Label(tb, text="日付", font=self.fonts["bold"]), "nav.date").pack(side="left")
+        self.tip(ttk.Button(tb, text="◀", width=3, command=lambda: self.move(-1)), "nav.prev").pack(side="left", padx=(6, 0))
         self.date_var = tk.StringVar(value=self.day.isoformat())
         e = ttk.Entry(tb, textvariable=self.date_var, width=11, font=self.fonts["big"], justify="center")
         e.pack(side="left", padx=2)
         e.bind("<Return>", lambda _e: self.set_day_from_entry())
         e.bind("<FocusOut>", lambda _e: self.set_day_from_entry())
-        ttk.Button(tb, text="▶", width=3, command=lambda: self.move(1)).pack(side="left")
-        ttk.Button(tb, text="今日", command=self.go_today).pack(side="left", padx=(6, 0))
+        self.tip(e, "nav.date")
+        self.tip(ttk.Button(tb, text="▶", width=3, command=lambda: self.move(1)), "nav.next").pack(side="left")
+        self.tip(ttk.Button(tb, text="今日", command=self.go_today), "nav.today").pack(side="left", padx=(6, 0))
         self.day_note = ttk.Label(tb, text="", font=self.fonts["bold"])
         self.day_note.pack(side="left", padx=10)
-        ttk.Button(tb, text="表示を更新", command=lambda: self.refresh(force=True)).pack(side="right")
+        self.tip(ttk.Button(tb, text="表示を更新", command=lambda: self.refresh(force=True)), "nav.refresh").pack(side="right")
         names = [s.name for s in self.strats]
         self.strategy_var = tk.StringVar(value=names[0])
         cb = ttk.Combobox(tb, textvariable=self.strategy_var, values=names, state="readonly", width=16)
         cb.pack(side="right", padx=(4, 12))
         cb.bind("<<ComboboxSelected>>", lambda _e: self.refresh(force=True))
-        ttk.Label(tb, text="予想パターン").pack(side="right")
+        self.tip(cb, "nav.strategy")
+        self.tip(ttk.Label(tb, text="予想パターン"), "nav.strategy").pack(side="right")
 
     def _left(self, body: ttk.Panedwindow) -> None:
         lf = ttk.Labelframe(body, text="日付の一覧", padding=4)
@@ -332,6 +455,7 @@ class App:
         lf.rowconfigure(0, weight=1)
         lf.columnconfigure(0, weight=1)
         tv.bind("<<TreeviewSelect>>", self.on_tree_select)
+        self.tip(tv, self._heading_tip(tv, {c: "list.dates" for c in cols}))
         self.tree = tv
 
     def _right(self, body: ttk.Panedwindow) -> None:
@@ -346,8 +470,37 @@ class App:
         for i, c in enumerate((self.card_raw, self.card_pred, self.card_judge, self.card_auto)):
             c.frame.grid(row=0, column=i, sticky="nsew", padx=(0 if i == 0 else 6, 0))
             cards.columnconfigure(i, weight=1, uniform="card")
+        for c, key in ((self.card_raw, "card.raw"), (self.card_pred, "card.pred"), (self.card_judge, "card.judge"),
+                       (self.card_auto, "card.auto")):
+            self.tip(c.frame, key, recursive=True)
+        self._level_bar(rf)
         self._ops(rf)
         self._tabs(rf)
+
+    def _level_bar(self, parent: ttk.Frame) -> None:
+        """データの集まり具合（レベル 0〜5 の目盛り・今予想したときの信用度・足りないものの要約）。"""
+        bar = tk.Frame(parent, bg="white", highlightbackground="#C9CED6", highlightthickness=1, padx=10, pady=4)
+        bar.pack(fill="x", pady=(0, 6))
+        tk.Label(bar, text="データの集まり具合", bg="white", fg=DIM_FG, font=self.fonts["small"]).grid(
+            row=0, column=0, sticky="w")
+        seg_w, seg_h, gap = int(20 * self.scale), int(14 * self.scale), int(3 * self.scale)
+        self.meter_geom = (seg_w, seg_h, gap)
+        self.meter = tk.Canvas(bar, width=5 * seg_w + 4 * gap + 4, height=seg_h + 2, bg="white", highlightthickness=0)
+        self.meter.grid(row=0, column=1, padx=(8, 10))
+        self.lv_main = tk.Label(bar, text="", bg="white", font=self.fonts["card"])
+        self.lv_main.grid(row=0, column=2, sticky="w")
+        self.lv_conf = tk.Label(bar, text="", bg="white", font=self.fonts["card"])
+        self.lv_conf.grid(row=0, column=3, sticky="w", padx=(16, 0))
+        b = ttk.Button(bar, text="足りないデータを見る", command=lambda: self.nb.select(self.tab_missing))
+        b.grid(row=0, column=5, sticky="e")
+        self.tip(b, "miss.goto")
+        self.lv_detail = tk.Label(bar, text="", bg="white", fg="#333333", font=self.fonts["small"], anchor="w",
+                                  justify="left")
+        self.lv_detail.grid(row=1, column=0, columnspan=6, sticky="ew", pady=(2, 0))
+        bar.columnconfigure(4, weight=1)
+        bar.bind("<Configure>", lambda e: self.lv_detail.configure(wraplength=max(200, e.width - 30)))
+        self.tip(bar, "card.level", recursive=True)
+        self._draw_meter(0, DIM_FG)
 
     def _ops(self, parent: ttk.Frame) -> None:
         self.ops_frame = ttk.Labelframe(parent, text="操作", padding=(8, 4))
@@ -358,6 +511,7 @@ class App:
         def btn(row: int, col: int, text: str, kind: str, style: str = "Op.TButton") -> None:
             b = ttk.Button(lf, text=text, style=style, command=lambda: self.run_job(kind))
             b.grid(row=row, column=col, sticky="ew", padx=3, pady=3)
+            self.tip(b, f"btn.{kind}")
             self.buttons.append(b)
 
         ttk.Label(lf, text="朝", font=self.fonts["bold"]).grid(row=0, column=0, sticky="w", padx=(0, 4))
@@ -375,28 +529,40 @@ class App:
                            ("入力の検査", "check_layout"), ("セットアップ", "setup")):
             b = ttk.Button(mf, text=text, style="Op.TButton", command=lambda k=kind: self.run_job(k))
             b.pack(side="left", padx=3, pady=3, fill="x", expand=True)
+            self.tip(b, f"btn.{kind}")
             self.buttons.append(b)
 
         opt = ttk.Frame(lf)
         opt.grid(row=3, column=0, columnspan=4, sticky="w", pady=(4, 0))
+        opt2 = ttk.Frame(lf)
+        opt2.grid(row=4, column=0, columnspan=4, sticky="w", pady=(2, 0))
+        self.allow_var = tk.BooleanVar(value=bool(self.cfg.get("allow_missing", True)))
         self.dry_var = tk.BooleanVar(value=False)
         self.strict_var = tk.BooleanVar(value=False)
         self.force_var = tk.BooleanVar(value=False)
         self.wait_var = tk.StringVar(value="0")
-        ttk.Checkbutton(opt, text="試し実行（ファイルを書かない）", variable=self.dry_var).pack(side="left")
-        ttk.Checkbutton(opt, text="警告も停止扱い", variable=self.strict_var).pack(side="left", padx=(10, 0))
-        ttk.Checkbutton(opt, text="手で置いたフォルダも集め直す", variable=self.force_var).pack(side="left", padx=(10, 0))
-        ttk.Label(opt, text="取得が終わっていなければ最大").pack(side="left", padx=(12, 2))
-        ttk.Spinbox(opt, from_=0, to=240, increment=10, textvariable=self.wait_var, width=5).pack(side="left")
-        ttk.Label(opt, text="分待つ").pack(side="left", padx=(2, 0))
+        self.tip(ttk.Checkbutton(opt, text="足りなくても代用して予想する（信用度が下がる）", variable=self.allow_var,
+                                 command=self._allow_changed), "opt.allow_missing").pack(side="left")
+        self.strict_chk = ttk.Checkbutton(opt, text="警告も停止扱い", variable=self.strict_var,
+                                          command=self._strict_changed)
+        self.tip(self.strict_chk, "opt.strict").pack(side="left", padx=(10, 0))
+        self.tip(ttk.Checkbutton(opt2, text="試し実行（ファイルを書かない）", variable=self.dry_var),
+                 "opt.dry_run").pack(side="left")
+        self.tip(ttk.Checkbutton(opt2, text="手で置いたフォルダも集め直す", variable=self.force_var),
+                 "opt.force").pack(side="left", padx=(10, 0))
+        self.tip(ttk.Label(opt2, text="取得が終わっていなければ最大"), "opt.wait").pack(side="left", padx=(12, 2))
+        self.tip(ttk.Spinbox(opt2, from_=0, to=240, increment=10, textvariable=self.wait_var, width=5),
+                 "opt.wait").pack(side="left")
+        self.tip(ttk.Label(opt2, text="分待つ"), "opt.wait").pack(side="left", padx=(2, 0))
 
         side = ttk.Frame(lf)
-        side.grid(row=0, column=4, rowspan=4, sticky="nsew", padx=(14, 0))
+        side.grid(row=0, column=4, rowspan=5, sticky="nsew", padx=(14, 0))
         self.stop_btn = ttk.Button(side, text="■ 中止", style="Stop.TButton", command=self.stop_job, state="disabled")
         self.stop_btn.pack(fill="x", pady=(3, 8))
-        ttk.Button(side, text="出力フォルダを開く", command=self.open_out).pack(fill="x", pady=2)
-        ttk.Button(side, text="入力フォルダを開く", command=self.open_raw).pack(fill="x", pady=2)
-        ttk.Button(side, text="Excel で開く", command=self.open_xlsx).pack(fill="x", pady=2)
+        self.tip(self.stop_btn, "btn.stop")
+        self.tip(ttk.Button(side, text="出力フォルダを開く", command=self.open_out), "btn.open_out").pack(fill="x", pady=2)
+        self.tip(ttk.Button(side, text="入力フォルダを開く", command=self.open_raw), "btn.open_raw").pack(fill="x", pady=2)
+        self.tip(ttk.Button(side, text="Excel で開く", command=self.open_xlsx), "btn.open_xlsx").pack(fill="x", pady=2)
         for c in (1, 2, 3):
             lf.columnconfigure(c, weight=1, uniform="op")
 
@@ -404,10 +570,26 @@ class App:
         nb = ttk.Notebook(parent)
         nb.pack(fill="both", expand=True)
         self.nb = nb
+        self.tab_help: list[str] = []
+        _add = nb.add
+
+        def add(frame: tk.Misc, text: str, key: str) -> None:
+            _add(frame, text=text)
+            self.tab_help.append(key)
+
+        def tab_text(e: Any) -> str:
+            if not nb.identify(e.x, e.y):
+                return ""
+            try:
+                i = nb.index(f"@{e.x},{e.y}")
+            except tk.TclError:
+                return ""
+            return S.HELP.get(self.tab_help[i], "") if isinstance(i, int) and i < len(self.tab_help) else ""
+        self.tip(nb, tab_text)
 
         # 提供スペースの見本
         f = ttk.Frame(nb, padding=4)
-        nb.add(f, text="提供スペース")
+        add(f, "提供スペース", "tab.preview")
         self.preview_note = ttk.Label(f, text="", style="Note.TLabel")
         self.preview_note.pack(fill="x")
         cf = ttk.Frame(f)
@@ -421,9 +603,15 @@ class App:
         self._wheel(self.preview)
         self.tab_preview = f
 
+        # 足りないデータ（取得元つき）
+        f = ttk.Frame(nb, padding=4)
+        add(f, "足りないデータ", "tab.missing")
+        self._missing_tab(f)
+        self.tab_missing = f
+
         # 予想の一覧
         f = ttk.Frame(nb, padding=4)
-        nb.add(f, text="予想の一覧")
+        add(f, "予想の一覧", "tab.list")
         cols = [c[0] for c in LIST_COLS]
         tv = ttk.Treeview(f, columns=cols, show="headings")
         for key, title, wdt, anchor in LIST_COLS:
@@ -442,24 +630,25 @@ class App:
         self.list_note.grid(row=2, column=0, columnspan=2, sticky="w", pady=(4, 0))
         f.rowconfigure(0, weight=1)
         f.columnconfigure(0, weight=1)
+        self.tip(tv, self._heading_tip(tv, {k: f"lcol.{k}" for k, *_ in LIST_COLS}))
         self.list = tv
 
         # 実行ログ
         f = ttk.Frame(nb, padding=4)
-        nb.add(f, text="実行ログ")
+        add(f, "実行ログ", "tab.log")
         self.log = self._text(f)
         self.tab_log = f
 
         # run.log
         f = ttk.Frame(nb, padding=4)
-        nb.add(f, text="run.log")
+        add(f, "run.log", "tab.runlog")
         self.runlog_note = ttk.Label(f, text="", style="Note.TLabel")
         self.runlog_note.pack(fill="x")
         self.runlog = self._text(f)
 
         # 入力ファイル
         f = ttk.Frame(nb, padding=4)
-        nb.add(f, text="入力ファイル")
+        add(f, "入力ファイル", "tab.files")
         pw = ttk.Panedwindow(f, orient="vertical")
         pw.pack(fill="both", expand=True)
         top = ttk.Frame(pw)
@@ -485,7 +674,7 @@ class App:
 
         # 画像
         f = ttk.Frame(nb, padding=4)
-        nb.add(f, text="画像")
+        add(f, "画像", "tab.images")
         self.img_note = ttk.Label(f, text="", style="Note.TLabel", justify="left")
         self.img_note.pack(fill="x")
         pw = ttk.Panedwindow(f, orient="horizontal")
@@ -508,15 +697,99 @@ class App:
 
         # 自動実行の記録
         f = ttk.Frame(nb, padding=4)
-        nb.add(f, text="自動実行の記録")
+        add(f, "自動実行の記録", "tab.auto")
         bar = ttk.Frame(f)
         bar.pack(fill="x")
-        ttk.Button(bar, text="登録状況を確認", command=self.check_schedule).pack(side="left")
-        ttk.Button(bar, text="daily.log を開く",
-                   command=lambda: self.open(self.root_dir / "out" / "daily.log")).pack(side="left", padx=4)
-        ttk.Button(bar, text="setup.log を開く",
-                   command=lambda: self.open(self.root_dir / "out" / "setup.log")).pack(side="left")
+        self.tip(ttk.Button(bar, text="登録状況を確認", command=self.check_schedule),
+                 "タスク スケジューラ（macOS・Linux は crontab）に、毎日の自動実行が登録されているか確かめる。").pack(side="left")
+        self.tip(ttk.Button(bar, text="daily.log を開く",
+                            command=lambda: self.open(self.root_dir / "out" / "daily.log")),
+                 "自動実行の記録（out/daily.log）を開く。").pack(side="left", padx=4)
+        self.tip(ttk.Button(bar, text="setup.log を開く",
+                            command=lambda: self.open(self.root_dir / "out" / "setup.log")),
+                 "セットアップの記録（out/setup.log）を開く。").pack(side="left")
         self.auto_text = self._text(f)
+
+    MISS_COLS = [("mark", "", 30, "center"), ("label", "データ", 230, "w"), ("need", "必須", 46, "center"),
+                 ("status", "状態", 210, "w"), ("site", "サイト名", 200, "w"), ("url", "URL", 330, "w"),
+                 ("file", "ファイル名", 280, "w"), ("when", "いつ出る", 260, "w"),
+                 ("how", "無いときの扱い（代用して予想）", 420, "w"), ("keep", "無いと残る", 76, "e")]
+
+    def _missing_tab(self, f: ttk.Frame) -> None:
+        """足りないデータの一覧（取得元のサイト名・URL・ファイル名・いつ出るか・無いときの扱い）。"""
+        bar = ttk.Frame(f)
+        bar.pack(fill="x", pady=(0, 4))
+        for text, cmd, key in (("数え直す", self.recount, "miss.recount"),
+                               ("入力フォルダを開く", self.open_raw, "miss.open_raw"),
+                               ("URL をコピー", self.copy_source_url, "miss.copy_url"),
+                               ("取得元を開く", self.open_source_url, "miss.open_url")):
+            self.tip(ttk.Button(bar, text=text, command=cmd), key).pack(side="right", padx=(6, 0))
+        self.miss_note = ttk.Label(bar, text="", justify="left", font=self.fonts["bold"])
+        self.miss_note.pack(side="left", fill="x", expand=True)
+        self.tip(self.miss_note, "card.level")
+        pw = ttk.Panedwindow(f, orient="horizontal")
+        pw.pack(fill="both", expand=True)
+
+        def place_sash(_e=None) -> None:               # 表が横に長いので、最初だけ右の説明欄の幅を空ける
+            w = pw.winfo_width()
+            if w > 300 and not getattr(self, "_miss_sash", False):
+                self._miss_sash = True
+                pw.after_idle(lambda: pw.sashpos(0, int(w * 0.62)))
+        pw.bind("<Configure>", place_sash)
+        top = ttk.Frame(pw)
+        pw.add(top, weight=3)
+        cols = [c[0] for c in self.MISS_COLS]
+        tv = ttk.Treeview(top, columns=cols, show="headings", selectmode="browse")
+        for key, title, wdt, anchor in self.MISS_COLS:
+            tv.heading(key, text=title)
+            tv.column(key, width=int(wdt * self.scale), anchor=anchor, stretch=False)
+        tv.tag_configure("ng", foreground=NG_FG)
+        tv.tag_configure("warn", foreground=WARN_FG)
+        tv.tag_configure("ok", foreground=OK_FG)
+        ys = ttk.Scrollbar(top, orient="vertical", command=tv.yview)
+        xs = ttk.Scrollbar(top, orient="horizontal", command=tv.xview)
+        tv.configure(yscrollcommand=ys.set, xscrollcommand=xs.set)
+        tv.grid(row=0, column=0, sticky="nsew")
+        ys.grid(row=0, column=1, sticky="ns")
+        xs.grid(row=1, column=0, sticky="ew")
+        top.rowconfigure(0, weight=1)
+        top.columnconfigure(0, weight=1)
+        tv.bind("<<TreeviewSelect>>", lambda _e: self.show_missing_detail())
+        tv.bind("<Double-1>", lambda _e: self.open_source_url())
+        self.tip(tv, self._heading_tip(tv, {k: f"col.{k}" for k, *_ in self.MISS_COLS}, cells=True))
+        self.miss_tv = tv
+        bot = ttk.Frame(pw)
+        pw.add(bot, weight=2)
+        self.miss_detail = self._text(bot, height=8)
+        self.miss_detail.configure(wrap="char", font=self.fonts["base"])
+
+    def _heading_tip(self, tv: ttk.Treeview, keys: dict[str, str], cells: bool = False) -> Callable[[Any], str]:
+        """表の列見出しに説明を出す関数。cells=True なら、欄に収まらない長い文字も全文を出す。"""
+        def text(e: Any) -> str:
+            region = tv.identify_region(e.x, e.y)
+            col = tv.identify_column(e.x)
+            if not col.startswith("#"):
+                return ""
+            try:
+                i = int(col[1:]) - 1
+            except ValueError:
+                return ""
+            shown = list(tv["displaycolumns"])
+            names = list(tv["columns"]) if not shown or shown == ["#all"] else shown
+            if not 0 <= i < len(names):
+                return ""
+            name = names[i]
+            if region == "heading":
+                return S.HELP.get(keys.get(name, ""), "")
+            if cells and region == "cell":
+                item = tv.identify_row(e.y)
+                if not item:
+                    return ""
+                v = str(tv.set(item, name) or "")
+                if len(v) > 18:
+                    return f"{tv.heading(name, 'text') or name}: {v}"
+            return ""
+        return text
 
     def _statusbar(self) -> None:
         sb = ttk.Frame(self.tk, padding=(10, 2, 10, 6))
@@ -682,6 +955,7 @@ class App:
         key = (d, st, raw.signature(), out.signature())
         if self.sig.get("view") != key:
             self.sig["view"] = key
+            self.sig.pop("ready", None)                  # 予想ができたら、レベルを実際に使った値に描き直す
             self.view = S.view_rows(out)
             self._cards(raw, out)
             self.draw_preview()
@@ -690,6 +964,235 @@ class App:
             self._fill_images()
         self._fill_runlog(out)
         self._fill_auto()
+        self._update_readiness()
+
+    # ---- データの集まり具合 ----------------------------------------------
+    def _update_readiness(self) -> None:
+        """表示中の日の入力フォルダを数える。時間がかかることがあるので別スレッドで数え、終わったら描く。"""
+        d = self.day
+        r = S.cached_readiness(self.root_dir, d)
+        if r is not None:
+            if self.sig.get("ready") is not r:
+                self.sig["ready"] = r
+                self._show_readiness(r)
+            return
+        sig = S.raw_signature(self.root_dir, d)
+        if self.ready_pending == sig:
+            return
+        self.ready_pending = sig
+        if self.ready_now is None or self.ready_now.target_date != d:
+            self._show_readiness(None, "数えています…")
+        root, cal, q = self.root_dir, self.cal, self.runner.q
+
+        def work():
+            try:
+                q.put(("readiness", d, S.readiness(root, d, cal), ""))
+            except Exception as e:  # noqa: BLE001
+                q.put(("readiness", d, None, f"数えられなかった: {e}"))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _draw_meter(self, level: int, color: str) -> None:
+        c = self.meter
+        c.delete("all")
+        w, h, gap = self.meter_geom
+        for i in range(5):
+            x = 1 + i * (w + gap)
+            c.create_rectangle(x, 1, x + w, 1 + h, fill=color if i < level else "#E3E6EA", outline="")
+
+    def _show_readiness(self, r: Any, msg: str = "") -> None:
+        self.ready_now = r
+        if r is None:
+            self._draw_meter(0, DIM_FG)
+            self.lv_main.configure(text=msg or "－", fg=DIM_FG)
+            self.lv_conf.configure(text="")
+            self.lv_detail.configure(text="")
+            self._fill_missing(None, msg)
+            return
+        out = self.out
+        try:
+            pm = out.file("predict.json").stat().st_mtime if out and out.predict else None
+        except OSError:
+            pm = None
+        v = S.level_view(r, out.predict if out else None, pm, self.raw.latest if self.raw else 0.0)
+        self.level_shown = v
+        lv, conf = v["level"], v["confidence"]
+        color = S.level_color(lv)
+        self._draw_meter(lv, color)
+        self.lv_main.configure(text=f"レベル {lv} / 5", fg=color)
+        allow = self.allow_var.get()
+        lines = []
+        subst = bool(v["subs"]) or (not r.can_predict)
+        if not r.exists:
+            self.lv_conf.configure(text="信用度 －", fg=DIM_FG)
+            lines.append("入力フォルダがまだ無い。「① 入力を集める」か「朝の処理をまとめて」で作る")
+        elif v["actual"]:
+            self.lv_conf.configure(text=f"この日の予想の信用度 {S.pct(conf)}" + ("（代用あり）" if v["subs"] else ""),
+                                   fg=color)
+        elif r.can_predict:
+            self.lv_conf.configure(text=f"今予想したときの信用度 {S.pct(conf)}", fg=color)
+        elif r.can_substitute and allow:
+            self.lv_conf.configure(text=f"今予想したときの信用度 {S.pct(conf)}（代用あり）", fg=color)
+        elif r.can_substitute:
+            self.lv_conf.configure(text=f"代用すれば信用度 {S.pct(conf)}", fg=WARN_FG)
+        else:
+            self.lv_conf.configure(text="予想できない", fg=NG_FG)
+        if r.exists:
+            head = f"{v['level_text']}・集まり具合 {S.pct(v['coverage'])}"
+            if v["actual"]:
+                head += "・予想を流したときに実際に使った値（入力はそのあと変わっていない）"
+            if r.note:
+                head += f"・{r.note}"
+            lines.append(head)
+            req = [x for x in r.rows if x.required and (x.status in ("missing", "wrongday") or x.logical in v["subs"])]
+            rec = [x for x in r.rows if not x.required and (x.status != "ok" or x.logical in v["subs"])]
+            parts = []
+            if req:
+                parts.append("必須が足りない: " + "・".join(
+                    f"{x.label}（{'読めなかった' if x.logical in v['subs'] and x.status == 'ok' else x.status_text}）"
+                    for x in req))
+            if rec:
+                parts.append(f"推奨が {len(rec)} 件無い")
+            if r.can_predict and not subst:
+                parts.append("そのまま予想できる")
+            elif r.can_predict or r.can_substitute:
+                parts.append("「② 予想する」で代用して予想する" if allow
+                             else "「足りなくても代用して予想する」に印を付けると予想できる（今のままだと止まる）")
+            else:
+                parts.append("当日の終値の元（JPX株価・日報・JAX ナイト・夜間PTS）がどれも無いので予想できない")
+            lines.append("　".join(parts))
+        self.lv_detail.configure(text="\n".join(lines))
+        self._fill_missing(r, subs=v["subs"])
+
+    def _fill_missing(self, r: Any, msg: str = "", subs: dict[str, str] | None = None) -> None:
+        tv = self.miss_tv
+        sel = tv.selection()
+        tv.delete(*tv.get_children())
+        self.miss_rows = {}
+        if r is None:
+            self.miss_note.configure(text=msg)
+            self.set_text(self.miss_detail, "")
+            return
+        info = S.source_info(self.root_dir)
+        meas = info.get("measured", {}) if isinstance(info.get("measured"), dict) else {}
+        trade = r.trade_date
+        v = self.level_shown or {}
+        bad_n = sum(1 for x in r.rows if x.status != "ok" or x.logical in (subs or {}))
+        summ = (f"レベル {v['level']}/5・信用度 {S.pct(v['confidence'])}・集まり具合 {S.pct(v['coverage'])}"
+                if v and r.exists else r.summary())
+        self.miss_note.configure(text=(f"相場日 {trade:%m/%d} の分　" if trade else "") + f"{summ}　"
+                                      + (f"足りない {bad_n} 件" if bad_n else "全部そろっている"))
+        self.miss_basis = (f"信用度は「全部そろったときの予想と同じ銘柄がどれだけ残るか」の目安で、当たる確率ではありません。"
+                           f"足りないデータごとの「無いと残る」を掛けたものです（{meas.get('note', '過去の日で測った値')}）。"
+                           + ("この日は予想を流したときに実際に使った値を出しています。" if v.get("actual") else
+                              "まだ予想していないので、ファイルの有無から見積もった値です（中身が読めないものは流すまで分からない）。"))
+
+        subs = subs or {}
+        self.miss_subs = subs
+
+        def bad(x) -> bool:
+            return x.status in ("missing", "wrongday") or x.logical in subs
+
+        def order(x) -> tuple:
+            if not bad(x) and x.status == "ok":
+                return (3, 0)
+            if x.required and bad(x):
+                return (0, 0)
+            return (1 if x.status != "fallback" else 2, 0 if x.required else 1)
+        rows = sorted(r.rows, key=order)
+        for x in rows:
+            i = x.info or {}
+            status = x.status_text + (f"（{x.note}）" if x.note else "")
+            if x.status == "ok" and x.files:
+                status = f"あり（{x.files[0]}" + (" ほか）" if len(x.files) > 1 else "）")
+            if x.logical in subs and x.status == "ok":
+                status = f"ファイルはあるが読めなかった（{subs[x.logical]}）"
+            keep = i.get("keep")
+            mark = ("✗" if x.required else "⚠") if x.logical in subs and x.status == "ok" else x.mark
+            vals = (mark, x.label, "必須" if x.required else "推奨", status, i.get("site", ""),
+                    S.fill_placeholders(str(i.get("url", "")), trade), S.fill_placeholders(str(i.get("file", "")), trade),
+                    i.get("when", ""), i.get("substitute", ""), S.pct(keep) if keep is not None else "")
+            if not bad(x) and x.status == "ok":
+                tag = "ok"
+            elif x.required and bad(x):
+                tag = "ng"
+            else:
+                tag = "warn"
+            tv.insert("", "end", iid=x.logical, values=vals, tags=(tag,))
+            self.miss_rows[x.logical] = x
+        keep_sel = [i for i in sel if tv.exists(i)]
+        first = next((x.logical for x in rows if bad(x) or x.status != "ok"), rows[0].logical if rows else None)
+        target = keep_sel[0] if keep_sel else first
+        if target:
+            tv.selection_set(target)
+            tv.see(target)
+        self.show_missing_detail()
+
+    def _selected_source(self):
+        sel = self.miss_tv.selection()
+        return self.miss_rows.get(sel[0]) if sel else None
+
+    def show_missing_detail(self) -> None:
+        x = self._selected_source()
+        r = self.ready_now
+        if x is None or r is None:
+            self.set_text(self.miss_detail, "")
+            return
+        i = x.info or {}
+        trade = r.trade_date
+        url = S.fill_placeholders(str(i.get("url", "")), trade)
+        status = x.status_text + (f"（{x.note}）" if x.note else "")
+        subs = getattr(self, "miss_subs", {}) or {}
+        if x.logical in subs and x.status == "ok":
+            status = f"ファイルはあるが読めなかった → 代用した（{subs[x.logical]}）"
+        lines = [f"■ {x.label}　{'必須' if x.required else '推奨'}　{x.mark} {status}",
+                 f"  何に使う　　: {i.get('role', '')}",
+                 f"  取得元　　　: {i.get('site', '')}",
+                 f"  URL　　　　 : {url}",
+                 f"  ファイル名　: {S.fill_placeholders(str(i.get('file', '')), trade)}　（data/raw/{self.day.isoformat()}/ に置かれる）",
+                 f"  いつ出る　　: {i.get('when', '')}",
+                 f"  抽出ロイド君: {i.get('extractor', '')}"]
+        if x.files:
+            lines.append(f"  今あるファイル: {'・'.join(x.files)}")
+        lines.append(f"  無いとき　　: {i.get('substitute', '')}")
+        if i.get("keep") is not None:
+            lines.append(f"  無いと残る　: {S.pct(i.get('keep'))}（これが無いとき、全部そろったときと同じ銘柄が残る割合）")
+        lines += ["", "行をダブルクリックすると取得元のページが開きます。", getattr(self, "miss_basis", "")]
+        self.set_text(self.miss_detail, "\n".join(lines))
+
+    def open_source_url(self) -> None:
+        x = self._selected_source()
+        if x is None:
+            return
+        url = S.fill_placeholders(str((x.info or {}).get("url", "")), self.ready_now.trade_date if self.ready_now else None)
+        if url.startswith(("http://", "https://")):
+            webbrowser.open(url)
+            self.status.configure(text=f"ブラウザで開きました: {url}")
+
+    def copy_source_url(self) -> None:
+        x = self._selected_source()
+        if x is None:
+            return
+        url = S.fill_placeholders(str((x.info or {}).get("url", "")), self.ready_now.trade_date if self.ready_now else None)
+        self.tk.clipboard_clear()
+        self.tk.clipboard_append(url)
+        self.status.configure(text=f"URL をコピーしました: {url}")
+
+    def recount(self) -> None:
+        S.forget_readiness()
+        self.ready_pending = None
+        self.sig.pop("ready", None)
+        self._update_readiness()
+
+    def _allow_changed(self) -> None:
+        if self.allow_var.get() and self.strict_var.get():
+            self.strict_var.set(False)
+        if self.ready_now is not None:
+            self._show_readiness(self.ready_now)
+
+    def _strict_changed(self) -> None:
+        if self.strict_var.get() and self.allow_var.get():
+            self.allow_var.set(False)
+            self._allow_changed()
 
     def _fill_tree(self, rows: list[S.DateRow]) -> None:
         self._tree_lock = True
@@ -766,9 +1269,14 @@ class App:
             nref = sum(1 for r in up + dn if r.get("reference"))
             lines = [f"作成 {S.iso_time(p.get('generated_at'))}・相場日 {p.get('trade_date', '-')}",
                      f"S高 {len(up)}・S安 {len(dn)}（参考 {nref}）・警告 {len(p.get('warnings', []) or [])} 件"]
+            dq = S.quality_text(p)
+            if dq:
+                lines.append(dq)
+            subst = bool((p.get("data_quality") or {}).get("substituted"))
             if code:
                 lines.insert(0, f"終了コード {code}: {S.exit_text(code)}")
-                self.card_pred.set("⚠ 予想あり（_DONE）", WARN_FG, "\n".join(lines))
+            if code or subst:
+                self.card_pred.set("⚠ 予想あり（代用あり）" if subst else "⚠ 予想あり（_DONE）", WARN_FG, "\n".join(lines))
             else:
                 self.card_pred.set("✓ 予想あり（_DONE）", OK_FG, "\n".join(lines))
         elif err and err[0] == "predict":
@@ -920,9 +1428,12 @@ class App:
             return
         src = (out.judge if judged else out.predict) if out else {}
         made = S.iso_time((src or {}).get("generated_at"))
+        dq = S.quality_text((out.predict if out else None) or {})
+        warn = f"\n⚠ {dq}" if dq and ((out.predict or {}).get("data_quality") or {}).get("substituted") else ""
         self.preview_note.configure(
             text=f"{'的中記録' if judged else '予想'}の提供スペースと同じ並びの見本（{self.strategy}・作成 {made}）。"
-                 "配信する画像そのものは erume が作ります。")
+                 "配信する画像そのものは erume が作ります。" + warn,
+            foreground=WARN_FG if warn else DIM_FG)
 
         cols = PREVIEW_JUDGE if judged else PREVIEW_PREDICT
         W = max(cw - 2 * pad, 560)
@@ -1136,7 +1647,7 @@ class App:
         except ValueError:
             wait = 0.0
         return S.Options(dry_run=self.dry_var.get(), strict=self.strict_var.get(), wait_min=wait,
-                         force=self.force_var.get())
+                         force=self.force_var.get(), allow_missing=self.allow_var.get())
 
     def run_job(self, kind: str) -> None:
         if self.runner.running:
@@ -1197,6 +1708,14 @@ class App:
                     self.sched_lines = msg[1]
                     self.sig.pop("auto", None)
                     self._fill_auto()
+                elif kind == "readiness":
+                    if msg[1] == self.day:
+                        if msg[2] is None:                 # 数えられなかった（同じ中身のうちは数え直さない）
+                            self._show_readiness(None, msg[3])
+                        else:
+                            self.ready_pending = None
+                            self.sig["ready"] = msg[2]
+                            self._show_readiness(msg[2])
         except queue.Empty:
             pass
         self.tk.after(100, self._poll_queue)

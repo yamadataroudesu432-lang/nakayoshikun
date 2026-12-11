@@ -38,6 +38,10 @@ def status_dict(ctx) -> dict:
         "warnings": list(ctx.warnings),
         "files": [p.name for p in ctx.written],
     }
+    dq = (ctx.meta or {}).get("data_quality")
+    if dq:
+        d["data_quality"] = {k: dq[k] for k in ("level", "level_text", "coverage", "confidence", "substituted")
+                             if k in dq}
     if ctx.error:
         d["error"] = ctx.error
     return d

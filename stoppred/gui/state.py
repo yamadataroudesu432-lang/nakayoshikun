@@ -551,6 +551,7 @@ class Options:
     strict: bool = False
     wait_min: float = 0
     force: bool = False
+    allow_missing: bool = False     # 足りなくても代用して予想する（predict --allow-missing）
 
 
 def build_job(kind: str, d: date, strategy: str, opts: Options, *, root: Path,
@@ -560,11 +561,14 @@ def build_job(kind: str, d: date, strategy: str, opts: Options, *, root: Path,
     dry = ("--dry-run",) if opts.dry_run else ()
     wait = ("--wait-min", f"{opts.wait_min:g}") if opts.wait_min else ()
     force = ("--force",) if opts.force else ()
-    strict = ("--strict",) if opts.strict else ()
+    # 「代用して予想」と「警告も停止扱い」は一緒に使えない（predict の引数も排他）。代用を優先する
+    strict = ("--strict",) if opts.strict and not opts.allow_missing else ()
+    allow = ("--allow-missing",) if opts.allow_missing else ()
     infos = {s.name: s for s in strategies(root)}
 
     def predict(st: str) -> Step:
-        return Step(f"予想（{st}）", ("predict", "--date", ds, "--strategy", st, *strict, *dry))
+        label = f"予想（{st}" + ("・足りなければ代用" if allow else "") + "）"
+        return Step(label, ("predict", "--date", ds, "--strategy", st, *strict, *allow, *dry))
 
     def collect(purpose: str) -> Step:
         label = "入力を集める" if purpose == "predict" else "答え合わせの入力を集める"
@@ -709,3 +713,201 @@ def schedule_status(root: Path, system: str | None = None, run=None) -> list[str
 __all__ = ["DateRow", "EXIT_TEXT", "OutState", "Options", "RawState", "Step", "build_job", "default_target",
            "find_images", "fmt_pct", "fmt_price", "list_dates", "load_calendar", "out_state", "raw_state",
            "remark", "schedule_status", "settle_date", "shift_business_day", "strategies", "view_rows"]
+
+
+# ---------------------------------------------------------------------------
+# 入力データの集まり具合と信用度（core/readiness.py）。入力フォルダが変わったときだけ数え直す
+# ---------------------------------------------------------------------------
+_READINESS: dict[str, tuple[tuple, Any]] = {}
+
+
+def raw_signature(root: Path, d: date) -> tuple:
+    p = Path(root) / "data" / "raw" / d.isoformat()
+    try:
+        st = p.stat()
+        names = os.listdir(p)
+    except OSError:
+        return (str(p), None)
+    return (str(p), st.st_mtime, len(names), "_READY" in names)
+
+
+def readiness(root: Path, d: date, cal: Calendar | None):
+    """core.readiness.assess の結果。同じフォルダの中身なら前の結果を返す（ファイルが多いと数秒かかるため）。"""
+    from stoppred.core.readiness import assess
+    sig = raw_signature(root, d)
+    hit = _READINESS.get(sig[0])
+    if hit and hit[0] == sig:
+        return hit[1]
+    r = assess(Path(root) / "data" / "raw" / d.isoformat(), d, Path(root), cal=cal)
+    _READINESS[sig[0]] = (sig, r)
+    return r
+
+
+def forget_readiness() -> None:
+    """数え直させる（「数え直す」ボタン）。"""
+    _READINESS.clear()
+
+
+def cached_readiness(root: Path, d: date):
+    """数え直さずに、前の結果があれば返す（無ければ None）。画面を止めないため。"""
+    sig = raw_signature(root, d)
+    hit = _READINESS.get(sig[0])
+    return hit[1] if hit and hit[0] == sig else None
+
+
+def source_info(root: Path) -> dict[str, Any]:
+    """config/source_info.toml（取得元・代用のしかた・掛け率）。"""
+    from stoppred.core.readiness import load_info
+    return load_info(root)
+
+
+def quality_text(predict: dict[str, Any]) -> str:
+    """predict.json の data_quality を1行に（例「データ: レベル 2/5・信用度 48%・代用 夜間PTS・空売り規制（東証の確定分）」）。"""
+    dq = (predict or {}).get("data_quality") or {}
+    if not dq:
+        return ""
+    text = f"データ: レベル {dq.get('level', '－')}/5・信用度 {pct(dq.get('confidence'))}"
+    labels = {i.get("logical"): i.get("label", i.get("logical")) for i in dq.get("items", []) or []}
+    subs = [labels.get(k, k) for k in dq.get("substituted", []) or []]
+    if subs:
+        text += "・代用 " + "・".join(subs)
+    return text
+
+
+def level_view(r: Any, predict: dict[str, Any] | None, pred_mtime: float | None, raw_latest: float) -> dict[str, Any]:
+    """画面に出すレベル・信用度。入力フォルダが予想のあと変わっていなければ、予想で実際に使った値（predict.json の
+    data_quality）を出す。ファイルはあっても中身が読めずに代用した入力は、流してみないと分からないため。"""
+    v = {"level": r.level, "level_text": r.level_text, "confidence": r.confidence, "coverage": r.coverage,
+         "actual": False, "subs": {}}
+    dq = (predict or {}).get("data_quality") or {}
+    if dq and pred_mtime and raw_latest <= pred_mtime + 1:
+        try:
+            v.update(level=int(dq.get("level", r.level)), level_text=str(dq.get("level_text", r.level_text)),
+                     confidence=float(dq.get("confidence", r.confidence)),
+                     coverage=float(dq.get("coverage", r.coverage)), actual=True)
+        except (TypeError, ValueError):
+            return v
+        v["subs"] = {i.get("logical"): str(i.get("reason") or "") for i in dq.get("items", []) or []
+                     if i.get("status") == "substituted"}
+    return v
+
+
+def fill_placeholders(text: str, trade: date | None) -> str:
+    """source_info.toml の <相場日> を実際の日付（YYYY-MM-DD）にする。分からなければそのまま。"""
+    if not text or trade is None:
+        return text or ""
+    return text.replace("<相場日>", trade.isoformat())
+
+
+def level_color(level: int) -> str:
+    return {5: "#1E7B34", 4: "#1E7B34", 3: "#B36B00", 2: "#C0392B", 1: "#C0392B"}.get(level, "#7A7A7A")
+
+
+def pct(v: Any) -> str:
+    try:
+        return f"{float(v) * 100:.0f}%"
+    except (TypeError, ValueError):
+        return "－"
+
+
+# ---------------------------------------------------------------------------
+# カーソルを合わせたときの説明（app.py の Tooltip が使う。キーは画面の部品ごと）
+# ---------------------------------------------------------------------------
+HELP: dict[str, str] = {
+    # 上の帯
+    "nav.prev": "前の営業日を表示する（休場日は飛ばす）。",
+    "nav.next": "次の営業日を表示する（休場日は飛ばす）。",
+    "nav.today": "今日を表示する。休場日なら次の営業日。",
+    "nav.date": "表示する日（予想する日）。YYYY-MM-DD で打って Enter でも移れる。",
+    "nav.strategy": "予想パターン。stop_next_day は翌日のストップ高・安、hold_1week は1週間持つ予想。",
+    "nav.refresh": "フォルダを読み直して表示を新しくする（数秒ごとに自動でも読み直している）。",
+    # 左の一覧
+    "list.dates": "日付ごとの状態。入力＝データが集まったか（_READY）、予想＝予想ができたか（_DONE）、"
+                  "答合せ＝答え合わせが済んだか（_JUDGED）。✓ 済み・⚠ 警告つき・✗ 止まった（数字は終了コード）。"
+                  "クリックするとその日を表示する。",
+    # カード
+    "card.raw": "抽出ロイド君の取得から集めた入力（data/raw/日付/）。_READY は「集め終わった」の合図で、"
+                "これが無いとそのままの予想は止まる。",
+    "card.level": "予想に使うデータがどれだけそろったか。レベル 5＝全部そろった・4＝必須はそろった・"
+                  "3〜1＝必須の一部を代わりのもので済ませる（数字が小さいほど信用度が低い）・0＝予想できない。"
+                  "信用度は、全部そろったときの予想と同じ銘柄がどれだけ残るかの目安（過去7日で測った値。当たる確率ではない）。"
+                  "足りないものは「足りないデータ」タブに取得元つきで出る。",
+    "card.pred": "この日の予想（out/日付/パターン/）。_DONE は「予想を書き終わった」の合図で、erume はこれを見て配信する。"
+                 "代用して予想したときは、使ったデータのレベルと信用度も出る。",
+    "card.judge": "予想の答え合わせ（大引け後）。◎ 終値ストップ・☆ 一時ストップ・〇 方向は当たり・× 外れ。",
+    "card.auto": "Windows のタスク スケジューラ（macOS・Linux は crontab）に登録した毎日の自動実行。"
+                 "画面を閉じていても決まった時刻に動く。",
+    # 操作
+    "btn.collect": "① 抽出ロイド君の取得記録（output/manifest）から、この日の予想に使うファイルを data/raw/日付/ に集めて "
+                   "_READY を置く（python -m stoppred collect）。",
+    "btn.predict": "② 集めたデータから翌営業日のストップ高10・ストップ安10を予想して、predict.json・predict.xlsx と _DONE を書く"
+                   "（python -m stoppred predict）。「足りなくても代用して予想する」に印があれば、足りないデータを代わりのもので済ませる。",
+    "btn.morning": "毎朝の自動実行と同じ並びで、休場日カレンダーの確認 → ① → ② を続けて流す。",
+    "btn.collect_judge": "③ 大引け後の4本値（答え）を data/raw/日付/ に集める（collect --for judge）。",
+    "btn.judge": "④ 予想と大引け後の値段を比べて ◎☆〇× を付け、judge.json・judge.xlsx と _JUDGED を書く（python -m stoppred judge）。",
+    "btn.evening": "毎晩の自動実行と同じ並びで、③ → ④ を続けて流す。",
+    "btn.calibrate": "これまでの予想記録から到達率表の更新案を出す。設定は書き換えない（較正）。",
+    "btn.calendar": "東証の休場日カレンダー（config/holidays.csv）に、まだ入っていない年を足す。",
+    "btn.check_layout": "この日の入力ファイルの列や形が、いつもと変わっていないか調べる（check-layout）。",
+    "btn.setup": "初期設定をもう一度やる（フォルダ・休場日・抽出ロイド君の場所・毎日の自動実行の登録・動作確認）。",
+    "btn.stop": "流している処理を止める。",
+    "btn.open_out": "この日の予想の出力フォルダ（out/日付/パターン/）を開く。",
+    "btn.open_raw": "この日の入力フォルダ（data/raw/日付/）を開く。",
+    "btn.open_xlsx": "この日の予想（または答え合わせ）の Excel を開く。見たら閉じる（開いたままだと次の予想が書けない）。",
+    # 選ぶもの
+    "opt.allow_missing": "必須のデータが足りない・別の日のものしか無いときも止めずに、代わりのもので予想する"
+                         "（夜間PTSが無ければ日中PTSで判定、など）。どれを代わりにしたかと信用度は予想に残る。"
+                         "印を外すと、足りないときは今までどおり止まる。",
+    "opt.dry_run": "ファイルを書かずに、何ができるかだけ見る（--dry-run）。",
+    "opt.strict": "警告が1つでもあれば止める（--strict）。「足りなくても代用して予想する」と一緒には使えない。",
+    "opt.force": "手で置いたフォルダ（collect.json が無い）も、抽出ロイド君の取得から集め直す（collect --force）。",
+    "opt.wait": "抽出ロイド君の取得がまだ終わっていなければ、最大この分数だけ待つ（collect --wait-min）。0 は待たない。",
+    # タブ
+    "tab.preview": "提供スペースと同じ列で描いた予想の見本。答え合わせ後は結果つき。配信する画像そのものは erume が作る。",
+    "tab.missing": "予想に使うデータの一覧。足りないものは、取得元のサイト名・URL・ファイル名・いつ出るか・無いときの扱いを出す。"
+                   "ダブルクリックで取得元のページを開く。",
+    "tab.list": "予想した銘柄の全部の列（条件・r・到達率見積りなど）。",
+    "tab.log": "この画面から流したコマンドの出力（out/gui.log にも残る）。",
+    "tab.runlog": "予想・答え合わせの記録（out/日付/パターン/run.log）。使ったファイル・各チェックの結果・代用した中身が出る。",
+    "tab.files": "入力フォルダにあるファイルと、collect が何をどこから集めたか（collect.json）。",
+    "tab.images": "この日の画像（提供スペースなど）。erume の画像フォルダは config/gui.toml の image_dirs に書くとここに出る。",
+    "tab.auto": "毎日の自動実行の記録（out/daily.log・out/setup.log）と登録状況。",
+    # 足りないデータの列
+    "col.mark": "✓ ある・⚠ 代わりのファイルで読む／推奨が無い・✗ 必須が無い（予想は止まる。代用すれば続ける）。",
+    "col.label": "データの名前。",
+    "col.need": "必須＝無いと予想が止まる（代用すれば続ける）。推奨＝無くても予想できる。",
+    "col.status": "今の状態。",
+    "col.site": "取得元のサイト名。",
+    "col.url": "取得元の URL。ダブルクリックで開く。<相場日> は表示中の日の前営業日に置き換えている。",
+    "col.file": "data/raw/日付/ に置かれるファイル名（抽出ロイド君が保存する名前）。",
+    "col.when": "いつ出るか。取り直すならこの時刻より後に。",
+    "col.how": "無いとき、代用して予想するとどう扱うか。",
+    "col.keep": "これが無いとき、全部そろったときと同じ銘柄が残る割合（過去7日で測った値）。信用度はこれを掛けたもの。",
+    # 足りないデータのタブのボタン
+    "miss.open_url": "選んだデータの取得元のページをブラウザで開く。",
+    "miss.copy_url": "選んだデータの取得元の URL をコピーする（抽出ロイド君の設定やブラウザに貼る）。",
+    "miss.open_raw": "この日の入力フォルダ（data/raw/日付/）を開く。手で取ったファイルはここに置く。",
+    "miss.recount": "入力フォルダを数え直す（ファイルを足したあとなど。数秒ごとに自動でも見直している）。",
+    "miss.goto": "足りないデータの一覧（取得元のサイト名・URL・ファイル名つき）を開く。",
+    # 予想の一覧の列
+    "lcol.direction": "S高＝ストップ高の予想、S安＝ストップ安の予想。",
+    "lcol.rank": "方向ごとの順位（ストップに届きそうな順）。",
+    "lcol.code": "銘柄コード。",
+    "lcol.name": "銘柄名。（参考）は条件に合う銘柄が10に足りないとき r の順で補った行。",
+    "lcol.base": "翌営業日の基準値段（ふつうは当日の終値）。",
+    "lcol.stop": "翌営業日のストップ値段（基準値段 ± 値幅）。",
+    "lcol.pts": "判定に使った PTS の値段（夜間PTS。代金が少なければ日中PTS）。",
+    "lcol.pts_value": "その PTS の売買代金（万円）。",
+    "lcol.r": "PTS の値段が基準値段からストップ値段までのどこにいるか（1 でストップちょうど、0 未満は逆向き）。",
+    "lcol.conditions": "合った条件。① r が 0.90 以上で夜間PTSの代金 1,000万円以上 ② 当日が終値ストップ "
+                       "③ 材料ありか夜間PTSの代金 1,000万円以上で r が 0.25 以上 ④ 空売り価格規制（S安だけ）。"
+                       "「・配分」はストップ配分中。数字は strategies/stop_next_day.toml。",
+    "lcol.confidence": "確度。◎ ①を含む・r 1.00 以上・配分中 ／ ○ ②を含む・r 0.50 以上 ／ △ それ以外 ／ 参考。",
+    "lcol.hit_rate": "r の帯ごとに過去の予想で測った「ストップに届いた割合」の見積り（較正で更新）。",
+    "lcol.mark": "答え合わせの結果。◎ 終値ストップ・☆ 一時ストップ・〇 方向は当たり・× 外れ。",
+    "lcol.return": "基準値段から終値までの騰落率。",
+    "lcol.pnl_100": "100株を基準値段で買って（S安は売って）終値で手じまったときの損益。",
+    "lcol.material": "材料（適時開示の見出しなど）。",
+    "lcol.sector": "33業種（同じ業種は方向ごとに3銘柄まで）。",
+    "lcol.reason": "その銘柄を選んだ理由（予想記録に書く文）。",
+}

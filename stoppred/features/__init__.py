@@ -8,6 +8,9 @@
 
 止めるときは contracts の例外（exit_code つき）を投げる:
   MissingInputError(1) / DateGateError(2) / HolidayError(3) / LayoutError(5)
+
+allow_missing=True（predict --allow-missing）なら、必須データが欠けても代用して続け、
+fs.meta["data_quality"] にデータの集まり具合・信用度（目安）・代用した中身を入れる（core/readiness.py）。
 """
 from __future__ import annotations
 
@@ -40,7 +43,7 @@ def _strategy_toml(strategy: str, root: Path) -> dict[str, Any]:
 def build(target_date: date | str, raw_dir: str | Path | None = None, *,
           strategy: str = "stop_next_day", root: str | Path = ROOT,
           history_dir: str | Path | None = None, require_ready: bool = True,
-          strict: bool = False) -> FeatureSet:
+          strict: bool = False, allow_missing: bool = False) -> FeatureSet:
     root = Path(root)
     config_dir = root / "config"
     t = to_date(target_date)
@@ -48,10 +51,17 @@ def build(target_date: date | str, raw_dir: str | Path | None = None, *,
     cal.require_business_day(t)                         # 休場日なら終了コード3
     raw = Path(raw_dir) if raw_dir else root / "data" / "raw" / t.isoformat()
 
-    inv = discover(raw, config_dir / "sources.toml", require_ready=require_ready)
+    no_ready = False
+    if allow_missing and require_ready:
+        from stoppred.core.discover import is_ready
+        no_ready = raw.is_dir() and not is_ready(raw)
+    inv = discover(raw, config_dir / "sources.toml", require_ready=require_ready and not allow_missing)
     hist = LayoutHistory(Path(history_dir or root / "data" / "history") / "layouts.json")
     tables, ctx = load_all(inv, t, calendar=cal, history=hist, config_dir=config_dir,
-                           layout_dir=config_dir / "layouts")
+                           layout_dir=config_dir / "layouts", allow_missing=allow_missing)
+    if no_ready:
+        ctx.warnings.append("_READY が無い（入力を集め終わっていない）まま、今あるファイルで予想した")
+        ctx.gate("ready", "warn", "_READY なし（代用して予想）")
     cfg = ctx.cfg
     kw = load_toml("material_keywords.toml", config_dir)
     st = _strategy_toml(strategy, root)
@@ -94,12 +104,16 @@ def build(target_date: date | str, raw_dir: str | Path | None = None, *,
                             + "; ".join(g["detail"] for g in ctx.gates if g["status"] == "warn"))
 
     hist.save()
+    from stoppred.core.readiness import data_quality
+    dq = data_quality(inv, ctx.extra.get("substitutes", []), ctx.extra.get("dropped", []), root,
+                      ready=not no_ready)
     meta = {
         "files": ctx.files,
         "inventory": inv.summary_lines(),
         "gates": ctx.gates,
         "universe_count": int(feat["in_universe"].sum()),
         "layout_diffs": ctx.layout_diffs,
+        "data_quality": dq,
         **mat_meta,
     }
     return FeatureSet(target_date=t.isoformat(), trade_date=ctx.trade_date.isoformat(),
