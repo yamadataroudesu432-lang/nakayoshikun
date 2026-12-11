@@ -139,3 +139,11 @@ def test_local_override(tmp_path):
     assert cfg["notify"]["targets"][0]["type"] == "discord"
     assert cfg["files"]["done"] == "_DONE"
 
+
+
+def test_local_example_is_valid():
+    import tomllib
+    d = tomllib.loads((ROOT / "config" / "outputs.local.toml.example").read_text(encoding="utf-8"))
+    types = [t["type"] for t in d["notify"]["targets"]]
+    assert d["notify"]["enabled"] is True and types == ["command", "discord"]
+    assert all("url" not in t for t in d["notify"]["targets"])   # URL は環境変数

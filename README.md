@@ -273,6 +273,7 @@ erume 側は、朝 6:30 に `node scripts/deliver.mjs --kind morning --from-pred
 - 送れなくても予想・`_DONE`・終了コードは変わらない。結果は `out/日付/パターン/notify.json` と `run.log` に残る。
 - 同じ日・同じパターンで送れた送り先には、流し直しても二度送らない（`once = true`）。一時的に止めるなら環境変数 `NAKAYOSHI_NOTIFY=0`。
 - 止まった日（`_DONE` なし）は送らない。`on_fail = true` なら「止まりました（終了コード）」を送る。
+- erume の起動と Discord を両方使う見本は `config/outputs.local.toml.example`（`config/outputs.local.toml` にコピーして erume の場所を直し、Discord の URL を環境変数 `NAKAYOSHI_DISCORD_WEBHOOK` に入れる）。
 - erume をすぐ起動しても、すぐ配信するか 7:00 の一斉配信に登録するかは erume 側の設定しだい。
 
 登録は一括セットアップ（1章）がやる。時刻は `config/setup.toml` の `[schedule]`（変えたら setup をもう一度）。
