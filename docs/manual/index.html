@@ -408,7 +408,7 @@ dl.gl dt{border-bottom:0;padding-bottom:0}
 </article>
 
 <article class="page" id="gui" data-tab="guide" data-title="メイン画面" hidden>
-<h1>メイン画面</h1>
+<h1 id="main-screen">メイン画面</h1>
 <p class="lead">コマンドを打たずに、毎日の操作をボタンで流し、入力・出力・予想の20銘柄を目で確かめるための画面です。中身は <a href="#cli-gui"><code>python -m stoppred gui</code></a>（Python 標準の tkinter）で、追加のインストールは要りません。先に <a href="#quickstart">setup</a> を1回流してください。</p>
 <h2 id="gui-open">開き方</h2>
 <div class="tw"><table class="stack"><thead><tr><th>PC</th><th>開き方</th></tr></thead><tbody>
@@ -422,8 +422,19 @@ dl.gl dt{border-bottom:0;padding-bottom:0}
   <tr><td class="k">左</td><td>日付の一覧。入力（<code>_READY</code>）・予想（<code>_DONE</code>）・答え合わせ（<code>_JUDGED</code>）を ✓ 済み／⚠ 警告つき／✗ 止まった（数字は <a href="#exit-codes">終了コード</a>）で並べる</td></tr>
   <tr><td class="k">右上のカード</td><td>入力データ（ファイル数・collect した時刻・必須の欠け）、予想（作成時刻・銘柄数・止まった理由と対応・代用したときはレベルと信用度）、答え合わせ（◎☆〇× の数と到達率）、毎日の自動実行（登録の有無・次に動く時刻・<code>out/daily.log</code> の最後の結果）</td></tr>
   <tr><td class="k">データの集まり具合</td><td>レベル 0〜5 の目盛りと、今の入力で予想したときの信用度（%）・足りない必須の名前（<a href="#readiness">データが足りないとき</a>）</td></tr>
-  <tr><td class="k">操作</td><td>朝: ① 入力を集める（collect）② 予想する（predict）「朝の処理をまとめて」。夜: ③ 答え合わせの入力を集める（collect --for judge）④ 答え合わせ（judge）「夜の処理をまとめて」。保守: 較正・休場日カレンダー更新・入力の検査（check-layout）・セットアップ。「まとめて」は自動実行のスクリプトと同じ並び</td></tr>
+  <tr><td class="k">操作</td><td>朝・夜・保守のボタンと、代用・試し実行などのチェック（<a href="#gui-buttons">下の表</a>）</td></tr>
   <tr><td class="k">タブ</td><td>提供スペース（predict.json／judge.json から提供スペースと同じ列で描いた見本）・足りないデータ（入力ごとの取得元のサイト名・URL・ファイル名・いつ出るか・無いときの扱い。ダブルクリックで取得元のページを開く）・予想の一覧（全列）・実行ログ・run.log・入力ファイル・画像・自動実行の記録</td></tr>
+</tbody></table></div>
+<span id="ms-buttons"></span><h2 id="gui-buttons">ボタンと流れるコマンド</h2>
+<p>T は画面で選んでいる日付です。「まとめて」は毎日の自動実行のスクリプト（<a href="#automation">自動実行を設定する</a>）と同じ並びで流します。</p>
+<div class="tw"><table class="stack"><thead><tr><th style="min-width:12em">ボタン</th><th>流れるコマンド</th></tr></thead><tbody>
+  <tr><td class="k">① 入力を集める</td><td><code>collect --date T</code></td></tr>
+  <tr><td class="k">② 予想する</td><td><code>predict --date T --strategy &lt;選んだパターン&gt;</code></td></tr>
+  <tr><td class="k">朝の処理をまとめて</td><td><code>calendar --quiet</code> → <code>collect --date T</code> → 毎日のパターンごとに <code>predict</code></td></tr>
+  <tr><td class="k">③ 答え合わせの入力を集める</td><td><code>collect --date T --for judge</code></td></tr>
+  <tr><td class="k">④ 答え合わせ</td><td><code>judge</code>。1週間保有は T の予想を5営業日目、長期目線は60営業日目の終値で答え合わせする</td></tr>
+  <tr><td class="k">夜の処理をまとめて</td><td><code>collect --for judge</code> → 毎日のパターンごとに <code>judge --skip-missing</code></td></tr>
+  <tr><td class="k">保守</td><td>較正 <code>calibrate</code>・休場日カレンダー更新 <code>calendar</code>・入力の検査 <code>check-layout</code>・セットアップ <code>setup --no-open</code>（「ツール」メニューには、カレンダーの作り直し・確認、直近20営業日のバックテスト <code>backtest</code>、自動実行を消す <code>setup --unschedule</code> もある）</td></tr>
 </tbody></table></div>
 <h2 id="gui-options">チェックとコマンドの対応</h2>
 <p>ボタンは <code>python -m stoppred …</code> を別に流すだけなので、コマンドで流したときと同じファイルができます。流した出力は「実行ログ」タブと <code>out/gui.log</code> に残ります。</p>
@@ -436,7 +447,6 @@ dl.gl dt{border-bottom:0;padding-bottom:0}
 </tbody></table></div>
 <ul>
   <li>ボタン・チェック・カード・タブ・表の列見出しにカーソルを合わせて少し待つと、何をするものかの説明が出ます（文は <code>stoppred/gui/state.py</code> の <code>HELP</code>）。</li>
-  <li>1週間保有（hold_1week）の「④ 答え合わせ」は、表示している日の予想を5営業日目の終値で答え合わせします。長期目線（long_term）は60営業日目です。</li>
   <li>開いているあいだも数秒ごとに読み直すので、6:00・19:00 の自動実行の結果もそのまま映ります。画面を閉じていても自動実行は動きます。</li>
   <li>配信する画像そのものは erume が作ります。erume の画像も「画像」タブで見るなら、<code>config/gui.toml</code> の <code>image_dirs</code> にそのフォルダを書きます。</li>
 </ul>
@@ -480,7 +490,7 @@ python -m stoppred judge --date 2026-12-08</pre></div>
 <article class="page" id="readiness" data-tab="guide" data-title="データが足りないとき" hidden>
 <h1>データが足りないとき</h1>
 <p class="lead">入力がそろっていない日に、そのまま予想できるかを確かめる方法と、足りないまま代用して予想する方法です。</p>
-<h2 id="rd-level">集まり具合と信用度を見る</h2>
+<span id="ms-readiness"></span><h2 id="rd-level">集まり具合と信用度を見る</h2>
 <p>メイン画面の「データの集まり具合」と「足りないデータ」タブ、<a href="#cli-readiness">readiness</a> コマンドは、<code>data/raw/&lt;予想する日&gt;/</code> のファイルを見て次の3つを出します。</p>
 <div class="lv" aria-label="レベルの目盛り"><span class="l0">0<small>予想できない</small></span><span class="l1">1<small>代用・40%未満</small></span><span class="l2">2<small>代用・40〜70%</small></span><span class="l3">3<small>代用・70%以上</small></span><span class="l4">4<small>必須はそろった</small></span><span class="l5">5<small>全部そろった</small></span></div>
 <div class="tw"><table class="stack"><thead><tr><th>項目</th><th>意味</th></tr></thead><tbody>
@@ -500,7 +510,7 @@ python -m stoppred judge --date 2026-12-08</pre></div>
 <div class="tw"><table><thead><tr><th>無い入力</th><th class="n">同じ銘柄が残る割合</th><th style="width:40%"></th></tr></thead><tbody id="keep"></tbody></table></div>
 <p>◎＋☆の到達率は、全部そろって 20%、当日の4本値を JAX ナイトから作ると 9%、夜間PTSなしで 16% でした。日数が少ないので、データが増えたら <code>python -m stoppred.tools.measure_confidence --raw-root &lt;日付フォルダの親&gt; --write</code> で測り直します。取得元・無いときの扱い・重み・掛け率は <code>config/source_info.toml</code> にあります。</p>
 <p>まだ予想していない日は「ファイルがあるか」と PTS のファイル名の日付だけで見積もります。予想を流したあと入力が変わっていなければ、予想で実際に使った値（predict.json の <code>data_quality</code>）を出します。ファイルはあっても中身が読めなかった入力は、流してみないと分からないためです。</p>
-<h2 id="rd-substitute">足りなくても代用して予想する</h2>
+<span id="ms-substitute"></span><h2 id="rd-substitute">足りなくても代用して予想する</h2>
 <p><code>predict --allow-missing</code>（メイン画面の「足りなくても代用して予想する」）は、必須の入力が無い・別の日のものしか無い・中身が読めないときも止めずに、代わりのもので済ませて予想します。<code>_READY</code> が無くても流します。</p>
 <div class="cb" data-lab="shell"><pre>python -m stoppred predict --date 2026-12-08 --allow-missing</pre></div>
 <div class="tw"><table class="stack"><thead><tr><th>足りない入力</th><th>代わり</th></tr></thead><tbody>
