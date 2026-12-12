@@ -71,6 +71,7 @@ def run_predict(target_date: date | str, strategy: str = "stop_next_day",
     except StopPredError as e:
         ctx.exit_code, ctx.error = e.exit_code, e.to_status()
         if write:
+            _repair_prompts(ctx, raw_dir, t, root, out_root, error=ctx.error)
             write_all(ctx)
         return RunResult(e.exit_code, None, ctx)
 
@@ -92,8 +93,19 @@ def run_predict(target_date: date | str, strategy: str = "stop_next_day",
     if held:
         ctx.warnings.append(held)
     if write:
+        _repair_prompts(ctx, raw_dir, t, root, out_root, gates=(fs.meta or {}).get("gates"))
         write_all(ctx)
     return RunResult(ctx.exit_code, payload(ctx), ctx)
+
+
+def _repair_prompts(ctx: WriteContext, raw_dir, t: date, root: Path, out_root, *,
+                    error: dict[str, Any] | None = None, gates: list[dict[str, Any]] | None = None) -> None:
+    """止まった・捨てた入力ファイルだけを調べ、悪ければ out/errors/<日付>/ に修復プロンプトを書く
+    （core/diagnose.py）。うまく読めた日はファイルを読み直さない。"""
+    from stoppred.core.diagnose import diagnose_after_run
+    paths = diagnose_after_run(raw_dir, t, root=root, error=error, gates=gates, out_root=out_root)
+    if paths:
+        ctx.warnings.append(f"読み込めなかった入力ファイルの修復プロンプト（別の AI に貼ると直せる）: {paths[-1].parent}")
 
 
 def predict(target_date: date | str, strategy: str = "stop_next_day",
