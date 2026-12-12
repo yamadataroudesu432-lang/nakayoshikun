@@ -12,6 +12,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+
+from stoppred.core.datefmt import default_raw
 from typing import Any
 
 from stoppred.contracts import EXIT_FEW_CANDIDATES, EXIT_OK, StopPredError
@@ -47,14 +49,18 @@ def run_predict(target_date: date | str, strategy: str = "stop_next_day",
                 out_root: str | Path | None = None, n: int | None = None, strict: bool = False,
                 write: bool = True, now: datetime | None = None,
                 history_dir: str | Path | None = None, require_ready: bool = True,
-                allow_missing: bool = False) -> RunResult:
+                allow_missing: bool = False, notify: bool | None = None) -> RunResult:
     """予想を作る。止まっても例外は投げず、status.json を書いて終了コードを返す（CLI 用）。
-    allow_missing=True なら必須データが欠けても代用して予想する（predict.json の data_quality に信用度と中身）。"""
+    allow_missing=True なら必須データが欠けても代用して予想する（predict.json の data_quality に信用度と中身）。
+    notify: None なら config/outputs.toml の [notify] どおり。False なら送らない、True なら enabled を無視して送る
+    （送り先 [[notify.targets]] は設定のまま。自動読み込み watch のステップ2・3の切り替えに使う）。"""
     from stoppred.features import build
 
     root = Path(root)
     t = to_date(target_date)
     outputs = load_outputs(root)
+    if notify is not None:
+        outputs = {**outputs, "notify": {**(outputs.get("notify") or {}), "enabled": bool(notify)}}
     st = load_strategy(strategy, root, overrides={"n": n} if n else None)
     ctx = WriteContext(kind="predict", strategy=st.cfg, target_date=t.isoformat(),
                        out_dir=out_dir_for(t, strategy, root, out_root), outputs=outputs,
@@ -72,7 +78,7 @@ def run_predict(target_date: date | str, strategy: str = "stop_next_day",
     prepare = getattr(st, "prepare", None)
     if callable(prepare):
         # 長期目線など、特徴量の表に自分で列を足すパターン（日足・TDnet の台帳など）
-        raw = Path(raw_dir) if raw_dir else root / "data" / "raw" / t.isoformat()
+        raw = Path(raw_dir) if raw_dir else default_raw(root, t)
         table = prepare(fs, raw, history_dir=Path(history_dir or root / "data" / "history"),
                         backfill_root=raw.parent)
     pred = st.score(st.select(table, st.cfg), st.cfg)
@@ -81,6 +87,10 @@ def run_predict(target_date: date | str, strategy: str = "stop_next_day",
     ctx.meta = fs.meta
     ctx.warnings = list(dict.fromkeys(list(fs.warnings) + list(getattr(st, "warnings", []))))
     ctx.exit_code = EXIT_FEW_CANDIDATES if getattr(st, "few_candidates", False) else EXIT_OK
+    from stoppred.writers.status import held_by_confidence
+    held = held_by_confidence(ctx)
+    if held:
+        ctx.warnings.append(held)
     if write:
         write_all(ctx)
     return RunResult(ctx.exit_code, payload(ctx), ctx)

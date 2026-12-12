@@ -1,7 +1,9 @@
 # 入力の契約（設計書 11.1）。★ 論理名は二人で決める。中身（パターン・シート・文字コード）は A。
 #
-# data/raw/YYYY-MM-DD/（予想する対象日）にファイルを置き、最後に _READY を置く。
+# data/raw/<予想する対象日>/ にファイルを置く。フォルダ名の日付は 2026-01-01・2026_01_01・20260101・
+# 2026年1月1日・2026/01/01（入れ子）・12月12日 など、どの書き方でもよい（stoppred/core/datefmt.py）。
 # 置くのは python -m stoppred collect（抽出ロイド君の取得記録 output/manifest/ から集める）か、人の手。
+# 手で置くときに _READY はもう要らない（ready_mode = "auto"）。書き終わって settle_sec 秒変化が無ければ読む。
 # 抽出roid君の出力名が変わったら、直すのはこのファイルだけ。列名の変化は config/layouts/<論理名>.toml。
 #
 # 各項目:
@@ -14,6 +16,10 @@
 #   layout    … config/layouts/ のファイル名（拡張子なし）
 
 ready_marker = "_READY"
+# auto = _READY が無くても、書きかけ（.tmp・.crdownload など）が無く settle_sec 秒変化が無ければ読む（_READY があればすぐ読む）
+# marker = 前と同じく _READY が置かれるまで読まない
+ready_mode = "auto"
+settle_sec = 60
 default_encodings = ["utf-8-sig", "cp932"]
 
 # ---------------- 必須（12.1） ----------------

@@ -10,19 +10,18 @@ ETF は universe（features）に入らないので材料の判定には効か�
 """
 from __future__ import annotations
 
-import re
 
 import pandas as pd
 
 from stoppred.contracts import LayoutError
 from stoppred.loaders.disclosure import COLS
 
-_DATE = re.compile(r"(20\d{2})(\d{2})(\d{2})")
 
 
 def date_of(name: str):
-    m = _DATE.search(name)
-    return pd.Timestamp(f"{m.group(1)}-{m.group(2)}-{m.group(3)}") if m else None
+    from stoppred.core.datefmt import find_date
+    d = find_date(name, allow_no_year=False)
+    return pd.Timestamp(d) if d else None
 
 
 def load(ctx, logical: str) -> pd.DataFrame:

@@ -11,6 +11,7 @@
   python -m stoppred calendar [--years 2026 2027] [--refresh] [--check] [--source auto|cao|rules]
   python -m stoppred setup    [--extractor-out DIR] [--no-schedule] [--test]（初回の準備を全部やる）
   python -m stoppred gui      [--date YYYY-MM-DD]（メイン画面。Windows は main.bat をダブルクリック）
+  python -m stoppred watch    [--level 1|2|3] [--once]（data/raw を見張り、_READY なしで分析→予想→erume）
   共通: --strategy stop_next_day（予想パターン）
 
 終了コード: 0 正常 / 1 必須ファイル欠落・破損 / 2 日付照合失敗 / 3 休場日 / 4 候補不足（出力はされる）/
@@ -22,6 +23,8 @@ import argparse
 import json
 import sys
 from pathlib import Path
+
+from stoppred.core.datefmt import default_raw
 
 from stoppred.contracts import EXIT_MISSING_INPUT, StopPredError
 
@@ -42,6 +45,8 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--raw", default=None, help="入力フォルダ（既定は data/raw/<date>/）")
     p.add_argument("--n", type=int, default=None, help="各方向の銘柄数")
     p.add_argument("--dry-run", action="store_true", help="画面に出すだけでファイルを書かない")
+    p.add_argument("--notify", choices=["on", "off"], default=None,
+                   help="すぐ配信（[notify]）を on=設定の enabled に関係なく送る／off=送らない（既定は設定どおり）")
     g = p.add_mutually_exclusive_group()
     g.add_argument("--strict", action="store_true", help="警告も停止扱いにする")
     g.add_argument("--allow-missing", action="store_true",
@@ -137,6 +142,13 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--no-schedule", action="store_true", help="自動実行の登録状況（schtasks / crontab）を調べない")
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
+    p = sub.add_parser("watch", help="自動読み込み: data/raw にファイルが入ったら分析→予想→erume（config/watch.toml の level まで）")
+    p.add_argument("--level", type=int, choices=[1, 2, 3], default=None,
+                   help="1=分析だけ／2=予想銘柄を出すまで／3=erume に伝えるまで（既定は config/watch.toml）")
+    p.add_argument("--once", action="store_true", help="1回だけ見て終わる（書き終わっているフォルダだけ進める）")
+    p.add_argument("--interval", type=float, default=None, help="何秒ごとに見るか")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+
     p = sub.add_parser("check-layout", help="抽出roid君の新しい出力を本番の前に検査する")
     p.add_argument("--raw", required=True)
     p.add_argument("--date", default=None, help="予想する日（既定はフォルダ名）")
@@ -157,7 +169,8 @@ def _print_payload(d: dict | None) -> None:
 def cmd_predict(args) -> int:
     from stoppred.api import run_predict
     res = run_predict(args.date, args.strategy, args.raw, root=_root(args), out_root=args.out,
-                      n=args.n, strict=args.strict, write=not args.dry_run, allow_missing=args.allow_missing)
+                      n=args.n, strict=args.strict, write=not args.dry_run, allow_missing=args.allow_missing,
+                      notify=None if args.notify is None else args.notify == "on")
     if args.dry_run:
         _print_payload(res.payload)
     _report(res)
@@ -171,7 +184,7 @@ def cmd_readiness(args) -> int:
     root = _root(args)
     t = to_date(args.date)
     cal = Calendar.load(root / "config" / "holidays.csv")
-    raw = Path(args.raw) if args.raw else root / "data" / "raw" / t.isoformat()
+    raw = Path(args.raw) if args.raw else default_raw(root, t)
     r = assess(raw, t, root, cal=cal)
 
     def fill(text) -> str:                       # source_info.toml の <相場日> を実際の日付に
@@ -310,6 +323,11 @@ def cmd_extractor(args) -> int:
     return cli(args, _root(args))
 
 
+def cmd_watch(args) -> int:
+    from stoppred.watch import run_watch
+    return run_watch(_root(args), level=args.level, once=args.once, interval=args.interval)
+
+
 def cmd_gui(args) -> int:
     from stoppred.gui import main as gui_main
     return gui_main(_root(args), args.date)
@@ -318,7 +336,7 @@ def cmd_gui(args) -> int:
 COMMANDS = {"predict": cmd_predict, "readiness": cmd_readiness, "judge": cmd_judge, "backtest": cmd_backtest,
             "calibrate": cmd_calibrate, "check-layout": cmd_check_layout, "collect": cmd_collect,
             "calendar": cmd_calendar, "setup": cmd_setup, "gui": cmd_gui, "doctor": cmd_doctor,
-            "extractor": cmd_extractor}
+            "extractor": cmd_extractor, "watch": cmd_watch}
 
 
 def _utf8_stdio() -> None:

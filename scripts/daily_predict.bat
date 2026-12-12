@@ -5,7 +5,7 @@ rem このファイルは UTF-8・CRLF。2行目の chcp 65001 で日本語を U
 rem Python の出力も UTF-8 にそろえる（out\daily.log が文字化けしないように）。
 rem まず collect で抽出ロイド君の取得記録（output\manifest\）から data\raw\<今日>\ を作って _READY を置く。
 rem 「ストップ予想 予想直前」が終わっていなければ最大 30 分待つ（WAIT_MIN で変えられる）。
-rem 手でファイルを置く運用は COLLECT=0（collect を飛ばして _READY だけ待つ）。終了コードは stoppred のもの。
+rem 手でファイルを置く運用は COLLECT=0（collect を飛ばして、_READY か書き終わるのを待つ。_READY は無くてよい）。終了コードは stoppred のもの。
 rem ALLOW_MISSING=1 なら、必須データが足りなくても代用して予想する（predict --allow-missing。信用度が下がる）。
 setlocal
 cd /d "%~dp0.."
@@ -27,6 +27,9 @@ if "%COLLECT%"=="0" goto nocollect
 set /a W=0
 :wait
 if exist "data\raw\%D%\_READY" goto run
+rem _READY が無くても、書き終わって必須の入力がそろっていれば（readiness が 0）進む（どの書き方の日付フォルダでも）
+"%PYTHON%" -m stoppred readiness --date %D% >nul 2>&1
+if not errorlevel 1 goto run
 if %W% GEQ %WAIT_MIN% goto run
 rem timeout はタスク スケジューラ（画面なし）だと待たずに失敗するので ping で60秒待つ
 ping -n 61 127.0.0.1 >nul

@@ -6,6 +6,11 @@ formats = ["json", "xlsx", "log", "status"]   # status は必ず最後
 # 候補が n 未満（終了コード4）でも参考で補った予想は出ているので _DONE を置くか。
 # false にすると設計書 11.2 の文字どおり、終了コード4でも _DONE を置かない（erume は配信しない）。
 done_on_few_candidates = true
+# 予想提供の許可: 予想信頼度（predict.json の data_quality.confidence。メイン画面の「信用度」）が
+# この % 以上のときだけ提供する（_DONE を置く・erume に送る）。1〜100 で決める。0 なら見ない（いつも提供）。
+# 届かないときも予想のファイル（predict.json・xlsx）は書き、status.json の held に理由が残る。
+# この PC だけ変えるなら config/outputs.local.toml に [predict] min_confidence = 70 のように書く。
+min_confidence = 0
 
 [judge]
 formats = ["json", "xlsx", "log", "status"]

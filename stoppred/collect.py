@@ -30,6 +30,8 @@ import tomllib
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
+
+from stoppred.core.datefmt import default_raw
 from typing import Any
 
 from stoppred.contracts import EXIT_MISSING_INPUT, EXIT_OK, MissingInputError
@@ -284,7 +286,7 @@ def _collect_once(target_date: date | str, *, purpose: str = "predict", root: st
     d = cal.prev_business_day(t)
     cfg = load_collect_config(root)
     out_dir = extractor_out_dir(cfg, root, extractor_out)
-    raw = Path(raw_dir) if raw_dir else root / "data" / "raw" / t.isoformat()
+    raw = Path(raw_dir) if raw_dir else default_raw(root, t)
     res = CollectResult(EXIT_OK, raw)
     if not (out_dir / "manifest").is_dir():
         # 抽出ロイド君とつないでいない（手でファイルを置く運用）。待っても来ないので待たない
