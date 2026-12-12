@@ -6,7 +6,8 @@
   python -m stoppred backtest --from 2026-12-01 --to 2026-12-31
   python -m stoppred calibrate [--from D1] [--to D2]
   python -m stoppred check-layout --raw DIR [--date YYYY-MM-DD]
-  python -m stoppred collect  --date 2026-12-08 [--for predict|judge] [--extractor-out DIR] [--wait-min N]
+  python -m stoppred collect  --date 2026-12-08 [--for predict|judge] [--extractor-out DIR] [--wait-min N] [--auto-extract]
+  python -m stoppred extractor show|find [--deep]|inspect|on|off|auto-on|auto-off|set --path DIR
   python -m stoppred calendar [--years 2026 2027] [--refresh] [--check] [--source auto|cao|rules]
   python -m stoppred setup    [--extractor-out DIR] [--no-schedule] [--test]（初回の準備を全部やる）
   python -m stoppred gui      [--date YYYY-MM-DD]（メイン画面。Windows は main.bat をダブルクリック）
@@ -86,6 +87,24 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--wait-min", type=float, default=0, help="必要な取得が終わるまで最大何分待つか")
     p.add_argument("--dry-run", action="store_true", help="何を集めるか出すだけでコピーしない")
     p.add_argument("--force", action="store_true", help="手で置いたフォルダ（collect.json が無い）でも作り直す")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--auto-extract", dest="auto_extract", action="store_true", default=None,
+                   help="必須が足りなければ抽出ロイド君に足りない分を取らせてから集め直す（既定は設定の [auto_extract].enabled）")
+    g.add_argument("--no-auto-extract", dest="auto_extract", action="store_false",
+                   help="設定が有効でも、足りない分の自動抽出はしない")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+
+    p = sub.add_parser("extractor", help="抽出ロイド君を PC の中から探す・出力を調べる・使うかどうかを設定する")
+    p.add_argument("action", choices=["show", "find", "inspect", "on", "off", "auto-on", "auto-off", "set"],
+                   help="show=いまの設定／find=探す／inspect=出力を調べる／on・off=データを使う・使わない／"
+                        "auto-on・auto-off=足りない分を自動で抽出させる・させない／set=output の場所を保存（--path）")
+    p.add_argument("--path", default=None, help="output フォルダ（か抽出ロイド君のフォルダ）")
+    p.add_argument("--deep", action="store_true", help="find: ドライブ全体（Windows）かホームの下を深く探す")
+    p.add_argument("--time-limit", type=float, default=60, help="find --deep の打ち切り秒数")
+    p.add_argument("--all", action="store_true", help="find --deep: 1つ見つけてもやめず、全部探す（重い）")
+    p.add_argument("--save", action="store_true", help="find: 一番新しい候補を設定に保存する")
+    p.add_argument("--days", type=int, default=3, help="inspect: 直近何日の取得記録で入力の揃い具合を見るか")
+    p.add_argument("--json", action="store_true", help="inspect: JSON で出す")
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
     p = sub.add_parser("calendar", help="東証の休場日カレンダー（config/holidays.csv）を Python で作って入れる")
@@ -238,7 +257,8 @@ def cmd_collect(args) -> int:
     from stoppred.collect import run_collect
     res = run_collect(args.date, purpose=args.purpose, root=_root(args),
                       extractor_out=args.extractor_out, raw_dir=args.raw,
-                      wait_min=args.wait_min, write=not args.dry_run, force=args.force)
+                      wait_min=args.wait_min, write=not args.dry_run, force=args.force,
+                      auto_extract=args.auto_extract)
     for line in res.lines():
         print(line)
     return res.exit_code
@@ -285,6 +305,11 @@ def cmd_doctor(args) -> int:
     return rep.exit_code
 
 
+def cmd_extractor(args) -> int:
+    from stoppred.extractor import cli
+    return cli(args, _root(args))
+
+
 def cmd_gui(args) -> int:
     from stoppred.gui import main as gui_main
     return gui_main(_root(args), args.date)
@@ -292,7 +317,8 @@ def cmd_gui(args) -> int:
 
 COMMANDS = {"predict": cmd_predict, "readiness": cmd_readiness, "judge": cmd_judge, "backtest": cmd_backtest,
             "calibrate": cmd_calibrate, "check-layout": cmd_check_layout, "collect": cmd_collect,
-            "calendar": cmd_calendar, "setup": cmd_setup, "gui": cmd_gui, "doctor": cmd_doctor}
+            "calendar": cmd_calendar, "setup": cmd_setup, "gui": cmd_gui, "doctor": cmd_doctor,
+            "extractor": cmd_extractor}
 
 
 def _utf8_stdio() -> None:

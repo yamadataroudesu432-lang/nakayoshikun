@@ -9,6 +9,10 @@
 # 一括セットアップ（setup.bat）が別の場所で見つけたときは config/collect.local.toml に書く（この PC だけの設定、git に入れない）。
 extractor_out = "../extractor-droid-no1/output"
 
+# 抽出ロイド君のデータを使うか。false なら collect は何もしない（手で data/raw/<日付>/ に置く運用）。
+# ふだんはメイン画面の「設定」か python -m stoppred extractor on / off で config/collect.local.toml に保存する。
+use_extractor = true
+
 [predict]
 # 予想日 T の前営業日 D の from 以降に始まり、T の until までに終わった取得を使う。
 # until より後の取得（T の場中・大引け後）は答えが混ざるので使わない（同日測定の防止）
@@ -29,3 +33,30 @@ logicals = ["quote_today", "labels_daily"]
 # （12/08 23:21〜0:30 の取得で、翌営業日の基準値段と 99.8% 一致）。
 night_from = "16:30"
 night_until = "16:00"
+
+[auto_extract]
+# 集めても必須の入力が足りない・必要な取得記録が無いとき、抽出ロイド君に足りない分のモードを流させて集め直す。
+# ふだんはメイン画面の「設定」か python -m stoppred extractor auto-on / auto-off で切り替える（config/collect.local.toml）。
+# 予想用は T の [predict].until（08:30）を過ぎたら流さない（答えが混ざるため）。答え合わせ用は T の [judge].from 以降だけ。
+enabled = false
+# 流すコマンド（抽出ロイド君の本体のフォルダで実行）。{python} は抽出ロイド君の .venv の Python（無ければこの Python）、
+# {mode} はモード、{out} は output フォルダ
+command = ["{python}", "cli.py", "run", "--mode", "{mode}"]
+# 抽出ロイド君の本体のフォルダ（cli.py がある所）。空なら output の1つ上
+app_dir = ""
+# 1モードの打ち切り（分）
+timeout_min = 90
+# 足りない入力が下の表に無いときに流すモード
+predict_mode = "batch_stop_pre"
+judge_mode = "batch_stop"
+
+[auto_extract.modes]
+# 論理名（config/sources.toml）→ それを取る抽出ロイド君のモード（config/source_info.toml の extractor 欄）
+quote_today = "batch_stop"
+labels_daily = "batch_stop"
+sector_index = "batch_stop"
+margin_balance = "batch_stop"
+buyback = "batch_stop"
+distribution = "batch_stop"
+pts_night = "batch_stop_pre"
+pts_day = "batch_stop_pre"

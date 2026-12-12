@@ -250,12 +250,9 @@ def _toml_str(s: str) -> str:
 
 
 def write_local_collect(root: Path, out_dir: Path) -> Path:
-    from stoppred.collect import LOCAL_CONFIG
-    p = root / "config" / LOCAL_CONFIG
-    p.write_text("# この PC だけの設定（python -m stoppred setup が書いた。git には入れない）。\n"
-                 "# config/collect.toml の同じ名前の項目を上書きする。\n"
-                 f"extractor_out = {_toml_str(out_dir.as_posix())}\n", encoding="utf-8")
-    return p
+    """config/collect.local.toml の extractor_out だけを書き換える（使う／使わない・自動抽出の設定は残す）。"""
+    from stoppred.extractor import save_settings
+    return save_settings(root, extractor_out=out_dir)
 
 
 def setup_extractor(root: Path, cfg: dict, rep: Report, dry_run: bool, given: str | None) -> Path | None:

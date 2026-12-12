@@ -379,6 +379,9 @@ class App:
         f.add_separator()
         f.add_command(label="閉じる", command=self.on_close)
         m.add_cascade(label="ファイル", menu=f)
+        c = tk.Menu(m, tearoff=False)
+        c.add_command(label="抽出ロイド君（探す・使う／使わない・足りない分の自動抽出）…", command=self.open_settings)
+        m.add_cascade(label="設定", menu=c)
         t = tk.Menu(m, tearoff=False)
         t.add_command(label="セットアップ（自動実行の登録し直しなど）", command=lambda: self.run_job("setup"))
         t.add_command(label="自動実行を消す", command=lambda: self.run_job("unschedule"))
@@ -1358,6 +1361,13 @@ class App:
         text.append("")
         text.append("■ 抽出ロイド君の output フォルダ")
         text.append(("  ✓ " if ok else "  ⚠ ") + ext)
+        try:
+            from stoppred.extractor import load_settings
+            ls = load_settings(root)
+            text.append(f"  データを使う: {'はい' if ls.use_extractor else 'いいえ（collect は何もしない）'}"
+                        f"　足りない分の自動抽出: {'する' if ls.auto_extract else 'しない'}（メニューの「設定」で変える）")
+        except Exception:  # noqa: BLE001
+            pass
         text.append("")
         text.append("■ out/daily.log（自動実行の記録・最後の200行）")
         text += ["  " + ln for ln in (S.tail(daily, 200).splitlines() or ["（まだ無い）"])]
@@ -1784,6 +1794,20 @@ class App:
                                            "（開いたままだと次の予想・答え合わせが書けません）")
                 return
         messagebox.showinfo("仲良し君", "この日の予想の Excel はまだありません。", parent=self.tk)
+
+    def open_settings(self) -> None:
+        """「設定」ウィンドウ（stoppred/gui/settings.py）。保存すると次に開いたときも同じ状態になる。"""
+        from stoppred.gui.settings import open_settings
+        w = getattr(self, "settings_win", None)
+        try:
+            if w is not None and w.win.winfo_exists():
+                w.win.lift()
+                return
+        except tk.TclError:
+            pass
+        self.settings_win = open_settings(self.tk, self.root_dir, fonts=self.fonts,
+                                          on_saved=lambda: self.refresh(force=True),
+                                          run_collect=lambda: self.run_job("collect"))
 
     def show_exit_codes(self) -> None:
         text = "\n".join(f"{k}: {v}" + (f"\n    → {S.EXIT_TODO[k]}" if k in S.EXIT_TODO else "")
