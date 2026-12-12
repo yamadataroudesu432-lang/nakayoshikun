@@ -91,6 +91,8 @@ def run_judge(target_date: date | str, strategy: str = "stop_next_day",
     except StopPredError as e:
         ctx.exit_code, ctx.error = e.exit_code, e.to_status()
         if write:
+            from stoppred.api import _repair_prompts
+            _repair_prompts(ctx, raw_dir, t, root, out_root, error=ctx.error)
             write_all(ctx)
         return RunResult(e.exit_code, None, ctx)
 
