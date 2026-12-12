@@ -610,6 +610,8 @@ def build_job(kind: str, d: date, strategy: str, opts: Options, *, root: Path,
         return [Step("セットアップ", ("setup", "--no-open"))]   # この画面から流すので、もう1枚は開かない
     if kind == "unschedule":
         return [Step("自動実行を消す", ("setup", "--unschedule"))]
+    if kind == "scout":                                 # 新しい銘柄を探す（AI の解説は設定で有効なときだけ）
+        return [Step("新しい銘柄を探す", ("scout", "--date", ds, *dry))]
     if kind == "backtest":
         start = shift_business_day(cal, d, -20)
         return [Step(f"バックテスト（{strategy}）",
@@ -633,6 +635,7 @@ JOB_TITLES = {
     "doctor": "運用チェック",
     "unschedule": "自動実行を消す",
     "backtest": "バックテスト（直近20営業日）",
+    "scout": "新しい銘柄を探す",
 }
 
 
@@ -853,6 +856,9 @@ HELP: dict[str, str] = {
     "btn.calendar": "東証の休場日カレンダー（config/holidays.csv）に、まだ入っていない年を足す。",
     "btn.check_layout": "この日の入力ファイルの列や形が、いつもと変わっていないか調べる（check-layout）。",
     "btn.setup": "初期設定をもう一度やる（フォルダ・休場日・抽出ロイド君の場所・毎日の自動実行の登録・動作確認）。",
+    "btn.scout": "今日の予想に入っていない銘柄から、上昇・下落の兆し（材料・PTS・ストップタッチ・高値圏引け・需給・業種）が"
+                 "重なる銘柄を点数順に出す（scout）。予想とは別の参考。ローカルAIを設定でオンにしていれば、上位に短い解説を付ける"
+                 "（オフなら AI は一切使わない）。優先度を下げて動かす。結果は out/<日付>/scout/（scout.csv は Excel で開ける）。",
     "btn.doctor": "毎日の流れが回っているかを、表示している日までの5営業日分まとめて確かめる（doctor）。"
                   "抽出ロイド君の「大引け後」「予想直前」が何時に動いたか・夜間PTSと4本値が待ち時間に間に合ったか・"
                   "予想と答え合わせが自動実行で出たか・erume への知らせが届いたか。何も書き換えない。結果は out/doctor.log。",

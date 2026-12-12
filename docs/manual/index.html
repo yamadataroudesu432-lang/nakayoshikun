@@ -234,7 +234,7 @@ dl.gl dt{border-bottom:0;padding-bottom:0}
   </div>
   <div class="book" data-tab="guide">
     <h4>はじめる</h4><a href="#quickstart">クイックスタート</a><a href="#gui">メイン画面</a>
-    <h4>運用する</h4><a href="#daily">毎日の運用</a><a href="#readiness">データが足りないとき</a><a href="#automation">自動実行を設定する</a><a href="#doctor">運用チェック</a><a href="#notify">予想が出たらすぐ配信する</a>
+    <h4>運用する</h4><a href="#daily">毎日の運用</a><a href="#readiness">データが足りないとき</a><a href="#automation">自動実行を設定する</a><a href="#doctor">運用チェック</a><a href="#notify">予想が出たらすぐ配信する</a><a href="#scout">新しい銘柄を探す・ローカルAI</a>
     <h4>拡張する</h4><a href="#scorers">補助スコアを足す</a><a href="#new-strategy">予想パターンを追加する</a>
   </div>
   <div class="book" data-tab="ref">
@@ -657,6 +657,18 @@ url_env = <span class="c-s">"NAKAYOSHI_DISCORD_WEBHOOK"</span></pre></div>
   <li><code>wait = false</code> の command は起動だけして待たず、出力は <code>notify_command.log</code> に残ります。</li>
   <li>erume をすぐ起動しても、すぐ配信するか 7:00 の一斉配信に登録するかは erume 側の設定しだいです。</li>
 </ul>
+</article>
+
+<article class="page" id="scout" data-tab="guide" data-title="新しい銘柄を探す・ローカルAI" hidden>
+<h1>新しい銘柄を探す・ローカルAI</h1>
+<p class="lead">今日の予想に入っていない銘柄から、上昇・下落の兆しが重なる銘柄を点数順に出します（<code>python -m stoppred scout</code>）。予想・答え合わせ・erume への配信には影響しません。ローカルAIは使いたい人だけの機能で、既定はオフです。</p>
+<h2 id="sc-run">動かし方</h2>
+<p>メイン画面の「保守」の「新しい銘柄を探す」か「ツール → 新しい銘柄を探す」。結果は「実行ログ」タブと <code>out/&lt;日付&gt;/scout/</code>（<code>scout.csv</code>・<code>scout.json</code>・<code>scout.md</code>）に出ます。「ツール → 新しい銘柄の結果を開く」で <code>scout.csv</code> を開けます。</p>
+<h2 id="sc-score">点数のつけ方</h2>
+<p>好材料／悪材料 3 点・ザラ場でストップに触れて引けは届かず 2.5 点・PTS の r × 4 点・高値圏／安値圏で引け 1.5 点・当日の値動きがストップ幅の 30% 以上で最大 1 点・需給 1.5 点・業種の上位／下位5位 1 点。合計 3 点以上を各方向 15 銘柄まで出します。数字はすべて <code>config/ai.toml</code> の <code>[scout]</code> と <code>[scout.weights]</code> で変えられます。同点はコード順で、同じ入力からは同じ結果になります。</p>
+<h2 id="sc-ai">ローカルAIを使う（任意）</h2>
+<p>Ollama か LM Studio を入れてモデルを1つ入れ、「ツール → ローカルAIの設定…」で「ローカルAIを使う」に印を付けて保存します。上位の候補（各方向 10 件まで）に「注目される理由」と「注意点」が付きます。設定は <code>config/ai.local.toml</code> に保存され、次に開いたときも残ります。追加の Python ライブラリは要りません。</p>
+<p>軽さのため、AI への問い合わせは方向ごとに1回だけで、プロセスの優先度を下げて動きます。Ollama なら解説が終わるとすぐモデルをメモリから降ろします。AI につながらない・時間がかかりすぎるときは、解説なしで結果を出します。AI の文は渡した数値だけを元にした参考で、売買の推奨ではありません。</p>
 </article>
 
 <article class="page" id="scorers" data-tab="guide" data-title="補助スコアを足す" hidden>

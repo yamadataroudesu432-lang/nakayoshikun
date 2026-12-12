@@ -392,6 +392,10 @@ class App:
         t.add_command(label="入力の検査（check-layout）", command=lambda: self.run_job("check_layout"))
         t.add_command(label="バックテスト（直近20営業日）", command=lambda: self.run_job("backtest"))
         t.add_command(label="較正（到達率表の更新案）", command=lambda: self.run_job("calibrate"))
+        t.add_separator()
+        t.add_command(label="新しい銘柄を探す（scout）", command=lambda: self.run_job("scout"))
+        t.add_command(label="新しい銘柄の結果を開く（scout.csv）", command=self.open_scout)
+        t.add_command(label="ローカルAIの設定…（使う人だけ。既定はオフ）", command=self.open_ai_settings)
         if sys.platform.startswith("win"):
             t.add_separator()
             t.add_command(label="デスクトップにメイン画面のショートカットを作る", command=self.make_shortcut)
@@ -527,7 +531,8 @@ class App:
         mf = ttk.Frame(lf)
         mf.grid(row=2, column=1, columnspan=3, sticky="ew")
         for text, kind in (("運用チェック", "doctor"), ("較正（更新案）", "calibrate"),
-                           ("休場日カレンダー更新", "calendar"), ("入力の検査", "check_layout"), ("セットアップ", "setup")):
+                           ("休場日カレンダー更新", "calendar"), ("入力の検査", "check_layout"), ("セットアップ", "setup"),
+                           ("新しい銘柄を探す", "scout")):
             b = ttk.Button(mf, text=text, style="Op.TButton", command=lambda k=kind: self.run_job(k))
             b.pack(side="left", padx=3, pady=3, fill="x", expand=True)
             self.tip(b, f"btn.{kind}")
@@ -1784,6 +1789,14 @@ class App:
                                            "（開いたままだと次の予想・答え合わせが書けません）")
                 return
         messagebox.showinfo("仲良し君", "この日の予想の Excel はまだありません。", parent=self.tk)
+
+    def open_scout(self) -> None:
+        self.set_day_from_entry()
+        self.open(self.root_dir / "out" / self.day.isoformat() / "scout" / "scout.csv")
+
+    def open_ai_settings(self) -> None:
+        from stoppred.gui.ai_settings import AISettings
+        AISettings(self.tk, self.root_dir)
 
     def show_exit_codes(self) -> None:
         text = "\n".join(f"{k}: {v}" + (f"\n    → {S.EXIT_TODO[k]}" if k in S.EXIT_TODO else "")

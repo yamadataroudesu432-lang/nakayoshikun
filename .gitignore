@@ -11,3 +11,4 @@ __pycache__/
 /config/collect.local.toml
 *.tmp
 /config/outputs.local.toml
+/config/ai.local.toml

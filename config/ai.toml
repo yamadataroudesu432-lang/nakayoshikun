@@ -1,0 +1,46 @@
+# ローカルAI（任意）と「新しい銘柄を探す」（scout）の設定。
+# ローカルAIは使いたい人だけの機能。既定はオフで、オフのあいだは AI に一切つながらない。
+# 予想（predict）・答え合わせ（judge）は AI を使わない決定的な計算のままで、この設定の影響を受けない。
+#
+# 画面（ツール → ローカルAIの設定）で変えた値は config/ai.local.toml に保存され、この上に重ねて読む。
+# 追加の Python ライブラリは要らない（標準の urllib で、PC の中で動く AI サーバーに話しかけるだけ）。
+
+[ai]
+enabled = false                 # true にすると scout の候補にAIの解説を付ける
+# 接続先の種類: "ollama"（Ollama）/ "openai"（LM Studio・llama.cpp server・vLLM など OpenAI 互換の API）
+provider = "ollama"
+# 空なら種類ごとの既定: ollama → http://127.0.0.1:11434 ／ openai → http://127.0.0.1:1234/v1（LM Studio の既定）
+endpoint = ""
+# 空なら、AI サーバーに入っている最初のモデルを使う
+model = ""
+timeout_sec = 120               # 1回の問い合わせを待つ上限（秒）。超えたら AI の解説なしで結果を出す
+max_items = 10                  # AI に解説させる候補の数（上昇・下落それぞれ）。少ないほど軽い
+temperature = 0.2
+# 以下は重さを抑えるための設定（Ollama のときだけ効く）
+keep_alive = "0"                # 解説が終わったらすぐモデルをメモリから降ろす（"5m" などにすると次が速い）
+num_thread = 0                  # AI が使う CPU スレッド数の上限（0 = Ollama に任せる）
+num_ctx = 4096                  # 文脈の長さ。小さいほどメモリが軽い
+
+[scout]
+# 新しい銘柄を探す（python -m stoppred scout）。今日の予想（predict.json）に入っていない銘柄から、
+# 兆しのある銘柄を決まった計算で点数づけして並べる。AI がオフでもこの部分は動く。
+top_n = 15                      # 上昇・下落それぞれ何銘柄出すか
+min_score = 3.0                 # この点数未満は出さない（兆しが1つだけの弱い銘柄を外す）
+exclude_predicted = true        # 今日の予想に入った銘柄を外す（新しい銘柄だけにする）
+low_priority = true             # 優先度を下げて動かす（他のアプリや予想の邪魔をしない）
+
+# 兆しの点数（上昇方向 up / 下落方向 down）。0 にするとその兆しは使わない
+[scout.weights]
+material = 3.0                  # 好材料（下落は悪材料）が出ている
+touched_stop = 2.5              # ザラ場でストップに触れたが終値は届かず
+pts_r = 4.0                     # PTS の r（ストップまでの進み具合 0〜1）× この値
+pts_r_min = 0.15                # r がこれ未満なら PTS の点は付けない
+close_near_extreme = 1.5        # 終値が高値圏（下落は安値圏）で引けた
+close_near_ratio = 0.9          # 値幅のうちどこまでを「高値圏」とみなすか
+day_change = 1.0                # 当日の値動き（％）÷ 当日の制限値幅（％）× この値
+short_squeeze = 1.5             # 需給: 売り残が多く増えている（上昇の踏み上げ）/ 買い残ばかり（下落の投げ）
+short_ratio_min = 1.0           # 取組比率（売残 ÷ 買残）がこれ以上で売残が増えていれば上昇の点
+short_ratio_low = 0.1           # 取組比率がこれ以下なら下落の点
+sector_strength = 1.0           # 33業種で上位（下落は下位）
+sector_top = 5                  # 何位までを上位とするか
+value_min_yen = 50_000_000      # 当日の売買代金がこれ未満は出さない（流動性）
