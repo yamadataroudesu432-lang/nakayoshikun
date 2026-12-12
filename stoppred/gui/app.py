@@ -455,6 +455,7 @@ class App:
             t.add_command(label="デスクトップにメイン画面のショートカットを作る", command=self.make_shortcut)
         m.add_cascade(label="ツール", menu=t)
         h = tk.Menu(m, tearoff=False)
+        h.add_command(label="操作ガイド（はじめての方へ）", command=lambda: self.open(self.root_dir / "docs" / "guide" / "index.html"))
         h.add_command(label="取扱説明書（ブラウザ）", command=lambda: self.open(self.root_dir / "docs" / "manual" / "index.html"))
         h.add_command(label="README", command=lambda: self.open(self.root_dir / "README.md"))
         h.add_command(label="終了コードの意味", command=self.show_exit_codes)
