@@ -2,7 +2,7 @@
 # 出力先は out/YYYY-MM-DD/<パターン名>/。終わりの合図（_DONE / _JUDGED）は status が最後に置く。
 
 [predict]
-formats = ["json", "xlsx", "log", "status"]   # status は必ず最後
+formats = ["json", "xlsx", "log", "image", "status"]   # status は必ず最後。image は [image] auto のときだけ書く
 # 候補が n 未満（終了コード4）でも参考で補った予想は出ているので _DONE を置くか。
 # false にすると設計書 11.2 の文字どおり、終了コード4でも _DONE を置かない（erume は配信しない）。
 done_on_few_candidates = true
@@ -14,7 +14,7 @@ min_confidence = 0
 
 [judge]
 # factcheck = 結果配信のファクトチェック（config/control.toml の [factcheck]）。status より前に置く
-formats = ["json", "xlsx", "log", "factcheck", "status"]
+formats = ["json", "xlsx", "log", "factcheck", "image", "status"]
 
 [files]
 predict_json = "predict.json"

@@ -628,6 +628,11 @@ def build_job(kind: str, d: date, strategy: str, opts: Options, *, root: Path,
         label = ("取得できなかったURLの一括解析" if act == "analyze" else "取得できなかったURLの一括抽出") + \
             f"（{'予想用' if purpose == 'predict' else '答え合わせ用'}）"
         return [Step(label, ("urls", act, "--date", ds, "--for", purpose))]
+    if kind.startswith("image"):                       # image / image_both / image_separate / image_up / image_down
+        split = kind.split("_", 1)[1] if "_" in kind else ""
+        from stoppred.imaging import SPLITS
+        return [Step("画像を書き出す" + (f"（{SPLITS[split]}）" if split in SPLITS else ""),
+                     ("image", "--date", ds, "--strategy", strategy, *(("--split", split) if split in SPLITS else ())))]
     if kind == "extract":
         return [Step("抽出ロイド君で抽出", ("extractor", "run", "--date", ds))]
     if kind == "cleanup":
@@ -661,6 +666,7 @@ JOB_TITLES = {
     "url_extract": "取得できなかったURLの一括抽出",
     "extract": "抽出ロイド君で抽出",
     "cleanup": "いらないデータの削除",
+    "image": "画像を書き出す",
 }
 
 # ボタンのトリガー（config/control.toml の [trigger] on_button）で止める操作
@@ -918,6 +924,9 @@ HELP: dict[str, str] = {
                    "モードは「設定」→「オプション機能」（空なら 15:30 より後は batch_stop、前は batch_stop_pre）。",
     "btn.image_columns": "画像の列を選ぶ: 提供スペース（画像）に出す列を決まった一覧から選んで並べる（「設定」→「画像の列」）。"
                          "見本と predict.json・judge.json の image に入り、erume が画像を作るときに読む。",
+    "btn.image_export": "画像を書き出す: 提供スペースの画像を PNG で out/日付/パターン/ に書く（答え合わせ済みなら的中記録）。"
+                        "上昇と下落を1枚に・別々の2枚に・上昇だけ・下落だけを選べる（右の欄。いつもの出し方は「設定」→「画像の列」）。",
+    "opt.image_split": "画像の出し方。見本もこの出し方で描く。「画像を書き出す」はこの出し方で PNG を書く。",
     "btn.factcheck": "結果配信のファクトチェック: 答え合わせの ◎☆〇×・騰落率・100株損益・集計を数字から計算し直し、"
                      "予想と銘柄が合っているか・入力の4本値と同じかを確かめる。食い違いは実行ログと factcheck.json。",
     "btn.open_out": "この日の予想の出力フォルダ（out/日付/パターン/）を開く。",

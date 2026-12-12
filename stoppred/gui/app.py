@@ -357,6 +357,9 @@ class App:
         self.monitor = Monitor(root_dir, "gui", enabled=bool(self.ctl["monitor"].get("enabled", True)),
                                events_max_kb=int(self.ctl["monitor"].get("events_max_kb", 1024)))
         self.job_step = 0
+        from stoppred.imaging import SPLITS
+        self.split_names = SPLITS                        # 画像の出し方（both / separate / up / down → 表示名）
+        self.split_var = tk.StringVar(value=SPLITS.get(self.ctl["image"].get("split", "both"), SPLITS["both"]))
         self.job_title = ""
         self.job_started: datetime | None = None
         self.job_kinds: set[str] = set()
@@ -662,6 +665,7 @@ class App:
                                   ("url_extract", "取得できなかったURLの一括抽出", lambda: self.run_job("url_extract")),
                                   ("extract_button", "抽出ロイド君で抽出", lambda: self.run_job("extract")))),
                 (self.res_frame, (("image_columns", "画像の列を選ぶ", lambda: self.open_settings("画像の列")),
+                                  ("image_export", "画像を書き出す", self.export_image),
                                   ("factcheck", "結果配信のファクトチェック", lambda: self.run_job("factcheck")))))
         tips = {"extract_button": "btn.extract"}
         for fr, items in rows:
@@ -677,8 +681,29 @@ class App:
                     self.buttons.append(b)
                 self.opt_buttons.append(b)
                 shown += 1
+            if fr is self.res_frame and on.get("image_export", True):
+                cb = ttk.Combobox(fr, textvariable=self.split_var, state="readonly", width=20,
+                                  values=list(self.split_names.values()))
+                cb.grid(row=shown // 3, column=shown % 3, sticky="ew", padx=3, pady=2)
+                cb.bind("<<ComboboxSelected>>", lambda _e: self._split_changed())
+                fr.columnconfigure(shown % 3, weight=1, uniform="o")
+                self.tip(cb, "opt.image_split")
+                shown += 1
             if not shown:
                 ttk.Label(fr, text="（「設定」→「オプション機能」で出せます）", foreground=DIM_FG).grid(row=0, column=0, sticky="w")
+
+    def split_key(self) -> str:
+        names = {v: k for k, v in self.split_names.items()}
+        return names.get(self.split_var.get(), "both")
+
+    def _split_changed(self) -> None:
+        """画像の出し方を変えたら保存し（次に開いたときも同じ）、見本を描き直す。"""
+        C.save_control(self.root_dir, {"image": {"split": self.split_key()}})
+        self.ctl = S.control_config(self.root_dir)
+        self.draw_preview()
+
+    def export_image(self) -> None:
+        self.run_job(f"image_{self.split_key()}")
 
     def _sync_button_trigger(self) -> None:
         """② メイン画面のボタンのトリガーが切なら、予想のボタンを押せなくする。"""
@@ -796,6 +821,7 @@ class App:
         # 画像
         f = ttk.Frame(nb, padding=4)
         add(f, "画像", "tab.images")
+        self.tab_images = f
         self.img_note = ttk.Label(f, text="", style="Note.TLabel", justify="left")
         self.img_note.pack(fill="x")
         pw = ttk.Panedwindow(f, orient="horizontal")
@@ -1582,7 +1608,13 @@ class App:
         head_h = int(row_h * 1.3)
         y = pad
         day_txt = self.day.strftime("%Y/%m/%d")
+        split = self.ctl["image"].get("split", "both")
+        shown_dirs = {"up": ("up",), "down": ("down",)}.get(split, ("up", "down"))
         for direction, title, color in (("up", "上昇", RED), ("down", "下落", BLUE)):
+            if direction not in shown_dirs:
+                continue
+            if split == "separate" and direction == "down" and y > pad:
+                y += int(row_h * 0.8)                   # 別々の2枚になることが分かるよう、間を空ける
             g = sorted((r for r in rows if r["direction"] == direction), key=lambda r: int(r.get("rank") or 0))
             if not g:
                 continue
@@ -1622,53 +1654,10 @@ class App:
         c.configure(scrollregion=(0, 0, cw, y + pad))
 
     def _preview_values(self, r: dict[str, Any], judged: bool, keys: list[str] | None = None) -> list[tuple[str, str]]:
-        """見本の1行の (文字, 色)。keys は列の名前（stoppred/control.py の IMAGE_COLUMNS。左端の日付・予想を含む）。"""
+        """見本の1行の (文字, 色)。画像の書き出し（stoppred/imaging.py）と同じものを使う。"""
+        from stoppred.imaging import cell_values
         keys = keys or [k for k, _, _, _ in C.image_spec(self.ctl, judged)]
-
-        def signed(v: Any) -> str:
-            try:
-                f = float(v)
-            except (TypeError, ValueError):
-                return "black"
-            return "#C00000" if f > 0 else ("#0070C0" if f < 0 else "black")
-
-        out: list[tuple[str, str]] = []
-        for k in keys:
-            if k in ("date", "direction"):
-                out.append(("", "black"))
-            elif k == "code":
-                out.append((str(r.get("code", "")), "black"))
-            elif k == "name":
-                out.append((S.display_name(r), DIM_FG if r.get("reference") else "black"))
-            elif k == "base":
-                prev = r.get("prev_close") if judged and r.get("prev_close") is not None else r.get("base")
-                out.append((S.fmt_price(prev), "black"))
-            elif k in ("stop", "pts", "close", "high", "low"):
-                out.append((S.fmt_price(r.get(k)), "black"))
-            elif k == "pts_value":
-                out.append((S.fmt_man(r.get(k)), "black"))
-            elif k == "r":
-                out.append((S.fmt_num(r.get(k)), "black"))
-            elif k == "hit_rate":
-                out.append((S.fmt_pct(r.get(k), 0), "black"))
-            elif k == "mark":
-                mark = str(r.get("mark") or "")
-                out.append((mark, MARK_FG.get(mark, "black")))
-            elif k == "return":
-                out.append((S.fmt_pct(r.get("return")), signed(r.get("return"))))
-            elif k == "pnl_100":
-                v = r.get("pnl_100")
-                try:
-                    txt = f"{float(v):+,.0f}"
-                except (TypeError, ValueError):
-                    txt = ""
-                out.append((txt, signed(v)))
-            elif k == "remark":
-                out.append((S.remark(r), "black"))
-            else:
-                v = r.get(k)
-                out.append(("" if v is None else str(v), "black"))
-        return out
+        return [(t, DIM_FG if c == "#6B6B6B" else c) for t, c in cell_values(r, judged, keys)]
 
     @staticmethod
     def _fit(f: tkfont.Font, text: str, width: float) -> str:
@@ -1820,7 +1809,7 @@ class App:
             messagebox.showinfo("仲良し君", "「メイン画面のボタン」のトリガーが切になっています（「設定」→「トリガー」）。",
                                 parent=self.tk)
             return
-        title = S.JOB_TITLES.get(kind, kind)
+        title = S.JOB_TITLES.get(kind.split("_")[0] if kind.startswith("image_") else kind, kind)
         confirm = {
             "setup": "セットアップを流します（フォルダ・休場日カレンダー・抽出ロイド君の場所・毎日の自動実行の登録し直し・"
                      "動作確認）。\nライブラリの入れ直しが要るときは、この画面を閉じて setup.bat をダブルクリックしてください。\n\n続けますか？",
@@ -1969,6 +1958,10 @@ class App:
         if not cancelled and worst in (0, 4) and self.job_kinds & {"predict", "morning", "judge", "evening"} \
                 and not self.dry_var.get() and self.view[0]:
             self.nb.select(self.tab_preview)
+        if not cancelled and worst == 0 and any(k.startswith("image") for k in self.job_kinds):
+            self.sig.pop("images", None)
+            self._fill_images()
+            self.nb.select(self.tab_images)                # 書いた画像を「画像」タブで見せる
 
     # ---- 開く ------------------------------------------------------------
     def open(self, p: Path, mkdir: bool = False) -> None:
@@ -2021,6 +2014,7 @@ class App:
 
     def _settings_saved(self) -> None:
         self.ctl = S.control_config(self.root_dir)
+        self.split_var.set(self.split_names.get(self.ctl["image"].get("split", "both"), self.split_names["both"]))
         self.monitor.enabled = bool(self.ctl["monitor"].get("enabled", True))
         self._option_buttons()
         if self.runner.running:

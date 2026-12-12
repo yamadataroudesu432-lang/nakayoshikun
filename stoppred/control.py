@@ -27,14 +27,16 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     "trigger": {"on_file": True, "on_button": True, "on_time": False, "times": ["08:00"], "time_collect": True,
                 "time_business_days_only": True, "time_notify": False},
     "options": {"force_predict": True, "stop_analysis": True, "cleanup": True, "url_analyze": True,
-                "url_extract": True, "extract_button": True, "image_columns": True, "factcheck": True},
+                "url_extract": True, "extract_button": True, "image_columns": True, "image_export": True,
+                "factcheck": True},
     "force": {"notify": False},
     "extract": {"mode": "", "collect_after": True},
     "urls": {"timeout_sec": 8, "workers": 4},
     "cleanup": {"raw_keep_days": 60, "out_keep_days": 0, "errors_keep_days": 30, "temp_files": True,
                 "log_max_mb": 5},
     "image": {"predict_columns": ["code", "name", "base"],
-              "judge_columns": ["code", "name", "base", "mark", "return", "remark"]},
+              "judge_columns": ["code", "name", "base", "mark", "return", "remark"],
+              "split": "both", "auto": False, "width": 1400, "font": ""},
     "factcheck": {"auto": True, "gate": False, "cross_check": True},
     "monitor": {"enabled": True, "events_max_kb": 1024},
 }
@@ -72,6 +74,7 @@ OPTION_LABELS = {
     "url_extract": "取得できなかったURLの一括抽出",
     "extract_button": "抽出ロイド君で抽出",
     "image_columns": "画像の列を選ぶ",
+    "image_export": "画像を書き出す",
     "factcheck": "結果配信のファクトチェック",
 }
 
@@ -110,6 +113,8 @@ def load_control(root: str | Path) -> dict[str, dict[str, Any]]:
     t["times"] = normalize_times(t.get("times"))
     for key in ("predict_columns", "judge_columns"):
         cfg["image"][key] = normalize_columns(cfg["image"].get(key), judge=key == "judge_columns")
+    if cfg["image"].get("split") not in ("both", "separate", "up", "down"):
+        cfg["image"]["split"] = "both"
     return cfg
 
 

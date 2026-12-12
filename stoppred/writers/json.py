@@ -160,13 +160,15 @@ def payload(ctx) -> dict[str, Any]:
 
 def image_columns(ctx) -> dict[str, Any] | None:
     """画像（提供スペース）に出す列（config/control.toml の [image]・メイン画面の「設定」→「画像の列」）。
-    erume が画像を作るときに読む。項目の追加は契約上自由。"""
+    erume が画像を作るときに読む。split は出し方（both 1枚 / separate 上昇・下落を別々 / up / down）。項目の追加は契約上自由。"""
     try:
         from stoppred.control import image_spec, load_control
-        spec = image_spec(load_control(ctx.root), ctx.kind == "judge")
-    except Exception:  # noqa: BLE001  設定が読めなくても予想は出す
+        cfg = load_control(ctx.root)
+        spec = image_spec(cfg, ctx.kind == "judge")
+        split = str(cfg["image"].get("split", "both"))
+    except Exception:  # noqa: BLE001
         return None
-    return {"columns": [{"key": k, "label": label} for k, label, _, _ in spec]}
+    return {"columns": [{"key": k, "label": label} for k, label, _, _ in spec], "split": split}
 
 
 def summary(pred: pd.DataFrame) -> dict[str, Any]:

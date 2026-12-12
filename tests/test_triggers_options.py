@@ -426,3 +426,40 @@ def test_settings_tabs_save_and_option_buttons(world, synth_raw):
                           .splitlines()[-1])["event"] == "stop_request"
     finally:
         a.tk.destroy()
+
+
+# ---------------------------------------------------------------- 画像の書き出し（上昇・下落を分ける）
+def test_image_export_split(tmp_path):
+    pytest.importorskip("PIL")
+    from PIL import Image
+    from stoppred.imaging import blocks, file_name, write_images
+    from stoppred.gui import state as S
+    j, _p = _judge_body()
+    out = tmp_path / "out"
+    cfg = C.load_control(tmp_path)
+    paths, why = write_images(tmp_path, out, kind="judge", body=j, split="separate", cfg=cfg)
+    assert not why and [p.name for p in paths] == ["image_judge_up.png", "image_judge_down.png"]
+    up, down = (Image.open(p) for p in paths)
+    assert up.width == 1400 and up.height > down.height                 # 上昇は3行・下落は1行
+    paths, _ = write_images(tmp_path, out, kind="predict", body=j, split="down", cfg=cfg)
+    assert [p.name for p in paths] == ["image_predict_down.png"]
+    paths, _ = write_images(tmp_path, out, kind="predict", body=j, cfg=cfg)
+    assert [p.name for p in paths] == ["image_predict.png"]               # 既定は1枚
+    assert blocks("nope") == [["up", "down"]] and file_name("judge", ["up"]) == "image_judge_up.png"
+    st = S.build_job("image_separate", date(2026, 12, 8), "stop_next_day", S.Options(), root=tmp_path)[0]
+    assert st.args[-2:] == ("--split", "separate") and "別々" in st.label
+    assert S.build_job("image", date(2026, 12, 8), "stop_next_day", S.Options(), root=tmp_path)[0].args[0] == "image"
+
+
+def test_image_cli_and_payload_split(world, synth_raw):
+    pytest.importorskip("PIL")
+    from stoppred import api
+    from stoppred.__main__ import main
+    C.save_control(world, {"image": {"split": "separate"}})
+    now = datetime(2026, 12, 8, 7, 0, tzinfo=JST)
+    api.run_predict("2026-12-08", raw_dir=synth_raw, root=world, now=now, history_dir=world / "h", notify=False)
+    d = world / "out" / "2026-12-08" / "stop_next_day"
+    assert json.loads((d / "predict.json").read_text(encoding="utf-8"))["image"]["split"] == "separate"
+    assert not (d / "image_predict_up.png").exists()                     # auto は既定で切（軽い）
+    assert main(["image", "--date", "2026-12-08", "--root", str(world)]) == 0
+    assert (d / "image_predict_up.png").exists() and (d / "image_predict_down.png").exists()

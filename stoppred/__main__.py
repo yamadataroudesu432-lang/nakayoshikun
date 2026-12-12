@@ -19,6 +19,7 @@
   python -m stoppred urls     list|analyze|extract --date D [--for predict|judge]（取得できなかった URL の一括解析・一括抽出）
   python -m stoppred extractor run [--mode M] [--date D]（抽出ロイド君で抽出して集める）
   python -m stoppred factcheck --date D [--strategy S] [--no-cross]（結果配信のファクトチェック）
+  python -m stoppred image    --date D [--strategy S] [--kind predict|judge] [--split both|separate|up|down]（提供スペースの画像）
   共通: --strategy stop_next_day（予想パターン）
 
 終了コード: 0 正常 / 1 必須ファイル欠落・破損 / 2 日付照合失敗 / 3 休場日 / 4 候補不足（出力はされる）/
@@ -181,6 +182,14 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--date", required=True, help="予想した日（out/<日付>/）")
     p.add_argument("--no-cross", action="store_true", help="入力の4本値とは照らさない（軽い）")
     p.add_argument("--raw", default=None)
+    _common(p)
+
+    p = sub.add_parser("image", help="提供スペースの画像を PNG に書き出す（上昇・下落をまとめて／別々に／片方だけ）")
+    p.add_argument("--date", required=True, help="予想した日（out/<日付>/）")
+    p.add_argument("--kind", choices=["auto", "predict", "judge"], default="auto",
+                   help="predict=予想／judge=答え合わせ（的中記録）／auto=答え合わせがあればそれ（既定）")
+    p.add_argument("--split", choices=["both", "separate", "up", "down"], default=None,
+                   help="both=1枚／separate=上昇と下落を別々の2枚／up=上昇だけ／down=下落だけ（既定は config/control.toml の [image] split）")
     _common(p)
 
     p = sub.add_parser("check-layout", help="抽出roid君の新しい出力を本番の前に検査する")
@@ -484,6 +493,22 @@ def cmd_urls(args) -> int:
     return code
 
 
+def cmd_image(args) -> int:
+    from stoppred.imaging import write_images
+    root = _root(args)
+    out_dir = Path(args.out or root / "out") / args.date / args.strategy
+    kind = args.kind
+    if kind == "auto":
+        kind = "judge" if (out_dir / "judge.json").exists() else "predict"
+    paths, why = write_images(root, out_dir, kind=kind, split=args.split)
+    if why:
+        print(f"✗ 画像を書けなかった: {why}", file=sys.stderr)
+        return 1
+    for p in paths:
+        print(f"書き出し: {p}")
+    return 0
+
+
 def cmd_factcheck(args) -> int:
     from stoppred.control import load_control
     from stoppred.factcheck import run_factcheck
@@ -509,7 +534,8 @@ COMMANDS = {"predict": cmd_predict, "readiness": cmd_readiness, "judge": cmd_jud
             "calibrate": cmd_calibrate, "check-layout": cmd_check_layout, "collect": cmd_collect,
             "calendar": cmd_calendar, "setup": cmd_setup, "gui": cmd_gui, "doctor": cmd_doctor,
             "extractor": cmd_extractor, "watch": cmd_watch, "diagnose": cmd_diagnose, "stop": cmd_stop,
-            "cleanup": cmd_cleanup, "urls": cmd_urls, "factcheck": cmd_factcheck}
+            "cleanup": cmd_cleanup, "urls": cmd_urls, "factcheck": cmd_factcheck,
+            "image": cmd_image}
 
 
 def _utf8_stdio() -> None:

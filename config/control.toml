@@ -32,6 +32,7 @@ url_analyze = true      # 取得できなかった URL の一括解析
 url_extract = true      # 取得できなかった URL の一括抽出
 extract_button = true   # 抽出ロイド君の抽出ボタン
 image_columns = true    # 画像の列を選ぶ（結果予想用）
+image_export = true     # 画像を書き出す（結果予想用。上昇・下落を分けて PNG に）
 factcheck = true        # 結果配信のファクトチェック（結果予想用）
 
 [force]
@@ -72,6 +73,14 @@ log_max_mb = 5           # out/*.log がこれより大きければ、後ろの�
 #   答え合わせで足せる列: mark 的中 / return 騰落率 / pnl_100 100株損益 / close 当日終値 / high 高値 / low 安値 / remark 備考
 predict_columns = ["code", "name", "base"]
 judge_columns = ["code", "name", "base", "mark", "return", "remark"]
+# 画像の出し方: "both" 上昇と下落を1枚に / "separate" 上昇と下落を別々の2枚に / "up" 上昇だけ / "down" 下落だけ
+# 「画像を書き出す」で out/<日付>/<パターン>/image_predict(_up|_down).png・image_judge(_up|_down).png に書く
+split = "both"
+# true なら予想・答え合わせのたびに画像を書く（既定は切。ボタンを押したときだけ書けば軽い）
+auto = false
+# 画像の横幅（画素）と、日本語のフォントのファイル（空なら Windows のメイリオ・游ゴシックなどを探す）
+width = 1400
+font = ""
 
 [factcheck]
 # 結果配信のファクトチェック: 答え合わせ（judge.json）の ◎☆〇×・騰落率・100株損益・集計を数字から計算し直し、予想と銘柄が

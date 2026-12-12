@@ -309,6 +309,15 @@ class SettingsWindow:
             box.columnconfigure(0, weight=1)
             box.columnconfigure(2, weight=1)
             self.img_lists[key] = (avail, chosen)
+        how = ttk.Labelframe(f, text="画像の出し方（「画像を書き出す」・見本・erume に渡す設定）", padding=6)
+        how.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(10, 0))
+        from stoppred.imaging import SPLITS
+        self.img_split = tk.StringVar()
+        for i, (k, label) in enumerate(SPLITS.items()):
+            ttk.Radiobutton(how, text=label, value=k, variable=self.img_split).grid(row=0, column=i, sticky="w", padx=(0, 16))
+        self.img_auto = tk.BooleanVar()
+        ttk.Checkbutton(how, text="予想・答え合わせのたびに画像も書く（切なら「画像を書き出す」を押したときだけ。軽い）",
+                        variable=self.img_auto).grid(row=1, column=0, columnspan=4, sticky="w", pady=(6, 0))
         f.columnconfigure(0, weight=1)
         f.columnconfigure(1, weight=1)
         self.img_keys: dict[str, list[str]] = {}
@@ -357,9 +366,12 @@ class SettingsWindow:
     def _load_image(self) -> None:
         for key in self.img_lists:
             self._img_fill(key, self.ctl["image"][key])
+        self.img_split.set(self.ctl["image"].get("split", "both"))
+        self.img_auto.set(bool(self.ctl["image"].get("auto", False)))
 
     def _save_image(self) -> bool:
-        C.save_control(self.root_dir, {"image": {k: list(v) for k, v in self.img_keys.items()}})
+        C.save_control(self.root_dir, {"image": {**{k: list(v) for k, v in self.img_keys.items()},
+                                                 "split": self.img_split.get() or "both", "auto": self.img_auto.get()}})
         return True
 
     # ---- タブ: ファクトチェック ----------------------------------------------------
