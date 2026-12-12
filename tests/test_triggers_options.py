@@ -463,3 +463,72 @@ def test_image_cli_and_payload_split(world, synth_raw):
     assert not (d / "image_predict_up.png").exists()                     # auto は既定で切（軽い）
     assert main(["image", "--date", "2026-12-08", "--root", str(world)]) == 0
     assert (d / "image_predict_up.png").exists() and (d / "image_predict_down.png").exists()
+
+
+def test_sheet_edits_rows_and_cells(tmp_path):
+    from stoppred import sheet as SH
+    j, _p = _judge_body()
+    keys = ["code", "name", "mark", "remark"]
+    groups = SH.build(j, judged=True, keys=keys)
+    assert [r.rid for r in groups[0].rows] == ["1001", "1002", "1003"]
+    e = SH.empty()
+    SH.set_cell(e, "up", "1002", "remark", "寄りで届いた")
+    SH.move_row(e, groups, "up", "1003", -2)
+    new = SH.add_row(e, groups, "up", after="1001")
+    SH.set_cell(e, "up", new, "name", "メモ行")
+    SH.remove_row(e, "down", "2001")                                    # 元の行は隠す
+    SH.save_edits(tmp_path, "judge", e)
+    e2 = SH.load_edits(tmp_path, "judge")
+    g = SH.build(j, judged=True, keys=keys, edits=e2)
+    assert [r.rid for r in g[0].rows] == ["1003", "1001", new, "1002"]
+    assert len(g) == 1                                                  # 下落は全部隠れた
+    r1002 = g[0].rows[-1]
+    assert r1002.values[3][0] == "寄りで届いた" and "remark" in r1002.edited
+    assert g[0].rows[2].added and g[0].rows[2].values[1][0] == "メモ行"
+    assert len(SH.build(j, judged=True, keys=keys, edits=e2, show_hidden=True)) == 2
+    SH.remove_row(e2, "up", new)                                        # 足した行は消える
+    assert new not in e2["added"]["up"] and not any(k.startswith(f"up:{new}:") for k in e2["cells"])
+    SH.reset_row(e2, "up", "1002")
+    SH.unhide_all(e2)
+    e2["order"] = {}
+    assert SH.is_empty(e2)
+    SH.save_edits(tmp_path, "judge", e2)
+    assert not (tmp_path / SH.EDITS).exists()                           # 手直しが無ければファイルも無い
+    assert J_bodies_untouched(j)
+
+
+def J_bodies_untouched(j):
+    return [r["code"] for r in j["stop_high"]] == ["1001", "1002", "1003"]
+
+
+def test_sheet_columns_and_selection_image(tmp_path):
+    pytest.importorskip("PIL")
+    from PIL import Image
+    from stoppred import sheet as SH
+    from stoppred.imaging import write_selection
+    cols = C.load_control(tmp_path)["image"]["judge_columns"]
+    k = cols[1]
+    moved = C.edit_columns(tmp_path, True, "left", k)
+    assert moved.index(k) == 0
+    added = C.edit_columns(tmp_path, True, "add", k, "free1")
+    assert added[added.index(k) + 1] == "free1"
+    rep = C.edit_columns(tmp_path, True, "replace", "free1", "free2")
+    assert "free2" in rep and "free1" not in rep
+    assert "free2" not in C.edit_columns(tmp_path, True, "remove", "free2")
+    C.rename_column(tmp_path, "code", "銘柄番号")
+    cfg = C.load_control(tmp_path)
+    assert dict((c[0], c[1]) for c in C.image_spec(cfg, True))["code"] == "銘柄番号"
+    C.rename_column(tmp_path, "code", "")
+    assert "code" not in (C.load_control(tmp_path)["image"].get("labels") or {})
+
+    j, _p = _judge_body()
+    out = tmp_path / "out"
+    e = SH.empty()
+    SH.set_cell(e, "up", "1001", "code", "手直し")
+    SH.save_edits(out, "judge", e)
+    p, why = write_selection(tmp_path, out, kind="judge", cols=["code", "mark"],
+                             rows={"up": ["1001", "1002"]}, body=j)
+    assert not why and p.name.startswith("image_judge_select_") and p.exists()
+    full = C.load_control(tmp_path)["image"]["width"]
+    assert Image.open(p).width < full                                   # 選んだ列だけの幅
+    assert write_selection(tmp_path, out, kind="judge", cols=[], rows={}, body=j)[0] is None

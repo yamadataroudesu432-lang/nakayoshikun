@@ -36,7 +36,7 @@ DEFAULTS: dict[str, dict[str, Any]] = {
                 "log_max_mb": 5},
     "image": {"predict_columns": ["code", "name", "base"],
               "judge_columns": ["code", "name", "base", "mark", "return", "remark"],
-              "split": "both", "auto": False, "width": 1400, "font": ""},
+              "split": "both", "auto": False, "width": 1400, "font": "", "labels": {}},
     "factcheck": {"auto": True, "gate": False, "cross_check": True},
     "monitor": {"enabled": True, "events_max_kb": 1024},
 }
@@ -63,6 +63,10 @@ IMAGE_COLUMNS: dict[str, tuple[str, float, str, bool]] = {
     "high": ("高値", 2.05, "e", True),
     "low": ("安値", 2.05, "e", True),
     "remark": ("備考", 3.6, "w", True),
+    # 自由欄: 中身は空で、見本でダブルクリックして書く（見出しの名前も右クリックで変えられる）
+    "free1": ("自由欄1", 2.4, "w", False),
+    "free2": ("自由欄2", 2.4, "w", False),
+    "free3": ("自由欄3", 2.4, "w", False),
 }
 FIXED_IMAGE_COLUMNS = [("date", "日付"), ("direction", "予想")]
 
@@ -144,9 +148,53 @@ def normalize_columns(v: Any, *, judge: bool) -> list[str]:
 
 def image_spec(cfg: dict[str, Any], judged: bool) -> list[tuple[str, str, float, str]]:
     """画像の列の並び: [(名前, 見出し, 幅の比, 寄せ)]。左端の日付・予想を含む。"""
+    labels = cfg["image"].get("labels") or {}
     head = [("date", "日付", 1.55 if not judged else 1.8, "c"), ("direction", "予想", 1.0 if not judged else 1.17, "c")]
     keys = cfg["image"]["judge_columns" if judged else "predict_columns"]
-    return head + [(k, IMAGE_COLUMNS[k][0], IMAGE_COLUMNS[k][1], IMAGE_COLUMNS[k][2]) for k in keys]
+    return [(k, str(labels.get(k) or lab), w, a) for k, lab, w, a in head] + \
+        [(k, str(labels.get(k) or IMAGE_COLUMNS[k][0]), IMAGE_COLUMNS[k][1], IMAGE_COLUMNS[k][2]) for k in keys]
+
+
+def column_key(judged: bool) -> str:
+    return "judge_columns" if judged else "predict_columns"
+
+
+def edit_columns(root: str | Path, judged: bool, op: str, key: str, other: str = "") -> list[str]:
+    """見本の右クリックで列を直す。op: left / right / remove / add（key の右に other）/ replace（key を other に）。
+    保存して新しい並びを返す（config/control.local.toml。次に開いたときも同じ）。"""
+    cfg = load_control(root)
+    ck = column_key(judged)
+    cols = list(cfg["image"][ck])
+    if key in FIXED_KEYS:
+        i = -1
+    else:
+        i = cols.index(key) if key in cols else -1
+    if op == "left" and i > 0:
+        cols[i - 1], cols[i] = cols[i], cols[i - 1]
+    elif op == "right" and 0 <= i < len(cols) - 1:
+        cols[i + 1], cols[i] = cols[i], cols[i + 1]
+    elif op == "remove" and i >= 0 and len(cols) > 1:
+        cols.pop(i)
+    elif op == "add" and other in IMAGE_COLUMNS and other not in cols:
+        cols.insert(i + 1, other)
+    elif op == "replace" and i >= 0 and other in IMAGE_COLUMNS and other not in cols:
+        cols[i] = other
+    cols = normalize_columns(cols, judge=judged)
+    save_control(root, {"image": {ck: cols}})
+    return cols
+
+
+def rename_column(root: str | Path, key: str, label: str) -> None:
+    """列の見出しの名前を変える（空なら元の名前に戻す）。"""
+    labels = dict(load_control(root)["image"].get("labels") or {})
+    if label.strip():
+        labels[key] = label.strip()
+    else:
+        labels.pop(key, None)
+    save_control(root, {"image": {"labels": labels}})
+
+
+FIXED_KEYS = ("date", "direction")
 
 
 def _value(v: Any) -> str:
@@ -156,6 +204,8 @@ def _value(v: Any) -> str:
         return repr(v)
     if isinstance(v, (list, tuple)):
         return "[" + ", ".join(_value(x) for x in v) + "]"
+    if isinstance(v, dict):                      # インラインの表（[image] labels など。キーは英字）
+        return "{ " + ", ".join(f"{k} = {_value(x)}" for k, x in v.items()) + " }" if v else "{}"
     s = str(v)
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
 
@@ -174,8 +224,7 @@ def save_control(root: str | Path, changes: dict[str, dict[str, Any]]) -> Path:
             continue
         lines.append(f"[{sec}]")
         for k, v in body.items():
-            if not isinstance(v, dict):
-                lines.append(f"{k} = {_value(v)}")
+            lines.append(f"{k} = {_value(v)}")
         lines.append("")
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
@@ -250,5 +299,5 @@ def clear_stop(root: str | Path) -> None:
 
 
 __all__ = ["DEFAULTS", "FIXED_IMAGE_COLUMNS", "IMAGE_COLUMNS", "OPTION_LABELS", "clear_stop", "config_mtime",
-           "due_times", "image_spec", "load_control", "next_time", "normalize_columns", "normalize_times",
+           "column_key", "due_times", "edit_columns", "image_spec", "rename_column", "load_control", "next_time", "normalize_columns", "normalize_times",
            "request_stop", "save_control", "stop_path", "stop_requested"]

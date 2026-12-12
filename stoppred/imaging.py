@@ -133,47 +133,62 @@ def _fit(draw, font, text: str, width: float) -> str:
     return text + "…"
 
 
+def _rgb(c: Any):
+    if isinstance(c, tuple):
+        return c
+    return {"black": BLACK, "white": WHITE}.get(c, c)
+
+
 def render(body: dict[str, Any], *, judged: bool, spec: list[tuple[str, str, float, str]], dirs: list[str],
-           day_text: str, width: int = 1400, font_path: str = ""):
-    """提供スペースの絵（Pillow の Image）。spec は control.image_spec。行が無い方向は描かない。"""
+           day_text: str, width: int = 1400, font_path: str = "", edits: dict[str, Any] | None = None,
+           rows: dict[str, list[str]] | None = None, footnote: bool | None = None):
+    """提供スペースの絵（Pillow の Image）。spec は control.image_spec（の一部でもよい）。
+    edits は見本での手直し（sheet.py）。rows を渡すと方向ごとにその行だけ（ドラッグで選んだ範囲）。"""
     from PIL import Image, ImageDraw
-    rows = rows_of(body)
+
+    from stoppred.sheet import build
     keys = [k for k, *_ in spec]
+    groups = build(body, judged=judged, keys=keys, edits=edits, dirs=dirs)
+    if rows is not None:
+        for g in groups:
+            g.rows = [r for r in g.rows if r.rid in set(rows.get(g.direction, []))]
+        groups = [g for g in groups if g.rows]
     total = sum(w for _, _, w, _ in spec)
     pad = 16
     W = width - 2 * pad
     xs = [pad]
     for _, _, w, _ in spec:
         xs.append(xs[-1] + W * w / total)
-    fs = max(14, min(26, int(W / max(40.0, total * 6.0))))
+    fs = max(14, min(26, int(W / max(40.0, total * 6.0))))   # 選んだ範囲は幅も列に合わせて縮めるので、文字は同じ大きさ
     f_cell, f_head = _font(fs, path=font_path), _font(int(fs * 1.2), True, font_path)
     f_block, f_note = _font(int(fs * 1.5), True, font_path), _font(max(12, int(fs * 0.72)), path=font_path)
     row_h, head_h = int(fs * 1.85), int(fs * 1.85 * 1.3)
-    groups = [(d, t, c, sorted((r for r in rows if r["direction"] == d), key=lambda r: int(r.get("rank") or 0)))
-              for d, t, c in DIRECTIONS if d in dirs]
-    groups = [g for g in groups if g[3]]
-    height = pad * 2 + sum(head_h + row_h * len(g[3]) for g in groups) + (int(fs * 2.6) if judged else 0)
-    img = Image.new("RGB", (width, max(height, 80)), WHITE)
+    if footnote is None:
+        footnote = judged and rows is None
+    height = pad * 2 + sum(head_h + row_h * len(g.rows) for g in groups) + (int(fs * 2.6) if footnote else 0)
+    img = Image.new("RGB", (int(width), max(height, 80)), WHITE)
     dr = ImageDraw.Draw(img)
     if not groups:
         dr.text((pad, pad), "行がありません", font=f_cell, fill=DIM)
         return img
     y = pad
-    for _d, title, color, g in groups:
+    for g in groups:
+        color = RED if g.direction == "up" else BLUE
         for i, (_, label, _, _) in enumerate(spec):
             dr.rectangle([xs[i], y, xs[i + 1], y + head_h], fill=NAVY, outline=GRID)
-            dr.text(((xs[i] + xs[i + 1]) / 2, y + head_h / 2), label, font=f_head, fill=WHITE, anchor="mm")
+            dr.text(((xs[i] + xs[i + 1]) / 2, y + head_h / 2), _fit(dr, f_head, label, xs[i + 1] - xs[i] - 6),
+                    font=f_head, fill=WHITE, anchor="mm")
         y += head_h
         top = y
-        for r in g:
-            vals = cell_values(r, judged, keys)
-            for i, (_, _, _, anchor) in enumerate(spec):
-                if i < 2:
+        for r in g.rows:
+            for i, (k, _, _, anchor) in enumerate(spec):
+                if k in ("date", "direction"):
                     continue
                 x0, x1 = xs[i], xs[i + 1]
                 dr.rectangle([x0, y, x1, y + row_h], fill=WHITE, outline=GRID)
-                text, fg = vals[i]
+                text, fg = r.values[i]
                 text = _fit(dr, f_cell, text, x1 - x0 - 12)
+                fg = _rgb(fg)
                 if anchor == "c":
                     dr.text(((x0 + x1) / 2, y + row_h / 2), text, font=f_cell, fill=fg, anchor="mm")
                 elif anchor == "e":
@@ -181,11 +196,14 @@ def render(body: dict[str, Any], *, judged: bool, spec: list[tuple[str, str, flo
                 else:
                     dr.text((x0 + 6, y + row_h / 2), text, font=f_cell, fill=fg, anchor="lm")
             y += row_h
-        dr.rectangle([xs[0], top, xs[1], y], fill=WHITE, outline=GRID)
-        dr.text(((xs[0] + xs[1]) / 2, (top + y) / 2), day_text, font=f_cell, fill=BLACK, anchor="mm")
-        dr.rectangle([xs[1], top, xs[2], y], fill=color, outline=GRID)
-        dr.text(((xs[1] + xs[2]) / 2, (top + y) / 2), title, font=f_block, fill=WHITE, anchor="mm")
-    if judged:
+        for i, (k, _, _, _) in enumerate(spec):            # 日付・予想（上昇／下落）はまとめて1つの枠
+            if k == "date":
+                dr.rectangle([xs[i], top, xs[i + 1], y], fill=WHITE, outline=GRID)
+                dr.text(((xs[i] + xs[i + 1]) / 2, (top + y) / 2), day_text, font=f_cell, fill=BLACK, anchor="mm")
+            elif k == "direction":
+                dr.rectangle([xs[i], top, xs[i + 1], y], fill=color, outline=GRID)
+                dr.text(((xs[i] + xs[i + 1]) / 2, (top + y) / 2), g.title, font=f_block, fill=WHITE, anchor="mm")
+    if footnote:
         lh = int(f_note.size * 1.3)
         dr.rectangle([xs[0], y, xs[-1], y + lh * 2 + 10], fill=WHITE, outline=GRID)
         for i, s in enumerate(FOOTNOTE):
@@ -215,9 +233,11 @@ def write_images(root: str | Path, out_dir: str | Path, *, kind: str, body: dict
     td = str(body.get("target_date") or "")
     day_text = td.replace("-", "/") if td else ""
     out_dir.mkdir(parents=True, exist_ok=True)
+    from stoppred.sheet import load_edits
+    edits = load_edits(out_dir, kind)
     written = []
     for dirs in blocks(split):
-        img = render(body, judged=judged, spec=spec, dirs=dirs, day_text=day_text,
+        img = render(body, judged=judged, spec=spec, dirs=dirs, day_text=day_text, edits=edits,
                      width=int(cfg["image"].get("width", 1400) or 1400), font_path=str(cfg["image"].get("font", "") or ""))
         p = out_dir / file_name(kind, dirs)
         tmp = p.with_name(p.stem + ".tmp.png")
@@ -227,4 +247,41 @@ def write_images(root: str | Path, out_dir: str | Path, *, kind: str, body: dict
     return written, ""
 
 
-__all__ = ["SPLITS", "blocks", "cell_values", "file_name", "render", "rows_of", "write_images"]
+def write_selection(root: str | Path, out_dir: str | Path, *, kind: str, cols: list[str],
+                    rows: dict[str, list[str]], cfg: dict[str, Any] | None = None,
+                    body: dict[str, Any] | None = None) -> tuple[Path | None, str]:
+    """見本でドラッグして選んだ範囲（列 cols・方向ごとの行 rows）だけの画像。
+    out/<日付>/<パターン>/image_<kind>_select_<時刻>.png。(書いた PNG, 書けなかった理由)。"""
+    from datetime import datetime
+
+    from stoppred.control import image_spec, load_control
+    from stoppred.sheet import load_edits
+    out_dir = Path(out_dir)
+    cfg = cfg or load_control(root)
+    if body is None:
+        try:
+            body = json.loads((out_dir / ("judge.json" if kind == "judge" else "predict.json")).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None, "予想のファイルがありません"
+    try:
+        import PIL  # noqa: F401
+    except ImportError:
+        return None, "Pillow が入っていないので画像を書けない（setup.bat をもう一度流すか pip install Pillow）"
+    judged = kind == "judge"
+    full = image_spec(cfg, judged)
+    spec = [c for c in full if c[0] in cols]
+    if not spec or not any(rows.values()):
+        return None, "範囲が選ばれていません"
+    base_w = int(cfg["image"].get("width", 1400) or 1400)
+    width = max(320, int(base_w * sum(c[2] for c in spec) / sum(c[2] for c in full)))
+    td = str(body.get("target_date") or "")
+    img = render(body, judged=judged, spec=spec, dirs=[d for d in ("up", "down") if rows.get(d)],
+                 day_text=td.replace("-", "/"), width=width, font_path=str(cfg["image"].get("font", "") or ""),
+                 edits=load_edits(out_dir, kind), rows=rows, footnote=False)
+    p = out_dir / f"image_{kind}_select_{datetime.now():%H%M%S}.png"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    img.save(p, "PNG", optimize=True)
+    return p, ""
+
+
+__all__ = ["write_selection", "SPLITS", "blocks", "cell_values", "file_name", "render", "rows_of", "write_images"]

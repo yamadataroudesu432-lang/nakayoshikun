@@ -333,6 +333,26 @@ def test_app_opens_and_shows_state(repo):
         assert len(app.list.get_children()) == 3
         assert app.preview.find_all()                       # 提供スペースの見本を描いた
         assert app.tree.exists("2026-12-10")
+        # 提供スペースのシート: 範囲を選ぶ・書き換える（予想ファイルは変えない）
+        app.nb.select(app.tab_preview)
+        app.draw_preview()
+        app.tk.update()
+        cells = [c for c in app.sheet_cells if c[4] == "up" and c[6] not in ("date", "direction")]
+        first, last = cells[0], [c for c in cells if c[5] == "1302"][1]
+        app.sheet_sel = (first[0] + 1, first[1] + 1, last[2] - 1, last[3] - 1)
+        app._draw_selection()
+        cols, rows = app.selected()
+        assert rows == {"up": ["1301", "1302"]} and len(cols) == 2
+        assert "disabled" not in app.sel_btn.state()
+        from stoppred import sheet as SH
+        SH.set_cell(app.sheet_edits, "up", "1301", cols[1], "手直し")
+        app._sheet_save()
+        assert (d / SH.EDITS).exists() and "手直し" not in (d / "predict.json").read_text(encoding="utf-8")
+        assert any("手直し" in app.preview.itemcget(i, "text")
+                   for i in app.preview.find_all() if app.preview.type(i) == "text")
+        app.sheet_edits = SH.empty()
+        app._sheet_save()
+        assert not (d / SH.EDITS).exists()
         app.move(1)
         assert app.day == date(2026, 12, 11)
         # データの集まり具合・足りないデータ（取得元つき）
