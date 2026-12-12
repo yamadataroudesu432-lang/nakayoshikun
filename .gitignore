@@ -17,3 +17,4 @@ __pycache__/
 /config/marks.local.toml
 /config/control.local.toml
 /assets/fonts/
+/config/ai.local.toml

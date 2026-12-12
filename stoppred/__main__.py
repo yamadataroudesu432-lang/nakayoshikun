@@ -22,6 +22,8 @@
   python -m stoppred extractor run [--mode M] [--date D]（抽出ロイド君で抽出して集める）
   python -m stoppred factcheck --date D [--strategy S] [--no-cross]（結果配信のファクトチェック）
   python -m stoppred image    --date D [--strategy S] [--kind predict|judge] [--split both|separate|up|down]（提供スペースの画像）
+  python -m stoppred scout    --date 2026-12-08 [--ai | --no-ai]（新しい銘柄を探す。AI の解説は設定で有効なときだけ）
+  python -m stoppred ai       [--check] [--enable | --disable]（ローカルAI の接続確認・オン／オフ。既定はオフ）
   共通: --strategy stop_next_day（予想パターン）
 
 終了コード: 0 正常 / 1 必須ファイル欠落・破損 / 2 日付照合失敗 / 3 休場日 / 4 候補不足（出力はされる）/
@@ -212,6 +214,29 @@ def parser() -> argparse.ArgumentParser:
     p = sub.add_parser("fonts", help="提供スペース画像のフォント（Libre Baskerville・Noto Sans JP）を assets/fonts/ に取ってくる")
     p.add_argument("--check", action="store_true", help="取らずに、どのフォントで描くかだけ見る")
     p.add_argument("--root", default=None)
+
+    p = sub.add_parser("scout", help="新しい銘柄を探す（今日の予想に入っていない銘柄から兆しのあるものを並べる。"
+                                     "ローカルAI を有効にしていれば解説を付ける）")
+    p.add_argument("--date", required=True, help="予想する日 YYYY-MM-DD")
+    p.add_argument("--raw", default=None, help="入力フォルダ（既定は data/raw/<date>/）")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--ai", dest="use_ai", action="store_const", const=True, default=None,
+                   help="設定に関わらず AI の解説を付ける")
+    g.add_argument("--no-ai", dest="use_ai", action="store_const", const=False, help="AI の解説を付けない")
+    p.add_argument("--dry-run", action="store_true", help="画面に出すだけでファイルを書かない")
+    p.add_argument("--out", default=None, help="出力先の親フォルダ（既定は out/）")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+
+    p = sub.add_parser("ai", help="ローカルAI（任意・既定はオフ）の設定を見る・接続を確かめる・オン／オフする")
+    p.add_argument("--check", action="store_true", help="AI サーバーにつながるか、入っているモデルを確かめる")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--enable", action="store_true", help="ローカルAI を使う（config/ai.local.toml に保存）")
+    g.add_argument("--disable", action="store_true", help="ローカルAI を使わない（config/ai.local.toml に保存）")
+    p.add_argument("--provider", choices=["ollama", "openai"], default=None,
+                   help="接続先の種類（ollama / openai = LM Studio など OpenAI 互換）")
+    p.add_argument("--endpoint", default=None, help="接続先の URL（空なら種類ごとの既定）")
+    p.add_argument("--model", default=None, help="使うモデル名（空なら最初のモデル）")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
     p = sub.add_parser("check-layout", help="抽出roid君の新しい出力を本番の前に検査する")
     p.add_argument("--raw", required=True)
@@ -570,6 +595,48 @@ def cmd_factcheck(args) -> int:
     return code
 
 
+def cmd_scout(args) -> int:
+    """終了コード: 0 正常（候補が0件でも）/ 1 入力が読めない（他の終了コードは predict と同じ）。"""
+    from stoppred.ai import load_ai_config
+    from stoppred.scout import lower_priority, run_scout
+    root = _root(args)
+    if load_ai_config(root)["scout"].get("low_priority", True):
+        lower_priority()
+    res = run_scout(args.date, root=root, raw_dir=args.raw, out_root=args.out, use_ai=args.use_ai,
+                    write=not args.dry_run)
+    for line in res.lines():
+        print(line)
+    for p in res.written:
+        print(f"書き出し: {p}", file=sys.stderr)
+    return 0
+
+
+def cmd_ai(args) -> int:
+    from stoppred.ai import AIError, LocalAI, load_ai_config, save_ai_local
+    from stoppred.ai.config import PROVIDERS, endpoint_of
+    root = _root(args)
+    change: dict = {}
+    if args.enable or args.disable:
+        change["enabled"] = bool(args.enable)
+    for k in ("provider", "endpoint", "model"):
+        if getattr(args, k) is not None:
+            change[k] = getattr(args, k)
+    if change:
+        print(f"保存: {save_ai_local(root, change)}")
+    a = load_ai_config(root)["ai"]
+    print(f"ローカルAI: {'オン' if a['enabled'] else 'オフ（使わない）'}　接続先: {PROVIDERS[a['provider']]} "
+          f"{endpoint_of(a)}　モデル: {a.get('model') or '（最初のモデル）'}")
+    if not args.check:
+        return 0
+    try:
+        for line in LocalAI(a).check():
+            print(line)
+    except AIError as e:
+        print(f"✗ {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def cmd_gui(args) -> int:
     from stoppred.gui import main as gui_main
     return gui_main(_root(args), args.date)
@@ -606,7 +673,7 @@ COMMANDS = {"predict": cmd_predict, "readiness": cmd_readiness, "judge": cmd_jud
             "extractor": cmd_extractor, "watch": cmd_watch, "diagnose": cmd_diagnose, "export": cmd_export,
             "calendar-html": cmd_calendar_html, "stop": cmd_stop,
             "cleanup": cmd_cleanup, "urls": cmd_urls, "factcheck": cmd_factcheck,
-            "image": cmd_image, "fonts": cmd_fonts}
+            "image": cmd_image, "fonts": cmd_fonts, "scout": cmd_scout, "ai": cmd_ai}
 
 
 def _utf8_stdio() -> None:
