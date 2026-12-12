@@ -178,6 +178,27 @@ def make_dirs(root: Path, rep: Report, dry_run: bool) -> None:
 
 
 # ---------------------------------------------------------------------------
+# 提供スペース画像のフォント（1回だけ取ってくる。取れなくても代わりのフォントで描けるので注意だけ）
+# ---------------------------------------------------------------------------
+def setup_fonts(root: Path, rep: Report, dry_run: bool, fetch=None) -> None:
+    from stoppred import fonts
+    rep.head("画像のフォント（assets/fonts/）")
+    if dry_run:
+        rep.ok("Libre Baskerville・Noto Sans JP が無ければ取ってくる予定")
+        return
+    try:
+        res = fonts.download(root, fetch=fetch)
+    except Exception as e:  # noqa: BLE001
+        res = {r: f"{type(e).__name__}: {e}" for r in fonts.FILES}
+    for role, r in res.items():
+        name = fonts.FILES[role]
+        if r in ("ok", "あり"):
+            rep.ok(f"{name}: " + ("取ってきました" if r == "ok" else "あります"))
+        else:
+            rep.warn(f"{name} を取れなかった（{r}）。画像は代わりのフォントで描きます。あとで python -m stoppred fonts")
+
+
+# ---------------------------------------------------------------------------
 # 3. 休場日カレンダー
 # ---------------------------------------------------------------------------
 def setup_calendar(root: Path, cfg: dict, rep: Report, dry_run: bool, *, today: date | None = None,
@@ -765,6 +786,8 @@ def run_setup(root: str | Path, *, extractor_out: str | None = None, schedule: b
     check_env(rep)
     make_dirs(root, rep, dry_run)
     setup_calendar(root, cfg, rep, dry_run, today=today, fetch=fetch)
+    if fetch is None:                    # テスト（fetch を渡す）ではネットに出ない
+        setup_fonts(root, rep, dry_run)
     setup_extractor(root, cfg, rep, dry_run, extractor_out)
     if schedule:
         setup_schedule(root, cfg, rep, dry_run, system=system, run=run)

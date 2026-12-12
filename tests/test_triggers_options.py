@@ -440,7 +440,7 @@ def test_image_export_split(tmp_path):
     paths, why = write_images(tmp_path, out, kind="judge", body=j, split="separate", cfg=cfg)
     assert not why and [p.name for p in paths] == ["image_judge_up.png", "image_judge_down.png"]
     up, down = (Image.open(p) for p in paths)
-    assert up.width == 1400 and up.height > down.height                 # 上昇は3行・下落は1行
+    assert up.width == 3354 and up.height > down.height                 # 8列の幅。上昇は3行・下落は1行
     paths, _ = write_images(tmp_path, out, kind="predict", body=j, split="down", cfg=cfg)
     assert [p.name for p in paths] == ["image_predict_down.png"]
     paths, _ = write_images(tmp_path, out, kind="predict", body=j, cfg=cfg)
@@ -532,3 +532,79 @@ def test_sheet_columns_and_selection_image(tmp_path):
     full = C.load_control(tmp_path)["image"]["width"]
     assert Image.open(p).width < full                                   # 選んだ列だけの幅
     assert write_selection(tmp_path, out, kind="judge", cols=[], rows={}, body=j)[0] is None
+
+
+def _ten(j):
+    """各ブロックをちょうど10銘柄にした答え合わせ（仕様の大きさを確かめる用）。"""
+    import copy
+    j = copy.deepcopy(j)
+    for key in ("stop_high", "stop_low"):
+        rows = j[key]
+        while len(rows) < 10:
+            r = dict(rows[-1])
+            r["code"] = str(int(r["code"]) + 10 + len(rows))
+            r["reference"] = True
+            r["name"] = "ＥＲＴＨ（参考）"
+            rows.append(r)
+    return j
+
+
+def test_image_follows_spec_sizes_and_notation(tmp_path):
+    pytest.importorskip("PIL")
+    from PIL import Image
+    from stoppred import imaging as I
+    j = _ten(_judge_body()[0])
+    out = tmp_path / "out"
+    cfg = C.load_control(tmp_path)
+    want = {("predict", 5): (1934, 1482), ("judge", 7): (2414, 1482), ("judge", 8): (3354, 1638)}
+    for (kind, n), size in want.items():
+        if n == 7:
+            cfg["image"]["judge_columns"] = ["code", "name", "base", "mark", "return"]
+        else:
+            cfg["image"]["judge_columns"] = ["code", "name", "base", "mark", "return", "remark"]
+        paths, why = I.write_images(tmp_path, out, kind=kind, body=j, cfg=cfg)
+        img = Image.open(paths[0])
+        assert not why and img.size == size, (kind, n, img.size)
+        assert I.check_image(img, ncols=n, rows_per_block=[10, 10]) == []
+        px = img.convert("RGB")
+        assert px.getpixel((400, 300)) == (0xFF, 0, 0)                      # 上昇のセルは赤
+        assert px.getpixel((400, 1000)) == (0, 0, 0xFF)                     # 下落のセルは青
+        assert px.getpixel((100, 60))[:3] == (0x1F, 0x38, 0x64) or px.getpixel((60, 100)) == (0x1F, 0x38, 0x64)
+        assert px.getpixel((1, 700)) == (0x40, 0x40, 0x40)                   # 外枠
+    # 表記のルール
+    assert I.spec_name({"name": "ＥＲＴＨ（参考）", "reference": True}) == "ERTH(参考)"
+    assert I.spec_name({"name": "カナモト", "reference": True}) == "カナモト(参考)"
+    assert I.spec_price(6920.0) == "6,920" and I.spec_price(1234.5) == "1,234.5" and I.spec_price(1234.56) == "1,234.6"
+    assert I.spec_return(0.1616) == ("+16.16%", "#C00000")
+    assert I.spec_return(-0.0313) == ("-3.13%", "#0070C0")
+    assert I.spec_return(0.00001) == ("0.00%", "black")
+    assert I.spec_remark({"mark": "☆"}) == "解除の時刻は未確認"
+    assert I.spec_remark({"mark": "◎", "remark": "9:22にS高解除(引けはS高)"}) == "9:22にS高解除(引けはS高)"
+    assert I.spec_remark({"mark": "〇"}) == ""
+    assert I.MARK_COLOR == {"◎": "#C00000", "〇": "#006100", "☆": "#7030A0", "×": "#A6A6A6", "－": "#A6A6A6"}
+    assert I.check_image(img, ncols=8, rows_per_block=[9, 10])                 # 10銘柄でなければ知らせる
+
+
+def test_fonts_find_and_download(tmp_path):
+    from stoppred import fonts
+    calls = []
+
+    def fake(url, timeout):
+        calls.append(url)
+        return b"\x00\x01\x00\x00" + b"x" * 20000
+    res = fonts.download(tmp_path, fetch=fake)
+    assert set(res.values()) == {"ok"} and len(calls) == 3
+    assert fonts.find(tmp_path, "latin") == (str(tmp_path / fonts.FONT_DIR / fonts.FILES["latin"]), True)
+    assert set(fonts.download(tmp_path, fetch=fake).values()) == {"あり"} and len(calls) == 3   # 2回目は取らない
+
+    def css(url, timeout):                         # 配布の URL が変わったときは CSS から探す
+        if "googleapis" in url:
+            return b"src: url(https://fonts.gstatic.com/s/x/v1/new.ttf) format('truetype');"
+        if url.endswith("new.ttf"):
+            return b"\x00\x01\x00\x00" + b"y" * 20000
+        raise OSError("404")
+    t2 = tmp_path / "b"
+    assert set(fonts.download(t2, fetch=css).values()) == {"ok"}
+    own = tmp_path / "my.ttf"
+    own.write_bytes(b"x")
+    assert fonts.find(t2, "jp", {"font_jp": str(own)}) == (str(own), True)

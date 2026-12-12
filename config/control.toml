@@ -78,7 +78,14 @@ judge_columns = ["code", "name", "base", "mark", "return", "remark"]
 split = "both"
 # true なら予想・答え合わせのたびに画像を書く（既定は切。ボタンを押したときだけ書けば軽い）
 auto = false
-# 画像の横幅（画素）と、日本語のフォントのファイル（空なら Windows のメイリオ・游ゴシックなどを探す）
+# 見た目は「提供スペース画像の作り方」の仕様どおり（列の幅・行の高さ・色・文字の大きさは決まっている）。
+#   予想 5列 1,934×1,482 / 的中記録 7列（備考なし）2,414×1,482 / 8列（備考と注釈あり）3,354×1,638
+# フォント: 英数字 Libre Baskerville Bold・日本語 Noto Sans JP（Bold と Black）。setup.bat が assets/fonts/ に取ってくる
+# （python -m stoppred fonts でも）。別のファイルを使うときだけ書く。無ければ Georgia・游ゴシックなどで代わりに描く。
+font_latin = ""
+font_jp = ""
+font_jp_black = ""
+# 昔の設定（使わない）: width = 横幅、font = 日本語のフォント（font_jp が空ならこれを使う）
 width = 1400
 font = ""
 

@@ -36,17 +36,19 @@ DEFAULTS: dict[str, dict[str, Any]] = {
                 "log_max_mb": 5},
     "image": {"predict_columns": ["code", "name", "base"],
               "judge_columns": ["code", "name", "base", "mark", "return", "remark"],
-              "split": "both", "auto": False, "width": 1400, "font": "", "labels": {}},
+              "split": "both", "auto": False, "width": 1400, "font": "", "labels": {},
+              "font_latin": "", "font_jp": "", "font_jp_black": ""},
     "factcheck": {"auto": True, "gate": False, "cross_check": True},
     "monitor": {"enabled": True, "events_max_kb": 1024},
 }
 
 # 画像（提供スペース）に出せる列: 名前 → (見出し, 幅の比, 寄せ c/w/e, 答え合わせだけか)
+# 幅の比 1 ＝ 画像の 193px（仕様の列は imaging.COLUMN_STYLE の画素で描く。見本の幅もこの比）
 # 日付・予想（上昇／下落）の2列はいつも左端に付くので、ここには入れない。
 IMAGE_COLUMNS: dict[str, tuple[str, float, str, bool]] = {
     "code": ("コード", 1.5, "c", False),
     "name": ("銘柄名", 3.85, "w", False),
-    "base": ("前日終値", 2.05, "e", False),
+    "base": ("前日終値", 2.06, "e", False),
     "stop": ("ストップ値段", 2.05, "e", False),
     "pts": ("PTS値段", 1.9, "e", False),
     "pts_value": ("PTS売買代金", 2.2, "e", False),
@@ -56,13 +58,13 @@ IMAGE_COLUMNS: dict[str, tuple[str, float, str, bool]] = {
     "hit_rate": ("到達率見積り", 1.9, "e", False),
     "material": ("材料", 3.6, "w", False),
     "sector": ("業種", 2.2, "w", False),
-    "mark": ("的中", 1.18, "c", True),
-    "return": ("騰落率", 1.67, "e", True),
+    "mark": ("的中", 1.04, "c", True),
+    "return": ("騰落率", 1.45, "e", True),
     "pnl_100": ("100株損益", 2.0, "e", True),
     "close": ("当日終値", 2.05, "e", True),
     "high": ("高値", 2.05, "e", True),
     "low": ("安値", 2.05, "e", True),
-    "remark": ("備考", 3.6, "w", True),
+    "remark": ("備考", 4.87, "w", True),
     # 自由欄: 中身は空で、見本でダブルクリックして書く（見出しの名前も右クリックで変えられる）
     "free1": ("自由欄1", 2.4, "w", False),
     "free2": ("自由欄2", 2.4, "w", False),
@@ -149,7 +151,7 @@ def normalize_columns(v: Any, *, judge: bool) -> list[str]:
 def image_spec(cfg: dict[str, Any], judged: bool) -> list[tuple[str, str, float, str]]:
     """画像の列の並び: [(名前, 見出し, 幅の比, 寄せ)]。左端の日付・予想を含む。"""
     labels = cfg["image"].get("labels") or {}
-    head = [("date", "日付", 1.55 if not judged else 1.8, "c"), ("direction", "予想", 1.0 if not judged else 1.17, "c")]
+    head = [("date", "日付", 1.565, "c"), ("direction", "予想", 1.016, "c")]        # 仕様の 302px・196px
     keys = cfg["image"]["judge_columns" if judged else "predict_columns"]
     return [(k, str(labels.get(k) or lab), w, a) for k, lab, w, a in head] + \
         [(k, str(labels.get(k) or IMAGE_COLUMNS[k][0]), IMAGE_COLUMNS[k][1], IMAGE_COLUMNS[k][2]) for k in keys]

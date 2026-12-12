@@ -192,6 +192,10 @@ def parser() -> argparse.ArgumentParser:
                    help="both=1枚／separate=上昇と下落を別々の2枚／up=上昇だけ／down=下落だけ（既定は config/control.toml の [image] split）")
     _common(p)
 
+    p = sub.add_parser("fonts", help="提供スペース画像のフォント（Libre Baskerville・Noto Sans JP）を assets/fonts/ に取ってくる")
+    p.add_argument("--check", action="store_true", help="取らずに、どのフォントで描くかだけ見る")
+    p.add_argument("--root", default=None)
+
     p = sub.add_parser("check-layout", help="抽出roid君の新しい出力を本番の前に検査する")
     p.add_argument("--raw", required=True)
     p.add_argument("--date", default=None, help="予想する日（既定はフォルダ名）")
@@ -509,6 +513,20 @@ def cmd_image(args) -> int:
     return 0
 
 
+def cmd_fonts(args) -> int:
+    from stoppred import fonts
+    from stoppred.control import load_control
+    root = _root(args)
+    if not args.check:
+        for role, res in fonts.download(root).items():
+            print(f"{fonts.FILES[role]}: {res}")
+    bad = 0
+    for role, (path, ok) in fonts.status(root, load_control(root)["image"]).items():
+        print(f"{role}: {'✓' if ok else '⚠ 代わり'} {path or '（見つからない）'}")
+        bad += not ok
+    return 1 if bad else 0
+
+
 def cmd_factcheck(args) -> int:
     from stoppred.control import load_control
     from stoppred.factcheck import run_factcheck
@@ -535,7 +553,7 @@ COMMANDS = {"predict": cmd_predict, "readiness": cmd_readiness, "judge": cmd_jud
             "calendar": cmd_calendar, "setup": cmd_setup, "gui": cmd_gui, "doctor": cmd_doctor,
             "extractor": cmd_extractor, "watch": cmd_watch, "diagnose": cmd_diagnose, "stop": cmd_stop,
             "cleanup": cmd_cleanup, "urls": cmd_urls, "factcheck": cmd_factcheck,
-            "image": cmd_image}
+            "image": cmd_image, "fonts": cmd_fonts}
 
 
 def _utf8_stdio() -> None:
