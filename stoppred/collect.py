@@ -54,9 +54,15 @@ class CollectResult:
     warnings: list[str] = field(default_factory=list)
     missing: list[str] = field(default_factory=list)
     ready: bool = False
+    lacking_modes: list[str] = field(default_factory=list)   # 範囲内に取得記録が無かったモード
+    skipped: bool = False                                     # 設定（use_extractor = false）で何もしなかった
+    extract_runs: list[str] = field(default_factory=list)     # 足りない分を抽出ロイド君に取らせた記録
 
     def lines(self) -> list[str]:
         out = [f"フォルダ: {self.raw_dir}"]
+        if self.skipped:
+            return out + [f"－ {w}" for w in self.warnings]
+        out += self.extract_runs
         for m in self.manifests:
             out.append(f"取得記録 {m['file']}  {m['mode']}  {m['started_at']}〜{m['finished_at']}  {m['state']}")
             for w in m.get("warnings") or []:
@@ -209,7 +215,66 @@ def _resolve(out_dir: Path, rel: str) -> Path:
 def run_collect(target_date: date | str, *, purpose: str = "predict", root: str | Path | None = None,
                 extractor_out: str | Path | None = None, raw_dir: str | Path | None = None,
                 now: datetime | None = None, wait_min: float = 0, write: bool = True,
-                force: bool = False, poll_sec: float = 60, sleep=time.sleep) -> CollectResult:
+                force: bool = False, poll_sec: float = 60, sleep=time.sleep,
+                auto_extract: bool | None = None, extract_runner=None) -> CollectResult:
+    """抽出ロイド君の取得記録から集める。
+
+    設定 use_extractor = false（メイン画面の「設定」・python -m stoppred extractor off）なら何もしない
+    （--extractor-out を渡したときは使う）。
+    集めても必須が足りない・必要な取得記録が無いとき、auto_extract（None なら設定 [auto_extract].enabled）が
+    真なら、抽出ロイド君に足りない分のモードを流させて（python cli.py run --mode …）もう一度集める。
+    予想の範囲（T の [predict].until）を過ぎていたら答えが混ざるので流さない。
+    """
+    from stoppred.api import ROOT
+
+    root = Path(root) if root else ROOT
+    cfg = load_collect_config(root)
+    t = to_date(target_date)
+    if not cfg.get("use_extractor", True) and extractor_out is None and not os.environ.get(ENV_EXTRACTOR_OUT):
+        raw = Path(raw_dir) if raw_dir else root / "data" / "raw" / t.isoformat()
+        return CollectResult(EXIT_OK, raw, skipped=True,
+                             warnings=["設定で抽出ロイド君のデータを使わないことになっているので、何もしない"
+                                       f"（使うときはメイン画面の「設定」か python -m stoppred extractor on。config/{LOCAL_CONFIG}）"])
+    kw = dict(purpose=purpose, root=root, extractor_out=extractor_out, raw_dir=raw_dir, now=now, wait_min=wait_min,
+              write=write, force=force, poll_sec=poll_sec, sleep=sleep)
+    res = _collect_once(target_date, **kw)
+    auto = bool((cfg.get("auto_extract") or {}).get("enabled", False)) if auto_extract is None else auto_extract
+    if not auto or not write or (res.ready and not res.missing and not res.lacking_modes):
+        return res
+    short = list(res.missing)
+    if purpose == "judge" and not res.copied:
+        short = list((cfg.get("judge") or {}).get("logicals", ["quote_today", "labels_daily"]))
+    if not short and not res.lacking_modes:
+        return res
+    if any("手で置いたフォルダ" in w for w in res.warnings):
+        return res
+    from stoppred import extractor as X
+    clock = now or datetime.now()
+    if purpose == "predict":
+        end = _at(t, (cfg.get("predict") or {}).get("until", "08:30"))
+        if clock > end:
+            res.warnings.append(f"足りない分の自動抽出はしない（{end:%m/%d %H:%M} を過ぎて取ると答えが混ざるため）")
+            return res
+    elif clock < _at(t, (cfg.get("judge") or {}).get("from", "15:30")):
+        res.warnings.append("足りない分の自動抽出はしない（答え合わせの取得は当日の大引け後から）")
+        return res
+    out_dir = extractor_out_dir(cfg, root, extractor_out)
+    modes = X.modes_for(short, res.lacking_modes, purpose, cfg)
+    runs = X.run_extraction(out_dir, modes, cfg=cfg, root=root, runner=extract_runner)
+    lines = [f"足りない（{'・'.join(short + res.lacking_modes)}）ので抽出ロイド君に取らせた:"] + \
+            ["  " + r.line() for r in runs]
+    if not any(r.exit_code == 0 for r in runs):
+        res.extract_runs = lines
+        return res
+    again = _collect_once(target_date, **kw)
+    again.extract_runs = lines
+    return again
+
+
+def _collect_once(target_date: date | str, *, purpose: str = "predict", root: str | Path | None = None,
+                  extractor_out: str | Path | None = None, raw_dir: str | Path | None = None,
+                  now: datetime | None = None, wait_min: float = 0, write: bool = True,
+                  force: bool = False, poll_sec: float = 60, sleep=time.sleep) -> CollectResult:
     from stoppred.api import ROOT
 
     root = Path(root) if root else ROOT
@@ -260,6 +325,7 @@ def run_collect(target_date: date | str, *, purpose: str = "predict", root: str 
         res.warnings.append(f"{start:%m/%d %H:%M}〜{'' if end is None else f'{end:%m/%d %H:%M}'} に終わった "
                             f"{'・'.join(lacking)} の取得記録が無い（{out_dir / 'manifest'}）")
         res.exit_code = EXIT_MISSING_INPUT
+        res.lacking_modes = lacking
 
     sources, scfg = load_sources(root / "config" / "sources.toml")
     ignore = list(scfg.get("ignore", {}).get("patterns", []))
