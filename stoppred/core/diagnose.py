@@ -642,7 +642,8 @@ def diagnose_after_run(raw_dir: str | Path | None, target_date: date | str, *, r
         root = Path(root)
         from stoppred.core.calendar import to_date
         t = to_date(target_date)
-        raw = Path(raw_dir) if raw_dir else root / "data" / "raw" / t.isoformat()
+        from stoppred.core.datefmt import default_raw
+        raw = Path(raw_dir) if raw_dir else default_raw(root, t)
         diags = diagnose_folder(raw, t, root=root, logicals=logicals)
         out = Path(out_root or root / "out") / "errors" / t.isoformat()
         return write_reports(diags, out, root=root, raw_dir=raw)

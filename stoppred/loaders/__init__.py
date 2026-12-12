@@ -103,7 +103,14 @@ class LoadContext:
     def read_raw(self, fi: FileInfo, logical: str, sheet: str | None = None) -> pd.DataFrame:
         src = self.source(logical)
         suffix = fi.path.suffix.lower()
-        if suffix in (".xlsx", ".xlsm", ".xls"):
+        if suffix == ".ods":
+            try:
+                import odf  # noqa: F401
+            except ImportError as e:
+                raise LayoutError(f"{fi.name}: .ods（LibreOffice）を読むには odfpy が要る"
+                                  "（pip install odfpy。または Excel で .xlsx に保存し直す）",
+                                  file=fi.name, column=None) from e
+        if suffix in (".xlsx", ".xlsm", ".xls", ".ods"):
             sh = sheet if sheet is not None else self.resolve_sheet(fi, src.sheet)
             return read_excel_raw(fi.path, sh)
         df, _enc = read_csv_raw(fi.path, src.encodings)

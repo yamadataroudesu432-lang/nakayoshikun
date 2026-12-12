@@ -49,6 +49,18 @@ def read_text_any(path: str | Path, encodings: Iterable[str] = DEFAULT_ENCODINGS
     """文字コードを順に試して読む（E07）。戻り値 (本文, 使った文字コード)。"""
     raw = Path(path).read_bytes()
     last: Exception | None = None
+    # Excel の「Unicode テキスト」などの UTF-16（BOM つき、または NUL だらけ）は先に見分ける
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        try:
+            return raw.decode("utf-16"), "utf-16"
+        except UnicodeDecodeError as e:
+            last = e
+    elif len(raw) >= 4 and raw[:200].count(b"\x00") > len(raw[:200]) // 4:
+        for enc in ("utf-16-le", "utf-16-be"):
+            try:
+                return raw.decode(enc), enc
+            except UnicodeDecodeError as e:
+                last = e
     for enc in encodings:
         try:
             return raw.decode(enc), enc
@@ -65,15 +77,28 @@ def read_csv_raw(path: str | Path, encodings: Iterable[str] = DEFAULT_ENCODINGS)
     import csv
     import io
     text, enc = read_text_any(path, encodings)
-    rows = list(csv.reader(io.StringIO(text)))
+    rows = list(csv.reader(io.StringIO(text), delimiter=sniff_delimiter(text)))
     width = max((len(r) for r in rows), default=0)
     rows = [r + [""] * (width - len(r)) for r in rows]
     df = pd.DataFrame(rows, dtype=object)
     return drop_empty_rows(df), enc
 
 
+def sniff_delimiter(text: str) -> str:
+    """区切り文字。タブ区切り（Excel の「テキスト（タブ区切り）」・.tsv）ならタブ、ほかはカンマ。
+    先頭の数十行で、行ごとのタブの数がそろっていてカンマより多ければタブとみなす。"""
+    lines = [ln for ln in text.splitlines()[:50] if ln.strip()]
+    if not lines:
+        return ","
+    tabs = sum(ln.count("\t") for ln in lines)
+    commas = sum(ln.count(",") for ln in lines)
+    return "\t" if tabs > commas and tabs >= len(lines) // 2 else ","
+
+
 def list_sheets(path: str | Path) -> list[str]:
     p = Path(path)
+    if p.suffix.lower() == ".ods":
+        return list(pd.ExcelFile(p, engine="odf").sheet_names)
     if p.suffix.lower() == ".xls":
         try:
             import xlrd
@@ -94,6 +119,8 @@ def read_excel_raw(path: str | Path, sheet: str | int = 0) -> pd.DataFrame:
     engine = None
     if p.suffix.lower() == ".xls":
         engine = "xlrd"
+    elif p.suffix.lower() == ".ods":
+        engine = "odf"                                   # LibreOffice の .ods（odfpy が要る）
     try:
         df = pd.read_excel(p, sheet_name=sheet, header=None, dtype=object, engine=engine)
     except Exception:

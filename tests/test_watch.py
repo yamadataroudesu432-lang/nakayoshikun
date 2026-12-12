@@ -146,3 +146,23 @@ def test_min_confidence_gate(world, tmp_path, th, provided):
     assert ("held" in st) is (not provided)
     if not provided:
         assert "100%" in st["held"] and any("提供しない" in w for w in res.context.warnings)
+
+
+def test_watch_unzips_a_zip_dropped_in_raw(world, tmp_path):
+    """data/raw に「2026年12月8日.zip」を置くだけで、展開して分析・予想まで進む。"""
+    import zipfile
+
+    from synth import make_raw
+    src = make_raw(tmp_path / "src", ready=False, with_result_quote=True)
+    z = world / "data" / "raw" / "2026年12月8日.zip"
+    z.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(z, "w") as zf:
+        for p in src.iterdir():
+            zf.write(p, p.name)
+    t = time.time() - 600
+    os.utime(z, (t, t))
+    w, logs, calls = _watcher(world, 2)
+    did = w.poll(once=True)
+    assert (world / "data" / "raw" / "2026年12月8日" / "jax_全銘柄_デイ.csv").exists(), logs
+    assert "analyze 2026-12-08" in did, logs
+    assert calls and calls[0][2] == "2026年12月8日"
