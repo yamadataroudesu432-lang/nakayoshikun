@@ -164,6 +164,24 @@ setup（1章）が終わったときにも自動で開く。中身は `python -m
 
 抽出roid君1号の出力名や列が変わったときは、本番の前に `python -m stoppred check-layout --raw <フォルダ>` で検査する。
 
+### 抽出ロイド君を探す・使うかどうか・足りない分の自動抽出（メニューの「設定」）
+
+メイン画面のメニュー「設定」→「抽出ロイド君…」で次ができる。保存先は `config/collect.local.toml`（この PC だけの設定。git に入れない）で、次に開いたときも、毎日の自動実行（collect）もこの設定で動く。
+
+| 項目 | 中身 | コマンド |
+| --- | --- | --- |
+| 抽出ロイド君のデータを使う | 外すと collect は何もしない（終了コード0。手で `data/raw/<日付>/` に置く運用） | `python -m stoppred extractor on` / `off` |
+| 足りないデータは自動で取らせる | 集めても必須が足りない・必要な取得記録が無いとき、抽出ロイド君のフォルダで `python cli.py run --mode <モード>` を流してから集め直す。予想用は予想日の 8:30 まで（それより後に取ると答えが混ざる）、答え合わせ用は当日 15:30 以降だけ。既定は切 | `python -m stoppred extractor auto-on` / `auto-off`（1回だけなら `collect --auto-extract`） |
+| PC の中から探す | `config/setup.toml` の `[extractor]` の場所の直下で、名前が `extractor-droid-no1…`・`抽出ロイド君…` などのフォルダ | `python -m stoppred extractor find [--save]` |
+| ドライブ全体を深く探す | Windows はすべてのドライブ、ほかはホームの下を5段まで（Windows・Program Files・AppData などは飛ばす）。名前が違っても `output/manifest/` に抽出ロイド君の取得記録があれば見つける。1つ見つけるか60秒で止める（全部探すなら `--all`） | `python -m stoppred extractor find --deep` |
+| 出力を調べる | 取得記録の数・モードごとの最新の取得・データのフォルダ（`raw/<日付>/` など）・直近3日の取得に予想の入力（`config/sources.toml`）がそろっているか | `python -m stoppred extractor inspect [--json]` |
+| 保存して今すぐ取り込む | 保存してから「① 入力を集める」（collect）を流す | `python -m stoppred collect --date …` |
+
+動作を軽くするため、PC の中を探すのはこのボタンか `extractor find` のときだけ。見つけた場所は保存し、collect・毎日の自動実行は保存した場所を読むだけで探さない。探すのも別スレッドなので画面は固まらない。
+
+どの入力が足りないときにどのモードを流すか・流すコマンド・抽出ロイド君の本体のフォルダ（既定は output の1つ上）・打ち切りの分数は `config/collect.toml` の `[auto_extract]`。
+抽出ロイド君の .venv があればその Python で、無ければ仲良し君の Python で流す。抽出ロイド君のフォルダには書き込まない（取得記録を読み、ファイルをコピーするだけ）。
+
 ### 長期目線の予想（`predict --strategy long_term`）
 
 数か月持つ前提で上がりそうな10銘柄を出す（予想日 D の始値で買い、60営業日目＝約3か月後の終値で答え合わせ。◎ +20%以上・☆ +10%以上・〇 プラス・× マイナス）。
