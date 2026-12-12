@@ -46,7 +46,7 @@ def test_period_stats_marks_profit_and_triangle(repo):
     ])
     _, recs = T.records(repo, "stop_next_day")
     assert len(recs) == 5
-    week, month, year = T.period_stats(recs, date(2026, 12, 12))
+    week, month, year = T.period_stats(recs, date(2026, 12, 12), ["◎", "☆", "〇", "△", "×"])
     assert (week.label, week.n, month.n, year.n) == ("1週間", 3, 4, 5)
     assert week.rates == {"◎": 1 / 3, "☆": 0, "〇": 1 / 3, "△": 1 / 3, "×": 0}   # 確度の△は関係ない
     assert week.profit_pct == pytest.approx((20 - 5 + 4) / 3)
@@ -127,6 +127,11 @@ def test_cli_calendar_html(repo, capsys):
     assert (repo / "out" / "calendar" / "index.html").exists()
 
 
+def app_symbols(root):
+    from stoppred.core import marks as MK
+    return MK.symbols(root)
+
+
 def _can_open_window() -> bool:
     try:
         import tkinter
@@ -143,14 +148,19 @@ def test_app_stats_bar_and_toggle(repo):
     today = S.jst_now().date().isoformat()
     _history(repo, [f"{today},,up,1,7001,A,①,◎,1,0.5,,False,◎,0.2,100,True",
                     f"{today},,up,2,7002,B,④,△,0.1,0.1,,False,×,-0.1,-10,False"])
+    assert "△" not in app_symbols(repo)                               # 確度の△は記号の並びに入らない
     app = App(repo, today)
     try:
         app.tk.update()
         week = app.stats_cells[0]
         assert week["n"].cget("text") == "2件"
         assert week["profit"].cget("text") == "利益 +5.00%"
-        assert week["◎"].cget("text") == "◎50%" and week["△"].cget("text") == "△0%"
+        assert week["◎"].cget("text") == "◎50%" and week["×"].cget("text") == "×50%"
         assert app.stats_frame.winfo_manager() == "pack"
+        from stoppred.core import marks as MK
+        MK.save_rules(repo, [MK.Rule("△", "利益率 < 0")])                  # 記号を足すと帯にも出る
+        app._marks_saved()
+        assert app.stats_cells[0]["△"].cget("text") == "△0%"             # 既にある記録は書き換えない
         app.show_stats_var.set(False)
         app._stats_toggled()
         assert app.stats_frame.winfo_manager() == ""

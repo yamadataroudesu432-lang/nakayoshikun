@@ -21,6 +21,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
+from stoppred.core import marks as MK
 from stoppred.gui import state as S
 from stoppred.gui import stats as T
 
@@ -102,7 +103,8 @@ def _picks(src: dict[str, Any]) -> list[list[Any]]:
         for r in src.get(key, []) or []:
             ret = r.get("return")
             rows.append([dr, r.get("rank"), str(r.get("code", "")), r.get("name", ""), r.get("confidence", ""),
-                         r.get("mark", ""), None if ret is None else round(float(ret) * 100, 2)])
+                         r.get("custom_mark") or r.get("mark", ""),
+                         None if ret is None else round(float(ret) * 100, 2)])
     return rows
 
 
@@ -125,6 +127,8 @@ def build(root: Path, *, today: date | None = None, force: bool = False) -> tupl
 
     # 材料の印
     files: list[tuple[str, Any]] = [("root", str(root.resolve())), ("today", today.isoformat())]
+    files += [(str(p), _stat(p)) for p in MK.config_paths(root)]
+    symbols = MK.symbols(root)
     for st in strats:
         files.append((f"hist:{st.name}", _stat(T.history_csv(root, st.name))))
         for d in sorted(days):
@@ -150,12 +154,12 @@ def build(root: Path, *, today: date | None = None, force: bool = False) -> tupl
         "generated": datetime.now().strftime("%Y-%m-%d %H:%M"),
         "today": today.isoformat(),
         "strategies": [{"name": s.name, "title": s.title} for s in strats],
-        "periods": {}, "days": {},
+        "symbols": symbols, "periods": {}, "days": {},
     }
     for st in strats:
         _, recs = T.records(root, st.name)
-        data["periods"][st.name] = [p.as_dict() for p in T.period_stats(recs, today)]
-        daily = T.by_day(recs)
+        data["periods"][st.name] = [p.as_dict() for p in T.period_stats(recs, today, symbols)]
+        daily = T.by_day(recs, symbols)
         for d in sorted(days):
             od = root / "out" / d.isoformat() / st.name
             src = _read_json(od / "judge.json")
@@ -254,14 +258,14 @@ TEMPLATE = r"""<!DOCTYPE html>
   </div>
   <div class="cal" id="cal"></div>
   <div id="detail" hidden></div>
-  <p class="note">◎ 終値ストップ ／ ☆ ザラ場でタッチ ／ 〇 方向は当たり ／ △ ／ × 外れ（的中列の記号の割合）。利益% は予想した方向に前日終値で建て、当日終値で決済したときの騰落率の平均（S安予想は下がれば +）。
+  <p class="note">◎ 終値ストップ ／ ☆ ザラ場でタッチ ／ 〇 方向は当たり ／ × 外れ。ほかの記号はオリジナルの的中記号（式で決めたもの）。利益% は予想した方向に前日終値で建て、当日終値で決済したときの騰落率の平均（S安予想は下がれば +）。
   画像は押すと大きく出ます。</p>
 </main>
 <div id="zoom"><img alt=""></div>
 <script>
 const DATA = /*DATA*/null;
 const $ = (id) => document.getElementById(id);
-const MARKS = ["◎", "☆", "〇", "△", "×"];
+const MARKS = DATA.symbols || ["◎", "☆", "〇", "×"];
 const pct = (v) => v == null ? "－" : Math.round(v * 100) + "%";
 const pf = (v) => v == null ? "－" : (v >= 0 ? "+" : "") + v.toFixed(2) + "%";
 const cls = (v) => v == null ? "" : (v > 0 ? "pos" : v < 0 ? "neg" : "");

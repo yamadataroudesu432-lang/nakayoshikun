@@ -130,7 +130,8 @@ def payload(ctx) -> dict[str, Any]:
                                        if c in pred.columns and c not in ("direction", "code")])
         pred = pred.merge(lab, on=["direction", "code"], how="left")
         extra = tuple(c for c in LABEL_COLUMNS if c not in ("direction", "code")) + \
-            tuple(c for c in PRICE_DETAIL if c in pred.columns)
+            tuple(c for c in PRICE_DETAIL if c in pred.columns) + \
+            (("custom_mark",) if "custom_mark" in pred.columns else ())
     else:
         extra = ()
     st = ctx.strategy

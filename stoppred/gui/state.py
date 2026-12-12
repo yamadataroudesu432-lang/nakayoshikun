@@ -420,7 +420,10 @@ def view_rows(o: OutState) -> tuple[list[dict[str, Any]], bool]:
     rows = []
     for key, direction in (("stop_high", "up"), ("stop_low", "down")):
         for r in src.get(key, []) or []:
-            rows.append({"direction": direction, **r})
+            row = {"direction": direction, **r}
+            if row.get("custom_mark"):                   # オリジナルの的中記号（core/marks.py）があればそれを出す
+                row["base_mark"], row["mark"] = row.get("mark"), row["custom_mark"]
+            rows.append(row)
     return rows, judged
 
 
@@ -828,7 +831,7 @@ HELP: dict[str, str] = {
     "nav.strategy": "予想パターン。stop_next_day は翌日のストップ高・安、hold_1week は1週間持つ予想、long_term は3か月持つ長期目線の予想。",
     "stats.bar": "直近1週間・1カ月・1年（今日から数えた日数、予想した日で数える）の成績。"
                  "件数は結果の出た予想の数、利益は予想した方向に前日終値で建てて当日終値で決済したときの騰落率の平均"
-                 "（S安予想は下がれば +）。◎☆〇△× は的中列の記号の割合。"
+                 "（S安予想は下がれば +）。記号は的中列の記号の割合（◎☆〇× と、「表示 → 的中記号の設定」で足したオリジナルの記号）。"
                  "材料は data/history/<パターン>/records.csv。メニュー「表示」で出す・出さないを切り替えられる。",
     "nav.refresh": "フォルダを読み直して表示を新しくする（数秒ごとに自動でも読み直している）。",
     # 左の一覧

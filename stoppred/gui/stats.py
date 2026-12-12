@@ -6,8 +6,8 @@
 
   件数   結果の出た予想の数（－ 結果なし は数えない）
   利益%  予想した方向に前日終値で建て、当日終値で決済したときの騰落率の平均（S安予想は下がれば +）
-  ◎☆〇△× 的中列の記号の割合（◎ 終値ストップ ／ ☆ ザラ場でタッチ ／ 〇 方向は当たり ／ △ ／ × 外れ）。
-         △ は records.csv の mark が △ の行を数える（確度の △ ではない）
+  記号   的中列の記号の割合。決まった記号 ◎☆〇× に、オリジナルの記号（core/marks.py。△ ● ◆ など）を足した並び。
+         オリジナルの記号が付いた行（custom_mark）はその記号で数える
 """
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-MARKS = ("◎", "☆", "〇", "△", "×")
+MARKS = ("◎", "☆", "〇", "×")                    # 決まった記号（オリジナルの記号は marks.symbols で足す）
 PERIODS = (("1週間", 7), ("1カ月", 30), ("1年", 365))
 
 
@@ -61,8 +61,8 @@ def read_records(path: Path) -> list[Rec]:
     try:
         with open(path, encoding="utf-8-sig", newline="") as f:
             for r in csv.DictReader(f):
-                mark = (r.get("mark") or "").strip()
-                if mark not in MARKS:
+                mark = (r.get("custom_mark") or "").strip() or (r.get("mark") or "").strip()
+                if mark in ("", "－", "nan"):
                     continue
                 try:
                     d = date.fromisoformat((r.get("date") or "")[:10])
@@ -97,32 +97,35 @@ def records(root: Path, strategy: str) -> tuple[tuple[int, int] | None, list[Rec
     return sig, recs
 
 
-def summarize(recs: list[Rec], label: str = "", days: int = 0) -> PeriodStat:
+def summarize(recs: list[Rec], label: str = "", days: int = 0,
+              symbols: tuple[str, ...] | list[str] = MARKS) -> PeriodStat:
     s = PeriodStat(label, days, n=len(recs))
     if recs:
-        s.rates = {m: sum(r.mark == m for r in recs) / len(recs) for m in MARKS}
+        s.rates = {m: sum(r.mark == m for r in recs) / len(recs) for m in symbols}
         prof = [r.profit for r in recs if r.profit is not None]
         s.profit_pct = (sum(prof) / len(prof) * 100) if prof else None
     else:
-        s.rates = {m: None for m in MARKS}
+        s.rates = {m: None for m in symbols}
     return s
 
 
-def period_stats(recs: list[Rec], today: date) -> list[PeriodStat]:
+def period_stats(recs: list[Rec], today: date,
+                 symbols: tuple[str, ...] | list[str] = MARKS) -> list[PeriodStat]:
     """今日から数えて直近7日・30日・365日（予想した日で数える。今日を含む）。"""
     out = []
     for label, days in PERIODS:
         lo = today.toordinal() - days + 1
-        out.append(summarize([r for r in recs if lo <= r.day.toordinal() <= today.toordinal()], label, days))
+        out.append(summarize([r for r in recs if lo <= r.day.toordinal() <= today.toordinal()], label, days,
+                             symbols))
     return out
 
 
-def by_day(recs: list[Rec]) -> dict[str, PeriodStat]:
+def by_day(recs: list[Rec], symbols: tuple[str, ...] | list[str] = MARKS) -> dict[str, PeriodStat]:
     """日ごとの集計（カレンダーのマスに出す）。"""
     groups: dict[date, list[Rec]] = {}
     for r in recs:
         groups.setdefault(r.day, []).append(r)
-    return {d.isoformat(): summarize(g) for d, g in groups.items()}
+    return {d.isoformat(): summarize(g, symbols=symbols) for d, g in groups.items()}
 
 
 def fmt_rate(v: float | None) -> str:

@@ -404,6 +404,7 @@ class App:
         self.show_stats_var = tk.BooleanVar(value=bool(self.cfg.get("show_stats", True)))
         v.add_checkbutton(label="期間別の成績を上に出す（1週間・1カ月・1年）", variable=self.show_stats_var,
                           command=self._stats_toggled)
+        v.add_command(label="的中記号の設定（オリジナルの記号と式）…", command=self.open_marks)
         v.add_separator()
         v.add_command(label="カレンダー（予想と結果の画像）をブラウザで開く", command=self.open_calendar)
         m.add_cascade(label="表示", menu=v)
@@ -931,23 +932,34 @@ class App:
 
     # ---- 期間別の成績（上の帯）-------------------------------------------
     def _stats_bar(self) -> None:
-        """直近1週間・1カ月・1年の 件数・利益%・◎☆〇×・△（stats.py）。records.csv が変わったときだけ数え直す。"""
+        """直近1週間・1カ月・1年の 件数・利益%・的中記号の割合（stats.py）。records.csv が変わったときだけ数え直す。"""
         self.stats_frame = ttk.Frame(self.tk, padding=(10, 0, 10, 6))
+        self.stats_boxes = ttk.Frame(self.stats_frame)
+        self.stats_boxes.pack(side="left")
+        self.stats_note = ttk.Label(self.stats_frame, text="", foreground=DIM_FG)
+        self.stats_note.pack(side="left")
+        self._build_stats_boxes()
+
+    def _build_stats_boxes(self) -> None:
+        """記号の並び（決まった記号＋オリジナルの記号）で帯を作り直す。記号の設定を保存したときにも呼ぶ。"""
+        from stoppred.core import marks as MK
+        self.stats_symbols = MK.symbols(self.root_dir)
+        for w in self.stats_boxes.winfo_children():
+            w.destroy()
         self.stats_cells: list[dict[str, tk.Label]] = []
         bg = "white"
         for label, _days in T.PERIODS:
-            box = tk.Frame(self.stats_frame, bg=bg, highlightthickness=1, highlightbackground="#D6D9E0",
+            box = tk.Frame(self.stats_boxes, bg=bg, highlightthickness=1, highlightbackground="#D6D9E0",
                            padx=8, pady=3)
             box.pack(side="left", padx=(0, 8))
             cells: dict[str, tk.Label] = {}
             tk.Label(box, text=label, bg=bg, fg=NAVY, font=self.fonts["bold"]).pack(side="left")
-            for key, fg in [("n", DIM_FG), ("profit", "#1F1F1F")] + [(m, MARK_FG.get(m, WARN_FG)) for m in T.MARKS]:
+            for key, fg in [("n", DIM_FG), ("profit", "#1F1F1F")] + [(m, MARK_FG.get(m, WARN_FG)) for m in self.stats_symbols]:
                 cells[key] = tk.Label(box, text="", bg=bg, fg=fg, font=self.fonts["small"])
                 cells[key].pack(side="left", padx=(6, 0))
             self.stats_cells.append(cells)
             self.tip(box, "stats.bar", recursive=True)
-        self.stats_note = ttk.Label(self.stats_frame, text="", foreground=DIM_FG)
-        self.stats_note.pack(side="left")
+        self.sig.pop("stats", None)
 
     def _apply_stats_visible(self) -> None:
         if self.show_stats_var.get():
@@ -973,15 +985,23 @@ class App:
         if self.sig.get("stats") == key:
             return
         self.sig["stats"] = key
-        ps = T.period_stats(recs, today)
+        ps = T.period_stats(recs, today, self.stats_symbols)
         for cells, p in zip(self.stats_cells, ps):
             cells["n"].configure(text=f"{p.n}件")
             pc = p.profit_pct
             cells["profit"].configure(text=f"利益 {T.fmt_profit(pc)}",
                                       fg=RED if (pc or 0) > 0 else BLUE if (pc or 0) < 0 else "#1F1F1F")
-            for m in T.MARKS:
+            for m in self.stats_symbols:
                 cells[m].configure(text=f"{m}{T.fmt_rate(p.rates.get(m))}")
         self.stats_note.configure(text="" if recs else f"まだ答え合わせの記録がありません（{self.strategy}）")
+
+    def open_marks(self) -> None:
+        from stoppred.gui.marks_dialog import MarksDialog
+        MarksDialog(self.tk, self.root_dir, fonts=self.fonts, on_saved=self._marks_saved, strategy=self.strategy)
+
+    def _marks_saved(self) -> None:
+        self._build_stats_boxes()
+        self._update_stats()
 
     def open_calendar(self) -> None:
         """カレンダーの HTML を（材料が変わっていれば）作り直してブラウザで開く。作るのは別スレッド。"""
