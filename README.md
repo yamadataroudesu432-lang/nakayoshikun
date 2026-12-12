@@ -95,7 +95,28 @@ setup（1章）が終わったときにも自動で開く。中身は `python -m
 | 同上 | 答え合わせ | `python -m stoppred judge --date 2026-12-08` |
 | 週1回（土曜） | 到達率表の更新案を出す | `python -m stoppred calibrate` |
 
-抽出ロイド君とつながず手でファイルを置く場合は、`data/raw/<予想する日>/` に置いて最後に `_READY` を置けば collect は要らない（collect は手で置いたフォルダには触らない）。
+抽出ロイド君とつながず手でファイルを置く場合は、`data/raw/<予想する日>/` に置くだけでよい（`_READY` はもう要らない。collect も要らない）。
+書きかけのファイル（`.tmp`・`.crdownload` など）が無く、最後の変更から `config/sources.toml` の `settle_sec`（既定60秒）たてば読む。前と同じく `_READY` を置いたらすぐ読む。`_READY` を待つ前のやり方に戻すなら `ready_mode = "marker"`。
+
+### 自動読み込み（`python -m stoppred watch`）
+
+`data/raw` を見張り、ファイルが入って書き終わったら、`config/watch.toml` の `level` まで自動で進める。setup.bat が「仲良し君 自動読み込み」をログオン時に起動するよう登録する（ログは `out/watch.log`、日付ごとの様子は `out/<日付>/watch.json`）。
+
+| level | どこまで |
+| --- | --- |
+| 1 | ステップ1: 分析する（入力の集まり具合と信用度。`readiness` と同じ） |
+| 2 | ステップ2: ＋ 予想銘柄を出す（`out/<日付>/<パターン>/` と `_DONE`。既定） |
+| 3 | ステップ3: ＋ erume にすぐ伝える（`config/outputs.toml` の `[notify]` の送り先。erume の書き方は例4） |
+
+- 日付フォルダの名前はどの書き方でもよい: `2026-01-01`・`2026_01_01`・`2026＿01＿01`・`20260101`・`202611`（0 を詰めない）・`2026.01.01`・`2026年1月1日`・`２０２６/２/８`・`令和8年1月1日`・入れ子の `2026/01/01` や `2026年/1月/1日`・年なしの `12月12日`（今日にいちばん近い年）。全角の数字・記号も、後ろに付いた曜日（`(月)`・`月曜日`）や文字も読み飛ばす。0 を詰めない7桁（`2026112`）のように2通りに読めるときは今日に近い方。
+- 同じ日付のフォルダが2つあるときは、`_READY` のある方 → collect が作った方 → `2026-01-01` の形 → ファイルの多い方。
+- 予想は対象日の `predict_until`（既定 08:30）まで。`_DONE` がもうあれば流し直さない（`repredict = true` で、ファイルが変わったら予想し直す）。今日より前のフォルダは見ない（`days_back`）。
+- 重くしないつくり: 見張り役は 30 秒ごと（`interval_sec`）にフォルダの一覧とファイルの大きさ・時刻を見るだけで、pandas などは読まない（メモリは十数MB）。今日より前のフォルダは見ない。分析と予想はファイルの組が変わって書き終わったときに1回だけ、別のプロセスで低い優先度・画面なしで流し、終わればメモリも返す。見張り役も低い優先度で動き、二重には起動しない。
+- 1回だけ見るなら `python -m stoppred watch --once`、level をその場で変えるなら `--level 3`。
+
+### 予想提供の許可（予想信頼度の基準）
+
+`config/outputs.toml` の `[predict] min_confidence` に 1〜100（%）を書くと、予想信頼度（`predict.json` の `data_quality.confidence`、メイン画面の「信用度」）がその数値以上のときだけ提供する。届かないときも予想のファイルは書くが、`_DONE` を置かず（erume は配信しない）、すぐ配信（`[notify]`）も送らない。理由は `status.json` の `held` と run.log に残る。0 なら見ない（既定）。この PC だけ変えるなら `config/outputs.local.toml` に書く。
 
 ### データの集まり具合と信用度（`python -m stoppred readiness`）
 
@@ -231,11 +252,12 @@ calibrate は `out/calibrate_*.toml`（更新案）と `out/calibrate_*_compare.
 | `config/features.toml` | 入力側の閾値（照合ゲート・材料の時間帯など） | A |
 | `config/sources.toml`・`config/layouts/` | 入力ファイルの名前・列名の対応 | A |
 | `config/source_info.toml` | 入力ごとの取得元（サイト名・URL・ファイル名・いつ出るか）・無いときの扱い・集まり具合の重み・信用度の掛け率（メイン画面と `data_quality` に使う。予想の判定には使わない） | — |
-| `config/outputs.toml` | 書き出す形式・ファイル名・Excel の列見出し・候補不足でも `_DONE` を置くか・予想が出たらすぐ配信（`[notify]`） | B |
+| `config/outputs.toml` | 書き出す形式・ファイル名・Excel の列見出し・候補不足でも `_DONE` を置くか・予想提供の許可（`min_confidence`）・予想が出たらすぐ配信（`[notify]`） | B |
 | `config/outputs.local.toml` | この PC だけの出力設定（配信先の URL など）。git に入れない | B |
 | `config/holidays.csv` | 東証の休場日（平日分）。`python -m stoppred calendar` が作る。臨時休場は手で足してよい | A |
 | `config/setup.toml` | 一括セットアップの設定（自動実行の時刻・休場日を何年先まで・抽出ロイド君を探す場所・デスクトップのショートカットと終わったあとメイン画面を開くか） | — |
 | `config/collect.local.toml` | この PC だけの上書き（setup が見つけた抽出ロイド君の場所）。git に入れない | — |
+| `config/watch.toml` | 自動読み込み（`watch`）の設定: どこまで自動でするか `level`（1 分析／2 予想／3 erume）・見る間隔・パターン・予想する時刻の終わり。この PC だけは `config/watch.local.toml` | — |
 | `config/gui.toml` | メイン画面の設定（「画像」タブで見るフォルダ `image_dirs`・「足りなくても代用して予想する」の最初の状態 `allow_missing`）。無くても動く | — |
 | `plugins/` | 補助スコア（新A・C・D・E）。`[scorers]` の加点幅が 0 なら無効 | B |
 
@@ -247,7 +269,7 @@ calibrate は `out/calibrate_*.toml`（更新案）と `out/calibrate_*_compare.
 
 | スクリプト | いつ | 中身 |
 | --- | --- | --- |
-| `daily_predict.sh` / `.bat` | 平日 6:00 | 休場日カレンダーの確認（`calendar --quiet`）→ collect（「予想直前」の終わりを最大30分待つ。`WAIT_MIN`）→ predict。手で置く運用は `COLLECT=0` で `_READY` だけ待つ。`ALLOW_MISSING=1` なら足りなくても代用して予想する（既定は止まる） |
+| `daily_predict.sh` / `.bat` | 平日 6:00 | 休場日カレンダーの確認（`calendar --quiet`）→ collect（「予想直前」の終わりを最大30分待つ。`WAIT_MIN`）→ predict。手で置く運用は `COLLECT=0` で、`_READY` か書き終わって必須がそろう（`readiness` が0）のを待つ。`ALLOW_MISSING=1` なら足りなくても代用して予想する（既定は止まる） |
 | `daily_judge.sh` / `.bat` | 平日 19:00 | collect --for judge（「大引け後」の jpxquote の終わりを最大200分＝22:20 まで待つ。`JUDGE_WAIT_MIN`）→ judge |
 | `weekly_calibrate.sh` / `.bat` | 土曜 9:00 | calibrate（到達率表の更新案を出すだけ） |
 

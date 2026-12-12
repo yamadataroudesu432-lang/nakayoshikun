@@ -392,10 +392,96 @@ def schedule_windows(root: Path, cfg: dict, rep: Report, dry_run: bool, run: Run
                                                        if how == "簡易" else ""))
         else:
             rep.err(f"「{t.name}」を登録できなかった: {out.strip()[:300]}")
+    schedule_watch_windows(root, rep, dry_run, run, user)
     rep.info("確認・変更: スタートメニューで「タスク スケジューラ」を開き、「タスク スケジューラ ライブラリ」の「仲良し君 …」")
 
 
+WATCH_TASK = "仲良し君 自動読み込み"
+
+
+def watch_enabled(root: Path) -> bool:
+    from stoppred.watch import load_watch_config
+    try:
+        return bool(load_watch_config(root).get("enabled", True))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def watch_task_xml(command: Path, args: str, workdir: Path, *, user: str | None) -> str:
+    """ログオンしたら自動読み込み（python -m stoppred watch）を起動し、止めずに動かし続けるタスク。"""
+    principal_user = f"<UserId>{escape(user)}</UserId>" if user else ""
+    trigger_user = f"<UserId>{escape(user)}</UserId>" if user else ""
+    return f"""<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>data/raw にファイルが入ったら _READY なしで読み、config/watch.toml の level まで（分析→予想→erume）進める</Description>
+  </RegistrationInfo>
+  <Triggers>
+    <LogonTrigger>
+      <Enabled>true</Enabled>
+      {trigger_user}
+    </LogonTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      {principal_user}
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <Priority>7</Priority>
+    <RestartOnFailure>
+      <Interval>PT5M</Interval>
+      <Count>999</Count>
+    </RestartOnFailure>
+    <Enabled>true</Enabled>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>"{escape(str(command))}"</Command>
+      <Arguments>{escape(args)}</Arguments>
+      <WorkingDirectory>{escape(str(workdir))}</WorkingDirectory>
+    </Exec>
+  </Actions>
+</Task>
+"""
+
+
+def schedule_watch_windows(root: Path, rep: Report, dry_run: bool, run: Runner, user: str | None) -> None:
+    if not watch_enabled(root):
+        rep.info("config/watch.toml の enabled = false なので自動読み込みは登録しません")
+        if not dry_run:
+            run(["schtasks", "/Delete", "/TN", WATCH_TASK, "/F"])
+        return
+    py = gui_python(root, "Windows") or Path("pythonw.exe")       # 黒い画面を出さない pythonw
+    if dry_run:
+        rep.ok(f"「{WATCH_TASK}」をログオン時に登録する予定（{py} -m stoppred watch）")
+        return
+    xml = watch_task_xml(py, "-m stoppred watch", root, user=user)
+    with tempfile.TemporaryDirectory() as td:
+        xp = Path(td) / "task.xml"
+        xp.write_text(xml, encoding="utf-16")
+        code, out = run(["schtasks", "/Create", "/TN", WATCH_TASK, "/XML", str(xp), "/F"])
+    if code != 0:
+        code, out2 = run(["schtasks", "/Create", "/TN", WATCH_TASK, "/TR", f'"{py}" -m stoppred watch',
+                          "/SC", "ONLOGON", "/F"])
+        out = out.strip() + " / " + out2.strip()
+    if code == 0:
+        run(["schtasks", "/Run", "/TN", WATCH_TASK])               # 今すぐ動かす（動いていれば二重には動かない）
+        rep.ok(f"「{WATCH_TASK}」をログオン時に登録して動かしました（ログは out/watch.log）")
+    else:
+        rep.err(f"「{WATCH_TASK}」を登録できなかった: {out.strip()[:300]}")
+
+
 def unschedule_windows(rep: Report, run: Runner) -> None:
+    code, _ = run(["schtasks", "/Delete", "/TN", WATCH_TASK, "/F"])
+    if code == 0:
+        rep.ok(f"「{WATCH_TASK}」を消しました")
     for t in TASKS:
         code, out = run(["schtasks", "/Delete", "/TN", t.name, "/F"])
         if code == 0:
@@ -404,7 +490,7 @@ def unschedule_windows(rep: Report, run: Runner) -> None:
             rep.info(f"「{t.name}」は登録されていませんでした")
 
 
-def cron_block(root: Path, cfg: dict, *, jst: bool) -> str:
+def cron_block(root: Path, cfg: dict, *, jst: bool, watch: bool = False) -> str:
     times = task_times(cfg)
     q = lambda p: "'" + str(p).replace("'", "'\\''") + "'"   # noqa: E731
     lines = [CRON_BEGIN]
@@ -414,6 +500,10 @@ def cron_block(root: Path, cfg: dict, *, jst: bool) -> str:
     for t in TASKS:
         h, m = times[t.key].split(":")
         lines.append(f"{int(m)} {int(h)} * * {dow[t.key]} {q(root / 'scripts' / (t.script + '.sh'))}")
+    if watch:                                            # 自動読み込み（起動したら動かし続ける）
+        py = root / ".venv" / "bin" / "python"
+        lines.append(f"@reboot cd {q(root)} && {q(py) if py.exists() else 'python3'} -m stoppred watch"
+                     " >/dev/null 2>&1")
     lines.append(CRON_END)
     return "\n".join(lines) + "\n"
 
@@ -451,7 +541,7 @@ def schedule_cron(root: Path, cfg: dict, rep: Report, dry_run: bool, run: Runner
         return
     if code != 0:
         cur = ""                                         # まだ crontab が無い（no crontab for user）
-    block = None if remove else cron_block(root, cfg, jst=_is_jst())
+    block = None if remove else cron_block(root, cfg, jst=_is_jst(), watch=watch_enabled(root))
     new = replace_cron_block(cur, block)
     if dry_run:
         rep.ok("crontab にこれを書く予定:\n" + (block or "（nakayoshikun の区画を消す）"))

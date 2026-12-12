@@ -6,7 +6,6 @@ jpxquote の答え側（quote_today ローダーが振り分け）があれば�
 """
 from __future__ import annotations
 
-import re
 
 import numpy as np
 import pandas as pd
@@ -17,8 +16,9 @@ COLS = ["code", "trade_date", "prev_close", "open", "high", "low", "close"]
 
 
 def date_from_name(name: str):
-    m = re.search(r"(20\d{2})[-_]?(\d{2})[-_]?(\d{2})", name)
-    return pd.Timestamp(f"{m.group(1)}-{m.group(2)}-{m.group(3)}") if m else None
+    from stoppred.core.datefmt import find_date
+    d = find_date(name)
+    return pd.Timestamp(d) if d else None
 
 
 def to_ohlc(df: pd.DataFrame) -> pd.DataFrame:

@@ -3,7 +3,7 @@
 #   - 予想する日は JST の今日。休場日なら stoppred が終了コード3で何もしない。
 #   - まず collect で、抽出ロイド君の取得記録（output/manifest/）から data/raw/<今日>/ を作って _READY を置く。
 #     抽出ロイド君の「ストップ予想 予想直前」が終わっていなければ最大 WAIT_MIN 分（既定30分）待つ。
-#     抽出ロイド君を使わず手でファイルを置く運用は COLLECT=0（collect を飛ばし、_READY だけ待つ）。
+#     抽出ロイド君を使わず手でファイルを置く運用は COLLECT=0（collect を飛ばし、_READY か書き終わるのを待つ。_READY は無くてよい）。
 #   - 手で置いたフォルダ（_READY があり collect.json が無い）は collect が触らない。
 #   - ALLOW_MISSING=1 なら、必須データが足りなくても代用して予想する（predict --allow-missing。信用度が下がる）。
 #   - 終了コードは stoppred のもの（0 正常 / 1 欠落 / 2 日付照合 / 3 休場 / 4 候補不足 / 5 レイアウト）。
@@ -30,7 +30,9 @@ fi
 
 # 残りの時間だけ _READY を待つ（手で置く運用・collect が待ち切れなかったとき）
 waited=$((SECONDS / 60))
-while [ ! -f "${RAW}/_READY" ] && [ "${waited}" -lt "${WAIT_MIN}" ]; do
+# _READY が無くても、書き終わって必須の入力がそろっていれば（readiness が 0）進む（どの書き方の日付フォルダでも）
+while [ ! -f "${RAW}/_READY" ] && ! "${PY}" -m stoppred readiness --date "${DATE}" >/dev/null 2>&1 \
+      && [ "${waited}" -lt "${WAIT_MIN}" ]; do
   sleep 60
   waited=$((waited + 1))
 done

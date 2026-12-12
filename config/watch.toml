@@ -1,0 +1,29 @@
+# 自動読み込み（python -m stoppred watch）の設定。_READY を手で置かなくても、data/raw に入ったファイルを読む。
+#
+# data/raw の下の日付フォルダは、どの書き方でもよい（全角の数字・記号、後ろに付いた曜日や文字も読み飛ばす）:
+#   2026-01-01 / 2026_01_01 / 2026＿01＿01 / 20260101 / 202611（0 を詰めない）/ 2026.01.01 / 2026年1月1日（月）
+#   2026/01/01 や 2026年/1月/1日（入れ子のフォルダ）/ 12月12日・1212（年なし → 今日にいちばん近い年）/ 令和8年1月1日
+# ファイルが書き終わったら（書きかけの .tmp・.crdownload が無く、config/sources.toml の settle_sec 秒変化が無ければ）動く。
+# この PC だけ変えたいときは config/watch.local.toml に [watch] を書く（git に入らない）。
+[watch]
+# true なら setup.bat が「仲良し君 自動読み込み」をログオン時に起動するよう登録する
+enabled = true
+
+# どこまで自動でするか
+#   1 = ステップ1 data/raw にファイルが入ったら分析する（入力の集まり具合と信用度。out/watch.log と out/<日付>/watch.json）
+#   2 = ステップ2 ＋ 予想銘柄を出す（out/<日付>/<パターン>/ に予想と _DONE。erume は自分の時刻に読みに来る）
+#   3 = ステップ3 ＋ erume にすぐ伝える（config/outputs.toml の [notify] の送り先。erume の書き方は outputs.toml の例4）
+level = 2
+
+# 何秒ごとにフォルダを見るか（見るのはフォルダの一覧とファイルの大きさ・時刻だけなので軽い。中身は書き終わってから1回だけ読む）
+interval_sec = 30
+# 予想するパターン
+strategies = ["stop_next_day", "hold_1week", "long_term"]
+# true なら必須の入力が足りなくても代用して予想する（信用度が下がる。predict --allow-missing と同じ）
+allow_missing = false
+# 対象日のこの時刻を過ぎたら自動では予想しない（場中・大引け後のデータが混ざるのを防ぐ）
+predict_until = "08:30"
+# 何日前の日付フォルダまで見るか（0 = 今日以降だけ。昔のフォルダを置き直しても予想し直さない）
+days_back = 0
+# true なら、予想したあとにファイルが増えたとき予想し直す（false なら _DONE があれば流さない）
+repredict = false

@@ -27,6 +27,7 @@ import pandas as pd
 
 from stoppred.contracts import StopPredError
 from stoppred.core.calendar import Calendar, to_date
+from stoppred.core.datefmt import raw_dir_for
 from stoppred.core.gates import assert_forward
 from stoppred.core.io_utils import write_csv
 from stoppred.features import ROOT, build, load_labels
@@ -183,7 +184,7 @@ def labels_for(day: date, raw_root: Path, cal: Calendar, root: Path,
         lab = _labels_from_daily(day, raw_root / src, root)
         if len(lab):
             return lab
-    d_dir = raw_root / day.isoformat()
+    d_dir = raw_dir_for(raw_root, day)
     if d_dir.is_dir():
         try:
             lab = load_labels(day, d_dir, root=root)
@@ -192,7 +193,7 @@ def labels_for(day: date, raw_root: Path, cal: Calendar, root: Path,
     if len(lab):
         return lab
     nxt = cal.next_business_day(day)
-    n_dir = raw_root / nxt.isoformat()
+    n_dir = raw_dir_for(raw_root, nxt)
     if not n_dir.is_dir():
         return lab
     from stoppred.core.discover import discover
@@ -245,7 +246,7 @@ def run_backtest(start: date | str, end: date | str, strategy: Strategy, *,
     tmp_root = Path(tempfile.mkdtemp(prefix="stoppred_bt_"))
 
     for d in cal.business_days_between(to_date(start), to_date(end)):
-        d_dir = raw_root / d.isoformat()
+        d_dir = raw_dir_for(raw_root, d)
         if not d_dir.is_dir() and set(compose.get(d.isoformat(), {})) - {"labels"}:
             d_dir = tmp_root / f"_empty_{d.isoformat()}"          # 全部を組み合わせ表から取る日
             d_dir.mkdir(parents=True, exist_ok=True)
