@@ -162,6 +162,7 @@ class Tooltip:
     先に説明を付けた部品（ボタンなど）はそのまま残す。
     """
     owned: set[str] = set()
+    active: "Tooltip | None" = None
 
     def __init__(self, widget: tk.Misc, text: str | Callable[[Any], str], *, wrap: int = 420, delay: int = 450,
                  recursive: bool = False):
@@ -171,6 +172,8 @@ class Tooltip:
         self.delay = delay
         self.tip: tk.Toplevel | None = None
         self.after_id: str | None = None
+        self.watch_id: str | None = None
+        self.had_focus = False
         self.cur = ""
         for t in self._targets(widget, recursive):
             t.bind("<Enter>", self._motion, add="+")
@@ -209,16 +212,47 @@ class Tooltip:
     def _leave(self, _e: Any) -> None:
         self.w.after(20, self._check_leave)
 
-    def _check_leave(self) -> None:
+    def _inside(self) -> bool:
+        """カーソルがこの部品（か中の部品）の上にあるか。他のアプリの窓に隠れていれば False。"""
         try:
+            if not self.w.winfo_viewable():
+                return False
+            top = self.w.winfo_toplevel()
+            if top.wm_state() in ("iconic", "withdrawn"):
+                return False
             x, y = self.w.winfo_pointerxy()
             c = self.w.winfo_containing(x, y)
         except (tk.TclError, KeyError):
-            c = None
-        if c is not None and str(c).startswith(str(self.w)):
+            return False
+        if c is None:
+            return False
+        name, base = str(c), str(self.w)
+        if self.tip is not None and (name == str(self.tip) or name.startswith(str(self.tip) + ".")):
+            return False
+        return name == base or name.startswith(base + ".")
+
+    def _check_leave(self) -> None:
+        if self._inside():
             return                                       # 中の部品に移っただけ
         self.hide()
         self.cur = ""
+
+    def _focused(self) -> bool:
+        try:
+            return self.w.focus_displayof() is not None
+        except (tk.TclError, KeyError):
+            return False
+
+    def _watch(self) -> None:
+        """出ている間は見張り、カーソルが外れた・別のアプリに切り替えた・最小化したら消す。"""
+        self.watch_id = None
+        if self.tip is None:
+            return
+        if not self._inside() or (self.had_focus and not self._focused()):
+            self.hide()
+            self.cur = ""
+            return
+        self.watch_id = self.w.after(150, self._watch)
 
     def show(self) -> None:
         self.after_id = None
@@ -228,10 +262,14 @@ class Tooltip:
             x, y = self.w.winfo_pointerxy()
         except tk.TclError:
             return
-        tw = tk.Toplevel(self.w)
+        if Tooltip.active is not None and Tooltip.active is not self:
+            Tooltip.active.hide()                        # 同時に出すのは一つだけ
+        top = self.w.winfo_toplevel()
+        tw = tk.Toplevel(top)
         tw.wm_overrideredirect(True)
+        # 常に最前面（-topmost）にはしない。持ち主の窓の上にだけ出し、他のアプリの上には重ねない
         try:
-            tw.wm_attributes("-topmost", True)
+            tw.wm_transient(top)
         except tk.TclError:
             pass
         lb = tk.Label(tw, text=self.cur, justify="left", background="#FFFDE7", foreground="#202124",
@@ -245,20 +283,34 @@ class Tooltip:
         ny = y + 20 if y + 20 + h < sh - 4 else max(0, y - h - 8)
         tw.wm_geometry(f"+{max(0, nx)}+{ny}")
         self.tip = tw
+        Tooltip.active = self
+        self.had_focus = self._focused()
+        self.watch_id = self.w.after(150, self._watch)
 
     def hide(self) -> None:
-        if self.after_id is not None:
-            try:
-                self.w.after_cancel(self.after_id)
-            except tk.TclError:
-                pass
-            self.after_id = None
+        for attr in ("after_id", "watch_id"):
+            aid = getattr(self, attr)
+            if aid is not None:
+                try:
+                    self.w.after_cancel(aid)
+                except tk.TclError:
+                    pass
+                setattr(self, attr, None)
         if self.tip is not None:
             try:
                 self.tip.destroy()
             except tk.TclError:
                 pass
             self.tip = None
+        if Tooltip.active is self:
+            Tooltip.active = None
+
+    @classmethod
+    def hide_all(cls, _e: Any = None) -> None:
+        t = cls.active
+        if t is not None:
+            t.hide()
+            t.cur = ""
 
 
 class Card:
@@ -293,6 +345,9 @@ class App:
         self.tk.minsize(min(int(980 * self.scale), sw - 40), min(int(560 * self.scale), sh - 80))
         self._fonts()
         self._style()
+        # 別のアプリに切り替えた・最小化したら説明を消す（中の部品のイベントは無視）
+        for ev in ("<FocusOut>", "<Unmap>"):
+            self.tk.bind(ev, lambda e: Tooltip.hide_all() if e.widget is self.tk else None, add="+")
 
         self.cal = S.load_calendar(root_dir)
         self.strats = S.strategies(root_dir)

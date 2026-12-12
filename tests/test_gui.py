@@ -364,6 +364,18 @@ def test_app_opens_and_shows_state(repo):
         assert t.tip is not None
         t.hide()
         assert t.tip is None
+        # 常に最前面にはしない（他のアプリの上に重ならない）
+        t.show()
+        assert not t.tip.wm_attributes("-topmost")
+        assert Tooltip.active is t
+        # 別のアプリに切り替えた・最小化したときは消える
+        Tooltip.hide_all()
+        assert t.tip is None and Tooltip.active is None
+        # カーソルが部品の上にないなら、見張りがすぐ消す
+        t.cur = "説明"
+        t.show()
+        t._watch()
+        assert t.tip is None
     finally:
         app.tk.destroy()
 
