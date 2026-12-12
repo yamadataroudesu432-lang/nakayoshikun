@@ -35,7 +35,7 @@ def confidence_pct(ctx) -> float | None:
 
 def held_by_confidence(ctx) -> str:
     """信頼度が基準に届かず提供しない理由（届いていれば空）。"""
-    if ctx.kind != "predict" or not ctx.ok:
+    if ctx.kind != "predict" or not ctx.ok or getattr(ctx, "force", False):
         return ""
     th = min_confidence(ctx)
     if th <= 0:
@@ -48,10 +48,20 @@ def held_by_confidence(ctx) -> str:
     return ""
 
 
+def held_by_factcheck(ctx) -> str:
+    """結果配信のファクトチェックで食い違いがあり、config/control.toml の [factcheck] gate = true なら止める理由。"""
+    fc = getattr(ctx, "factcheck", None)
+    if ctx.kind != "judge" or not fc or fc.get("ok", True) or not fc.get("gate"):
+        return ""
+    return f"ファクトチェックで食い違いが {len(fc.get('problems') or [])} 件あるので配信しない（_JUDGED を置かない）"
+
+
 def should_mark(ctx) -> bool:
     if not ctx.ok:
         return False
     if held_by_confidence(ctx):
+        return False
+    if held_by_factcheck(ctx):
         return False
     if ctx.exit_code == EXIT_OK:
         return True
@@ -80,6 +90,13 @@ def status_dict(ctx) -> dict:
     if held:
         d["held"] = held
         d["min_confidence"] = min_confidence(ctx)
+    if getattr(ctx, "force", False):
+        d["forced"] = True
+    fc = getattr(ctx, "factcheck", None)
+    if fc:
+        d["factcheck"] = {"ok": fc.get("ok"), "problems": len(fc.get("problems") or [])}
+        if held_by_factcheck(ctx):
+            d["held"] = held_by_factcheck(ctx)
     if ctx.error:
         d["error"] = ctx.error
     return d

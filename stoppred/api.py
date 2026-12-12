@@ -49,22 +49,26 @@ def run_predict(target_date: date | str, strategy: str = "stop_next_day",
                 out_root: str | Path | None = None, n: int | None = None, strict: bool = False,
                 write: bool = True, now: datetime | None = None,
                 history_dir: str | Path | None = None, require_ready: bool = True,
-                allow_missing: bool = False, notify: bool | None = None) -> RunResult:
+                allow_missing: bool = False, notify: bool | None = None, force: bool = False) -> RunResult:
     """予想を作る。止まっても例外は投げず、status.json を書いて終了コードを返す（CLI 用）。
     allow_missing=True なら必須データが欠けても代用して予想する（predict.json の data_quality に信用度と中身）。
     notify: None なら config/outputs.toml の [notify] どおり。False なら送らない、True なら enabled を無視して送る
-    （送り先 [[notify.targets]] は設定のまま。自動読み込み watch のステップ2・3の切り替えに使う）。"""
+    （送り先 [[notify.targets]] は設定のまま。自動読み込み watch のステップ2・3の切り替えに使う）。
+    force=True は「強制的に予想を出す」: 足りない入力は代用し（allow_missing）、_READY が無くても読み、
+    予想信頼度の基準（min_confidence）でも止めない。status.json に forced = true を残す。"""
     from stoppred.features import build
 
     root = Path(root)
     t = to_date(target_date)
     outputs = load_outputs(root)
+    if force:
+        allow_missing, require_ready, strict = True, False, False
     if notify is not None:
         outputs = {**outputs, "notify": {**(outputs.get("notify") or {}), "enabled": bool(notify)}}
     st = load_strategy(strategy, root, overrides={"n": n} if n else None)
     ctx = WriteContext(kind="predict", strategy=st.cfg, target_date=t.isoformat(),
                        out_dir=out_dir_for(t, strategy, root, out_root), outputs=outputs,
-                       generated_at=now_iso(outputs["json"]["timezone"], now), root=root)
+                       generated_at=now_iso(outputs["json"]["timezone"], now), root=root, force=force)
     try:
         fs = build(t, raw_dir, strategy=strategy, root=root, strict=strict,
                    history_dir=history_dir, require_ready=require_ready, allow_missing=allow_missing)
@@ -92,6 +96,8 @@ def run_predict(target_date: date | str, strategy: str = "stop_next_day",
     held = held_by_confidence(ctx)
     if held:
         ctx.warnings.append(held)
+    if force:
+        ctx.warnings.append("強制的に予想を出した（足りない入力は代用・_READY と信頼度の基準は見ない）")
     if write:
         _repair_prompts(ctx, raw_dir, t, root, out_root, gates=(fs.meta or {}).get("gates"))
         write_all(ctx)

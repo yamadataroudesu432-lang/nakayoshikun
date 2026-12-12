@@ -54,6 +54,8 @@ class WriteContext:
     error: dict[str, Any] | None = None          # 止まったとき StopPredError.to_status()
     root: Path = ROOT
     written: list[Path] = field(default_factory=list)
+    force: bool = False                          # 強制的に予想を出した（信頼度の基準で止めない）
+    factcheck: dict[str, Any] | None = None      # 結果配信のファクトチェック（writers/factcheck.py が入れる）
 
     @property
     def files(self) -> dict[str, str]:

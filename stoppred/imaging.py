@@ -1,0 +1,443 @@
+"""提供スペースの画像を PNG に書き出す（上昇・下落をまとめて1枚／別々の2枚／上昇だけ／下落だけ）。
+
+  python -m stoppred image --date D [--strategy S] [--kind predict|judge] [--split both|separate|up|down]
+
+列は config/control.toml の [image]（「設定」→「画像の列」）。出し方は [image] split:
+  both      上昇と下落を1枚に（今までの提供スペースと同じ並び）
+  separate  上昇だけの1枚と下落だけの1枚の2枚
+  up / down 上昇だけ／下落だけ
+書き出し先は out/<日付>/<パターン>/ の
+  予想:       image_predict.png（both）・image_predict_up.png・image_predict_down.png
+  答え合わせ: image_judge.png・image_judge_up.png・image_judge_down.png
+[image] auto = true なら予想・答え合わせのたびに書く（writers/image.py。既定は切。押したときだけ書けば軽い）。
+
+絵を描くのは Pillow（入っていなければ書かずに理由を返す）。読み込むのは描くときだけで、ふだんは読まない。
+"""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+from typing import Any
+
+# ---------------------------------------------------------------------------
+# 見た目の決まり（「提供スペース画像の作り方」仕様 2026/12/09。数字は画像の画素）
+# ---------------------------------------------------------------------------
+NAVY = (0x1F, 0x38, 0x64)
+RED = (0xFF, 0x00, 0x00)
+BLUE = (0x00, 0x00, 0xFF)
+OUTER = (0x40, 0x40, 0x40)            # 外枠 4px
+GRID = (0x80, 0x80, 0x80)             # 内側 2px
+DIM = (0x6B, 0x6B, 0x6B)
+BLACK = (0, 0, 0)
+WHITE = (255, 255, 255)
+MARK_COLOR = {"◎": "#C00000", "〇": "#006100", "☆": "#7030A0", "×": "#A6A6A6", "－": "#A6A6A6"}
+PLUS, MINUS = "#C00000", "#0070C0"
+FOOTNOTE = ["＊〇は予想が的中した場合を指します。◎は大引けの時点でストップ高、ストップ安になっていた銘柄に適用されます"
+            "（場中に制限が解除されていても◎）。",
+            "☆は場中に一時的にストップ高、ストップ安になり、制限が解除されたまま引けた銘柄です。"
+            "制限が解除された場合には備考欄に解除された時間が記載されます。"]
+SPLITS = {"both": "上昇と下落を1枚に", "separate": "上昇と下落を別々の2枚に", "up": "上昇だけ", "down": "下落だけ"}
+DIRECTIONS = (("up", "上昇", RED), ("down", "下落", BLUE))
+
+HEAD_H, ROW_H = 120, 62               # 見出し行・銘柄の行の高さ
+OUTER_W, GRID_W = 4, 2
+PAD = 16                              # 左寄せ・右寄せの余白
+NOTE_LH, NOTE_SIZE, NOTE_PAD = 56, 36, (18, 28, 20)   # 注釈: 行の高さ・文字・余白（上・左・下）
+NOTE_H = OUTER_W + NOTE_PAD[0] + NOTE_LH * len(FOOTNOTE) + NOTE_PAD[2] + 2           # = 156
+HEAD_SIZE, BLOCK_SIZE = 78, 62        # 見出し（Noto Black）・上昇／下落（Noto Black）
+# 列 → (幅, 文字の種類 latin/jp/mix, 大きさ, 寄せ c/w/e)。ここに無い列は IMAGE_COLUMNS の幅の比から決める
+COLUMN_STYLE = {
+    "date": (302, "latin", 34, "c"),
+    "direction": (196, "jp", BLOCK_SIZE, "c"),
+    "code": (290, "latin", 40, "c"),
+    "name": (744, "mix", 38, "w"),
+    "base": (398, "latin", 40, "e"),
+    "mark": (200, "jp", 40, "c"),
+    "return": (280, "latin", 36, "e"),
+    "remark": (940, "mix", 32, "w"),
+}
+PX_PER_UNIT = 193                     # 銘柄名 3.85 → 744 と同じ比
+
+
+def column_style(key: str, ratio: float = 2.0, anchor: str = "w") -> tuple[int, str, int, str]:
+    if key in COLUMN_STYLE:
+        return COLUMN_STYLE[key]
+    return int(round(ratio * PX_PER_UNIT)), "mix", 38, anchor
+
+
+def blocks(split: str) -> list[list[str]]:
+    """出し方 → 1枚ごとの方向の並び。"""
+    return {"both": [["up", "down"]], "separate": [["up"], ["down"]], "up": [["up"]], "down": [["down"]]}.get(
+        split, [["up", "down"]])
+
+
+def file_name(kind: str, dirs: list[str]) -> str:
+    return f"image_{kind}" + ("" if len(dirs) > 1 else f"_{dirs[0]}") + ".png"
+
+
+def rows_of(body: dict[str, Any]) -> list[dict[str, Any]]:
+    out = []
+    for key, direction in (("stop_high", "up"), ("stop_low", "down")):
+        for r in body.get(key) or []:
+            out.append({"direction": direction, **r})
+    return out
+
+
+# ---------------------------------------------------------------------------
+# 表記のルール
+# ---------------------------------------------------------------------------
+def spec_name(r: dict[str, Any]) -> str:
+    """全角の英数字と記号は半角に。参考銘柄は後ろに半角かっこで (参考)。"""
+    import unicodedata
+    name = unicodedata.normalize("NFKC", str(r.get("name") or "")).strip()
+    if r.get("reference") and "(参考)" not in name:
+        name += "(参考)"
+    return name
+
+
+def spec_price(v: Any) -> str:
+    """3桁ごとにカンマ。端数があるときだけ小数1桁（6,920 ／ 1,234.5）。"""
+    if v is None or v == "":
+        return ""
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return str(v)
+    if f != f:
+        return ""
+    return f"{int(round(f)):,}" if abs(f - round(f)) < 1e-9 else f"{f:,.1f}"
+
+
+def spec_return(v: Any) -> tuple[str, str]:
+    """(+16.16% ／ -3.13% ／ 0.00%, 色)。色はプラス赤・マイナス青・0.00% は黒。"""
+    try:
+        f = round(float(v) * 100, 2)
+    except (TypeError, ValueError):
+        return ("", "black")
+    if f != f:
+        return ("", "black")
+    if f == 0:
+        return ("0.00%", "black")
+    return (f"{f:+.2f}%", PLUS if f > 0 else MINUS)
+
+
+def spec_remark(r: dict[str, Any]) -> str:
+    """備考: ストップが解除された時刻（データにあればそれ）。☆ で時刻が分からないときは「解除の時刻は未確認」。"""
+    own = r.get("remark")
+    if isinstance(own, str) and own.strip():
+        return own.strip()
+    return "解除の時刻は未確認" if r.get("mark") == "☆" else ""
+
+
+def cell_values(r: dict[str, Any], judged: bool, keys: list[str]) -> list[tuple[str, str]]:
+    """1行の (文字, 色)。keys は列の名前（control.IMAGE_COLUMNS。左端の date・direction を含む）。
+    メイン画面の見本と画像の書き出しで同じものを使う。"""
+    from stoppred.gui import state as S
+
+    def signed(v: Any) -> str:
+        try:
+            f = round(float(v), 6)
+        except (TypeError, ValueError):
+            return "black"
+        return PLUS if f > 0 else (MINUS if f < 0 else "black")
+
+    out: list[tuple[str, str]] = []
+    for k in keys:
+        if k in ("date", "direction"):
+            out.append(("", "black"))
+        elif k == "code":
+            out.append((str(r.get("code", "")), "black"))
+        elif k == "name":
+            out.append((spec_name(r), "black"))
+        elif k == "base":
+            prev = r.get("prev_close") if judged and r.get("prev_close") is not None else r.get("base")
+            out.append((spec_price(prev), "black"))
+        elif k in ("stop", "pts", "close", "high", "low"):
+            out.append((spec_price(r.get(k)), "black"))
+        elif k == "pts_value":
+            out.append((S.fmt_man(r.get(k)), "black"))
+        elif k == "r":
+            out.append((S.fmt_num(r.get(k)), "black"))
+        elif k == "hit_rate":
+            out.append((S.fmt_pct(r.get(k), 0), "black"))
+        elif k == "mark":
+            mark = str(r.get("mark") or "")
+            out.append((mark, MARK_COLOR.get(mark, "black")))
+        elif k == "return":
+            out.append(spec_return(r.get("return")))
+        elif k == "pnl_100":
+            v = r.get("pnl_100")
+            try:
+                txt = f"{float(v):+,.0f}"
+            except (TypeError, ValueError):
+                txt = ""
+            out.append((txt, signed(v)))
+        elif k == "remark":
+            out.append((spec_remark(r), "black"))
+        elif k.startswith("free"):
+            out.append(("", "black"))
+        else:
+            v = r.get(k)
+            out.append(("" if v is None else str(v), "black"))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# 描く
+# ---------------------------------------------------------------------------
+class Fonts:
+    """役目（latin・jp・jp_black）と大きさごとのフォント。見つからなければ Pillow の既定。"""
+
+    def __init__(self, root: str | Path | None, cfg_image: dict[str, Any] | None = None):
+        from stoppred.fonts import find
+        self.paths = {role: find(root or ".", role, cfg_image) for role in ("latin", "jp", "jp_black")}
+        self._cache: dict[tuple[str, int], Any] = {}
+
+    @property
+    def exact(self) -> bool:
+        return all(ok for _, ok in self.paths.values())
+
+    def get(self, role: str, size: int):
+        key = (role, size)
+        if key not in self._cache:
+            from PIL import ImageFont
+            path = self.paths[role][0] or self.paths["jp"][0]
+            try:
+                self._cache[key] = ImageFont.truetype(path, size) if path else ImageFont.load_default(size)
+            except OSError:
+                self._cache[key] = ImageFont.load_default(size)
+        return self._cache[key]
+
+
+def _runs(text: str, kind: str) -> list[tuple[str, str]]:
+    """文字列 → (役目, 部分) の並び。mix は英数字（ASCII）を Libre Baskerville、ほかを Noto Sans JP で。"""
+    if kind != "mix":
+        return [(kind, text)] if text else []
+    out: list[tuple[str, str]] = []
+    for ch in text:
+        role = "latin" if " " <= ch <= "~" else "jp"
+        if out and out[-1][0] == role:
+            out[-1] = (role, out[-1][1] + ch)
+        else:
+            out.append((role, ch))
+    return out
+
+
+def _draw_text(dr, fonts: Fonts, text: str, kind: str, size: int, box: tuple[float, float, float, float],
+               anchor: str, fill) -> None:
+    """セルの中に1行で書く（折り返さず、はみ出す分は切る）。"""
+    x0, y0, x1, y1 = box
+    runs = _runs(text, kind)
+    if not runs:
+        return
+    avail = x1 - x0 - (0 if anchor == "c" else PAD) - 4
+    # はみ出す分を後ろから切る
+    def width(rs):
+        return sum(dr.textlength(t, font=fonts.get(role, size)) for role, t in rs)
+    while runs and width(runs) > avail:
+        role, t = runs[-1]
+        runs[-1] = (role, t[:-1])
+        if not runs[-1][1]:
+            runs.pop()
+    w = width(runs)
+    jp = fonts.get("jp", size)
+    asc, desc = jp.getmetrics()
+    base = (y0 + y1) / 2 + (asc - desc) / 2          # 日本語の字面で上下の真ん中にそろえる
+    if anchor == "c":
+        x = (x0 + x1) / 2 - w / 2
+    elif anchor == "e":
+        x = x1 - PAD - w
+    else:
+        x = x0 + PAD
+    for role, t in runs:
+        f = fonts.get(role, size)
+        dr.text((x, base), t, font=f, fill=fill, anchor="ls")
+        x += dr.textlength(t, font=f)
+
+
+def _rgb(c: Any):
+    if isinstance(c, tuple):
+        return c
+    return {"black": BLACK, "white": WHITE}.get(c, c)
+
+
+def layout(spec: list[tuple[str, str, float, str]]) -> list[tuple[str, str, int, str, int, str]]:
+    """spec（control.image_spec）→ (列, 見出し, 幅px, 文字の種類, 大きさ, 寄せ)。"""
+    out = []
+    for key, label, ratio, anchor in spec:
+        w, kind, size, anc = column_style(key, ratio, anchor)
+        out.append((key, label, w, kind, size, anc))
+    return out
+
+
+def image_size(ncols_px: int, rows_per_block: list[int], footnote: bool) -> tuple[int, int]:
+    """仕様の大きさ: 5列 1,934×1,482／7列 2,414×1,482／8列 3,354×1,638（各ブロック10行）。"""
+    return ncols_px + OUTER_W, sum(HEAD_H + ROW_H * n for n in rows_per_block) + 2 + (NOTE_H if footnote else 0)
+
+
+def render(body: dict[str, Any], *, judged: bool, spec: list[tuple[str, str, float, str]], dirs: list[str],
+           day_text: str, width: int = 0, font_path: str = "", edits: dict[str, Any] | None = None,
+           rows: dict[str, list[str]] | None = None, footnote: bool | None = None,
+           root: str | Path | None = None, cfg_image: dict[str, Any] | None = None, fonts: Fonts | None = None):
+    """提供スペースの絵（Pillow の Image）。spec は control.image_spec（の一部でもよい）。
+    edits は見本での手直し（sheet.py）。rows を渡すと方向ごとにその行だけ（ドラッグで選んだ範囲）。
+    width は昔の設定の名残で、使わない（大きさは仕様で決まる）。"""
+    from PIL import Image, ImageDraw
+
+    from stoppred.sheet import build
+    if fonts is None:
+        ci = dict(cfg_image or {})
+        if font_path and not ci.get("font"):
+            ci["font"] = font_path
+        fonts = Fonts(root, ci)
+    keys = [k for k, *_ in spec]
+    groups = build(body, judged=judged, keys=keys, edits=edits, dirs=dirs)
+    if rows is not None:
+        for g in groups:
+            g.rows = [r for r in g.rows if r.rid in set(rows.get(g.direction, []))]
+        groups = [g for g in groups if g.rows]
+    cols = layout(spec)
+    xs = [OUTER_W // 2]
+    for c in cols:
+        xs.append(xs[-1] + c[2])
+    if footnote is None:
+        footnote = judged and rows is None and "remark" in keys      # 注釈は 8列（備考あり）の的中記録だけ
+    W, H = image_size(xs[-1] - xs[0], [len(g.rows) for g in groups], footnote)
+    img = Image.new("RGB", (W, max(H, 80)), WHITE)
+    dr = ImageDraw.Draw(img)
+    if not groups:
+        dr.text((PAD, PAD), "行がありません", font=fonts.get("jp", 32), fill=DIM)
+        return img
+    y = OUTER_W // 2
+    h_lines: list[float] = []
+    for g in groups:
+        color = RED if g.direction == "up" else BLUE
+        dr.rectangle([xs[0], y, xs[-1], y + HEAD_H], fill=NAVY)
+        for i, c in enumerate(cols):
+            _draw_text(dr, fonts, c[1], "jp_black", HEAD_SIZE, (xs[i], y, xs[i + 1], y + HEAD_H), "c", WHITE)
+        h_lines.append(y)
+        y += HEAD_H
+        top = y
+        for r in g.rows:
+            h_lines.append(y)
+            for i, c in enumerate(cols):
+                if c[0] in ("date", "direction"):
+                    continue
+                text, fg = r.values[i]
+                _draw_text(dr, fonts, text, c[3], c[4], (xs[i], y, xs[i + 1], y + ROW_H), c[5], _rgb(fg))
+            y += ROW_H
+        for i, c in enumerate(cols):            # 日付・予想（上昇／下落）は10行を縦に1つのセルに
+            if c[0] == "date":
+                dr.rectangle([xs[i], top, xs[i + 1], y], fill=WHITE)
+                _draw_text(dr, fonts, day_text, "latin", c[4], (xs[i], top, xs[i + 1], y), "c", BLACK)
+            elif c[0] == "direction":
+                dr.rectangle([xs[i], top, xs[i + 1], y], fill=color)
+                _draw_text(dr, fonts, g.title, "jp_black", c[4], (xs[i], top, xs[i + 1], y), "c", WHITE)
+        # 罫線（内側 2px #808080）。日付・予想のまとめたセルの中には横線を引かない
+        merged = [i for i, c in enumerate(cols) if c[0] in ("date", "direction")]
+        for yy in h_lines[-len(g.rows):][1:]:
+            for i in range(len(cols)):
+                if i not in merged:
+                    dr.line([(xs[i], yy), (xs[i + 1], yy)], fill=GRID, width=GRID_W)
+        dr.line([(xs[0], top), (xs[-1], top)], fill=GRID, width=GRID_W)
+        for x in xs[1:-1]:
+            dr.line([(x, top - HEAD_H), (x, y)], fill=GRID, width=GRID_W)
+        if g is not groups[-1]:
+            dr.line([(xs[0], y), (xs[-1], y)], fill=GRID, width=GRID_W)
+    table_bottom = y
+    if footnote:
+        dr.line([(xs[0], y), (xs[-1], y)], fill=OUTER, width=OUTER_W)
+        ty = y + OUTER_W // 2 + NOTE_PAD[0]
+        for s in FOOTNOTE:
+            _draw_text(dr, fonts, s, "jp", NOTE_SIZE, (xs[0] + NOTE_PAD[1] - PAD, ty, xs[-1], ty + NOTE_LH), "w", BLACK)
+            ty += NOTE_LH
+        table_bottom = H - OUTER_W // 2
+    # 外枠 4px #404040
+    dr.rectangle([0, 0, W - 1, table_bottom + OUTER_W // 2 - 1], outline=OUTER, width=OUTER_W)
+    return img
+
+
+def check_image(img, *, ncols: int, rows_per_block: list[int]) -> list[str]:
+    """仕様のチェックリストのうち、絵だけで分かるもの（大きさ・ブロックの行数）。食い違いの説明を返す。"""
+    want = {5: (1934, 1482), 7: (2414, 1482), 8: (3354, 1638)}.get(ncols)
+    out = []
+    if any(n != 10 for n in rows_per_block):
+        out.append("ブロックの銘柄数が10ではない: " + "・".join(str(n) for n in rows_per_block))
+    elif want and len(rows_per_block) == 2 and tuple(img.size) != want:
+        out.append(f"大きさが {img.size[0]}×{img.size[1]}（仕様は {want[0]}×{want[1]}）")
+    return out
+
+
+def write_images(root: str | Path, out_dir: str | Path, *, kind: str, body: dict[str, Any] | None = None,
+                 split: str | None = None, cfg: dict[str, Any] | None = None) -> tuple[list[Path], str]:
+    """(書いた PNG, 書けなかった理由)。body が無ければ out_dir の predict.json / judge.json を読む。"""
+    from stoppred.control import image_spec, load_control
+    out_dir = Path(out_dir)
+    cfg = cfg or load_control(root)
+    split = split or str(cfg["image"].get("split", "both"))
+    if body is None:
+        p = out_dir / ("judge.json" if kind == "judge" else "predict.json")
+        try:
+            body = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return [], f"{p.name} がありません"
+    try:
+        import PIL  # noqa: F401
+    except ImportError:
+        return [], "Pillow が入っていないので画像を書けない（setup.bat をもう一度流すか pip install Pillow）"
+    judged = kind == "judge"
+    spec = image_spec(cfg, judged)
+    td = str(body.get("target_date") or "")
+    day_text = td.replace("-", "/") if td else ""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    from stoppred.sheet import load_edits
+    edits = load_edits(out_dir, kind)
+    written = []
+    fonts = Fonts(root, cfg["image"])
+    for dirs in blocks(split):
+        img = render(body, judged=judged, spec=spec, dirs=dirs, day_text=day_text, edits=edits, fonts=fonts)
+        p = out_dir / file_name(kind, dirs)
+        tmp = p.with_name(p.stem + ".tmp.png")
+        img.save(tmp, "PNG", optimize=True)
+        os.replace(tmp, p)
+        written.append(p)
+    return written, ""
+
+
+def write_selection(root: str | Path, out_dir: str | Path, *, kind: str, cols: list[str],
+                    rows: dict[str, list[str]], cfg: dict[str, Any] | None = None,
+                    body: dict[str, Any] | None = None) -> tuple[Path | None, str]:
+    """見本でドラッグして選んだ範囲（列 cols・方向ごとの行 rows）だけの画像。
+    out/<日付>/<パターン>/image_<kind>_select_<時刻>.png。(書いた PNG, 書けなかった理由)。"""
+    from datetime import datetime
+
+    from stoppred.control import image_spec, load_control
+    from stoppred.sheet import load_edits
+    out_dir = Path(out_dir)
+    cfg = cfg or load_control(root)
+    if body is None:
+        try:
+            body = json.loads((out_dir / ("judge.json" if kind == "judge" else "predict.json")).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None, "予想のファイルがありません"
+    try:
+        import PIL  # noqa: F401
+    except ImportError:
+        return None, "Pillow が入っていないので画像を書けない（setup.bat をもう一度流すか pip install Pillow）"
+    judged = kind == "judge"
+    spec = [c for c in image_spec(cfg, judged) if c[0] in cols]
+    if not spec or not any(rows.values()):
+        return None, "範囲が選ばれていません"
+    td = str(body.get("target_date") or "")
+    img = render(body, judged=judged, spec=spec, dirs=[d for d in ("up", "down") if rows.get(d)],
+                 day_text=td.replace("-", "/"), edits=load_edits(out_dir, kind), rows=rows, footnote=False,
+                 fonts=Fonts(root, cfg["image"]))
+    p = out_dir / f"image_{kind}_select_{datetime.now():%H%M%S}.png"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    img.save(p, "PNG", optimize=True)
+    return p, ""
+
+
+__all__ = ["write_selection", "SPLITS", "Fonts", "blocks", "cell_values", "check_image", "file_name", "image_size", "layout",
+           "render", "rows_of", "spec_name", "spec_price", "spec_remark", "spec_return", "write_images"]

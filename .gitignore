@@ -15,3 +15,5 @@ __pycache__/
 /config/export.local.toml
 /config/gui.local.toml
 /config/marks.local.toml
+/config/control.local.toml
+/assets/fonts/

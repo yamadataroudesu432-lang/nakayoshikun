@@ -44,7 +44,7 @@ class Task:
 
 TASKS = (
     Task("predict", "仲良し君 予想", "daily_predict", tuple(WEEKDAYS),
-         "抽出ロイド君の取得記録から入力を集めて翌営業日のストップ高安を予想する（collect → predict）"),
+         "抽出ロイド君の取得記録からデータを取り込んで翌営業日のストップ高安を予想する（collect → predict）"),
     Task("judge", "仲良し君 答え合わせ", "daily_judge", tuple(WEEKDAYS),
          "大引け後の4本値を集めて答え合わせする（collect --for judge → judge）"),
     Task("calibrate", "仲良し君 較正", "weekly_calibrate", ("Saturday",),
@@ -175,6 +175,27 @@ def make_dirs(root: Path, rep: Report, dry_run: bool) -> None:
         else:
             p.mkdir(parents=True, exist_ok=True)
             rep.ok(f"{rel}/ を作りました")
+
+
+# ---------------------------------------------------------------------------
+# 提供スペース画像のフォント（1回だけ取ってくる。取れなくても代わりのフォントで描けるので注意だけ）
+# ---------------------------------------------------------------------------
+def setup_fonts(root: Path, rep: Report, dry_run: bool, fetch=None) -> None:
+    from stoppred import fonts
+    rep.head("画像のフォント（assets/fonts/）")
+    if dry_run:
+        rep.ok("Libre Baskerville・Noto Sans JP が無ければ取ってくる予定")
+        return
+    try:
+        res = fonts.download(root, fetch=fetch)
+    except Exception as e:  # noqa: BLE001
+        res = {r: f"{type(e).__name__}: {e}" for r in fonts.FILES}
+    for role, r in res.items():
+        name = fonts.FILES[role]
+        if r in ("ok", "あり"):
+            rep.ok(f"{name}: " + ("取ってきました" if r == "ok" else "あります"))
+        else:
+            rep.warn(f"{name} を取れなかった（{r}）。画像は代わりのフォントで描きます。あとで python -m stoppred fonts")
 
 
 # ---------------------------------------------------------------------------
@@ -765,6 +786,8 @@ def run_setup(root: str | Path, *, extractor_out: str | None = None, schedule: b
     check_env(rep)
     make_dirs(root, rep, dry_run)
     setup_calendar(root, cfg, rep, dry_run, today=today, fetch=fetch)
+    if fetch is None:                    # テスト（fetch を渡す）ではネットに出ない
+        setup_fonts(root, rep, dry_run)
     setup_extractor(root, cfg, rep, dry_run, extractor_out)
     if schedule:
         setup_schedule(root, cfg, rep, dry_run, system=system, run=run)

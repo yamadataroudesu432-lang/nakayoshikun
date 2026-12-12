@@ -29,8 +29,10 @@ import tkinter as tk
 from tkinter import font as tkfont
 from tkinter import messagebox, ttk
 
+from stoppred import control as C
 from stoppred.gui import state as S
 from stoppred.gui import stats as T
+from stoppred.monitor import Monitor
 
 NAVY = "#203864"
 RED = "#FF0000"
@@ -49,10 +51,7 @@ UI_FONTS = ["Yu Gothic UI", "Meiryo UI", "Meiryo", "Hiragino Sans", "Hiragino Ka
 MONO_FONTS = ["BIZ UDGothic", "MS Gothic", "Osaka", "Noto Sans Mono CJK JP", "IPAGothic", "Menlo",
               "Consolas", "DejaVu Sans Mono"]
 
-PREVIEW_PREDICT = [("日付", 1.55, "c"), ("予想", 1.0, "c"), ("コード", 1.5, "c"), ("銘柄名", 3.85, "w"),
-                   ("前日終値", 2.05, "e")]
-PREVIEW_JUDGE = [("日付", 1.8, "c"), ("予想", 1.17, "c"), ("コード", 1.72, "c"), ("銘柄名", 4.43, "w"),
-                 ("前日終値", 2.38, "e"), ("的中", 1.18, "c"), ("騰落率", 1.67, "e"), ("備考", 3.6, "w")]
+# 提供スペースの見本の列は config/control.toml の [image]（「設定」→「画像の列」）。stoppred/control.py の image_spec
 FOOTNOTE = ["＊〇は予想が的中した場合を指します。◎は大引けの時点でストップ高、ストップ安になっていた銘柄に適用されます"
             "（場中に制限が解除されていても◎）。",
             "☆は場中に一時的にストップ高、ストップ安になり、制限が解除されたまま引けた銘柄です。"]
@@ -355,6 +354,13 @@ class App:
         self.cfg = S.gui_config(root_dir)
         self.day = self._parse(start_date) or S.default_target(self.cal)
         self.runner = Runner(root_dir)
+        self.ctl = S.control_config(root_dir)
+        self.monitor = Monitor(root_dir, "gui", enabled=bool(self.ctl["monitor"].get("enabled", True)),
+                               events_max_kb=int(self.ctl["monitor"].get("events_max_kb", 1024)))
+        self.job_step = 0
+        from stoppred.imaging import SPLITS
+        self.split_names = SPLITS                        # 画像の出し方（both / separate / up / down → 表示名）
+        self.split_var = tk.StringVar(value=SPLITS.get(self.ctl["image"].get("split", "both"), SPLITS["both"]))
         self.job_title = ""
         self.job_started: datetime | None = None
         self.job_kinds: set[str] = set()
@@ -441,7 +447,13 @@ class App:
         f.add_command(label="閉じる", command=self.on_close)
         m.add_cascade(label="ファイル", menu=f)
         c = tk.Menu(m, tearoff=False)
-        c.add_command(label="抽出ロイド君（探す・使う／使わない・足りない分の自動抽出）…", command=self.open_settings)
+        c.add_command(label="抽出ロイド君（探す・使う／使わない・足りない分の自動抽出）…",
+                      command=lambda: self.open_settings("抽出ロイド君"))
+        c.add_command(label="トリガー（ファイルが入った時・ボタン・時刻）…", command=lambda: self.open_settings("トリガー"))
+        c.add_command(label="オプション機能（メイン画面のボタン・削除の決まり）…",
+                      command=lambda: self.open_settings("オプション機能"))
+        c.add_command(label="画像の列…", command=lambda: self.open_settings("画像の列"))
+        c.add_command(label="ファクトチェック…", command=lambda: self.open_settings("ファクトチェック"))
         m.add_cascade(label="設定", menu=c)
         t = tk.Menu(m, tearoff=False)
         t.add_command(label="セットアップ（自動実行の登録し直しなど）", command=lambda: self.run_job("setup"))
@@ -589,11 +601,11 @@ class App:
             self.buttons.append(b)
 
         ttk.Label(lf, text="朝", font=self.fonts["bold"]).grid(row=0, column=0, sticky="w", padx=(0, 4))
-        btn(0, 1, "① 入力を集める", "collect")
+        btn(0, 1, "① 予想用のデータを取り込む", "collect")
         btn(0, 2, "② 予想する", "predict")
         btn(0, 3, "朝の処理をまとめて（①→②）", "morning", "Big.TButton")
         ttk.Label(lf, text="夜", font=self.fonts["bold"]).grid(row=1, column=0, sticky="w", padx=(0, 4))
-        btn(1, 1, "③ 答え合わせの入力を集める", "collect_judge")
+        btn(1, 1, "③ 答え合わせ用のデータを取り込む", "collect_judge")
         btn(1, 2, "④ 答え合わせ", "judge")
         btn(1, 3, "夜の処理をまとめて（③→④）", "evening", "Big.TButton")
         ttk.Label(lf, text="保守", font=self.fonts["bold"]).grid(row=2, column=0, sticky="w", padx=(0, 4))
@@ -606,10 +618,20 @@ class App:
             self.tip(b, f"btn.{kind}")
             self.buttons.append(b)
 
+        # オプション機能・結果予想用のボタン（config/control.toml の [options]。「設定」→「オプション機能」で出す・出さない）
+        ttk.Label(lf, text="オプション", font=self.fonts["bold"]).grid(row=3, column=0, sticky="w", padx=(0, 4))
+        self.opt_frame = ttk.Frame(lf)
+        self.opt_frame.grid(row=3, column=1, columnspan=3, sticky="ew")
+        ttk.Label(lf, text="結果", font=self.fonts["bold"]).grid(row=4, column=0, sticky="w", padx=(0, 4))
+        self.res_frame = ttk.Frame(lf)
+        self.res_frame.grid(row=4, column=1, columnspan=3, sticky="ew")
+        self.opt_buttons: list[ttk.Button] = []
+        self._option_buttons()
+
         opt = ttk.Frame(lf)
-        opt.grid(row=3, column=0, columnspan=4, sticky="w", pady=(4, 0))
+        opt.grid(row=5, column=0, columnspan=4, sticky="w", pady=(4, 0))
         opt2 = ttk.Frame(lf)
-        opt2.grid(row=4, column=0, columnspan=4, sticky="w", pady=(2, 0))
+        opt2.grid(row=6, column=0, columnspan=4, sticky="w", pady=(2, 0))
         self.allow_var = tk.BooleanVar(value=bool(self.cfg.get("allow_missing", True)))
         self.dry_var = tk.BooleanVar(value=False)
         self.strict_var = tk.BooleanVar(value=False)
@@ -630,7 +652,7 @@ class App:
         self.tip(ttk.Label(opt2, text="分待つ"), "opt.wait").pack(side="left", padx=(2, 0))
 
         side = ttk.Frame(lf)
-        side.grid(row=0, column=4, rowspan=5, sticky="nsew", padx=(14, 0))
+        side.grid(row=0, column=4, rowspan=7, sticky="nsew", padx=(14, 0))
         self.stop_btn = ttk.Button(side, text="■ 中止", style="Stop.TButton", command=self.stop_job, state="disabled")
         self.stop_btn.pack(fill="x", pady=(3, 8))
         self.tip(self.stop_btn, "btn.stop")
@@ -642,6 +664,71 @@ class App:
         self.buttons.append(self.export_btn)
         for c in (1, 2, 3):
             lf.columnconfigure(c, weight=1, uniform="op")
+        self._sync_button_trigger()
+
+    def _option_buttons(self) -> None:
+        """オプション・結果の行のボタンを設定どおりに並べ直す（設定を保存したときも呼ぶ）。"""
+        for b in self.opt_buttons:
+            if b in self.buttons:
+                self.buttons.remove(b)
+        for fr in (self.opt_frame, self.res_frame):
+            for w in fr.winfo_children():
+                w.destroy()
+        self.opt_buttons = []
+        on = self.ctl["options"]
+        rows = ((self.opt_frame, (("force_predict", "強制的に予想を出す", lambda: self.run_job("force_predict")),
+                                  ("stop_analysis", "分析の中断", self.stop_analysis),
+                                  ("cleanup", "いらないデータの削除", self.cleanup),
+                                  ("url_analyze", "取得できなかったURLの一括解析", lambda: self.run_job("url_analyze")),
+                                  ("url_extract", "取得できなかったURLの一括抽出", lambda: self.run_job("url_extract")),
+                                  ("extract_button", "抽出ロイド君で抽出", lambda: self.run_job("extract")))),
+                (self.res_frame, (("image_columns", "画像の列を選ぶ", lambda: self.open_settings("画像の列")),
+                                  ("image_export", "画像を書き出す", self.export_image),
+                                  ("factcheck", "結果配信のファクトチェック", lambda: self.run_job("factcheck")))))
+        tips = {"extract_button": "btn.extract"}
+        for fr, items in rows:
+            shown = 0
+            for key, text, cmd in items:
+                if not on.get(key, True):
+                    continue
+                b = ttk.Button(fr, text=text, style="Op.TButton", command=cmd)
+                b.grid(row=shown // 3, column=shown % 3, sticky="ew", padx=3, pady=2)
+                fr.columnconfigure(shown % 3, weight=1, uniform="o")
+                self.tip(b, tips.get(key, f"btn.{key}"))
+                if key != "stop_analysis":              # 中断は処理中も押せる
+                    self.buttons.append(b)
+                self.opt_buttons.append(b)
+                shown += 1
+            if fr is self.res_frame and on.get("image_export", True):
+                cb = ttk.Combobox(fr, textvariable=self.split_var, state="readonly", width=20,
+                                  values=list(self.split_names.values()))
+                cb.grid(row=shown // 3, column=shown % 3, sticky="ew", padx=3, pady=2)
+                cb.bind("<<ComboboxSelected>>", lambda _e: self._split_changed())
+                fr.columnconfigure(shown % 3, weight=1, uniform="o")
+                self.tip(cb, "opt.image_split")
+                shown += 1
+            if not shown:
+                ttk.Label(fr, text="（「設定」→「オプション機能」で出せます）", foreground=DIM_FG).grid(row=0, column=0, sticky="w")
+
+    def split_key(self) -> str:
+        names = {v: k for k, v in self.split_names.items()}
+        return names.get(self.split_var.get(), "both")
+
+    def _split_changed(self) -> None:
+        """画像の出し方を変えたら保存し（次に開いたときも同じ）、見本を描き直す。"""
+        C.save_control(self.root_dir, {"image": {"split": self.split_key()}})
+        self.ctl = S.control_config(self.root_dir)
+        self.draw_preview()
+
+    def export_image(self) -> None:
+        self.run_job(f"image_{self.split_key()}")
+
+    def _sync_button_trigger(self) -> None:
+        """② メイン画面のボタンのトリガーが切なら、予想のボタンを押せなくする。"""
+        allowed = bool(self.ctl["trigger"].get("on_button", True))
+        for b in self.buttons:
+            if b.cget("text") in ("② 予想する", "朝の処理をまとめて（①→②）", "強制的に予想を出す"):
+                b.state(["!disabled"] if allowed and not self.runner.running else ["disabled"])
 
     def _tabs(self, parent: ttk.Frame) -> None:
         nb = ttk.Notebook(parent)
@@ -669,6 +756,18 @@ class App:
         add(f, "提供スペース", "tab.preview")
         self.preview_note = ttk.Label(f, text="", style="Note.TLabel")
         self.preview_note.pack(fill="x")
+        sbar = ttk.Frame(f)
+        sbar.pack(fill="x", pady=(2, 2))
+        self.sel_btn = ttk.Button(sbar, text="選んだところを画像に", command=self.export_selection, state="disabled")
+        self.sel_btn.pack(side="left")
+        self.tip(self.sel_btn, "btn.sheet_select")
+        self.tip(ttk.Button(sbar, text="手直しを全部元に戻す", command=self.sheet_reset), "btn.sheet_reset").pack(
+            side="left", padx=(6, 0))
+        self.sheet_note = ttk.Label(sbar, text="", style="Note.TLabel")
+        self.sheet_note.pack(side="left", padx=(10, 0))
+        self.sheet_sel: tuple[float, float, float, float] | None = None
+        self.sheet_cells, self.sheet_heads = [], []
+        self.sheet_edits: dict[str, Any] = {}
         cf = ttk.Frame(f)
         cf.pack(fill="both", expand=True)
         self.preview = tk.Canvas(cf, bg="#F4F5F7", highlightthickness=0)
@@ -677,6 +776,12 @@ class App:
         self.preview.pack(side="left", fill="both", expand=True)
         ys.pack(side="right", fill="y")
         self.preview.bind("<Configure>", lambda _e: self.draw_preview())
+        self.preview.bind("<ButtonPress-1>", self._sheet_press)
+        self.preview.bind("<B1-Motion>", self._sheet_drag)
+        self.preview.bind("<ButtonRelease-1>", self._sheet_release)
+        self.preview.bind("<Double-Button-1>", self._sheet_edit_cell)
+        self.preview.bind("<Button-3>", self._sheet_menu)
+        self.preview.bind("<Button-2>", self._sheet_menu)          # macOS の右クリック
         self._wheel(self.preview)
         self.tab_preview = f
 
@@ -752,6 +857,7 @@ class App:
         # 画像
         f = ttk.Frame(nb, padding=4)
         add(f, "画像", "tab.images")
+        self.tab_images = f
         self.img_note = ttk.Label(f, text="", style="Note.TLabel", justify="left")
         self.img_note.pack(fill="x")
         pw = ttk.Panedwindow(f, orient="horizontal")
@@ -1189,7 +1295,7 @@ class App:
         subst = bool(v["subs"]) or (not r.can_predict)
         if not r.exists:
             self.lv_conf.configure(text="信用度 －", fg=DIM_FG)
-            lines.append("入力フォルダがまだ無い。「① 入力を集める」か「朝の処理をまとめて」で作る")
+            lines.append("入力フォルダがまだ無い。「① 予想用のデータを取り込む」か「朝の処理をまとめて」で作る")
         elif v["actual"]:
             self.lv_conf.configure(text=f"この日の予想の信用度 {S.pct(conf)}" + ("（代用あり）" if v["subs"] else ""),
                                    fg=color)
@@ -1402,7 +1508,7 @@ class App:
     def _cards(self, raw: S.RawState, out: S.OutState) -> None:
         # 入力データ
         if not raw.exists:
-            self.card_raw.set("－ まだ無い", DIM_FG, "朝の「① 入力を集める」で抽出ロイド君の取得から作る。"
+            self.card_raw.set("－ まだ無い", DIM_FG, "朝の「① 予想用のデータを取り込む」で抽出ロイド君の取得から作る。"
                                                   "手で置くときは最後に _READY を置く")
         else:
             lines = [f"{raw.n_files} ファイル・最終更新 {S.mtime_str(raw.latest)}"]
@@ -1607,14 +1713,16 @@ class App:
                  "配信する画像そのものは erume が作ります。" + warn,
             foreground=WARN_FG if warn else DIM_FG)
 
-        cols = PREVIEW_JUDGE if judged else PREVIEW_PREDICT
+        spec = C.image_spec(self.ctl, judged)
+        keys = [k for k, _, _, _ in spec]
+        cols = [(label, w, anchor) for _, label, w, anchor in spec]
         W = max(cw - 2 * pad, 560)
         total = sum(w for _, w, _ in cols)
         xs = [pad]
         for _, w, _ in cols:
             xs.append(xs[-1] + W * w / total)
         # 文字の大きさ（画素）は幅に合わせる。高 DPI の画面でも同じ見え方になるよう、論理の幅で決めて倍率を掛ける
-        fs = int(max(11, min(22, W / self.scale / (78 if judged else 52))) * self.scale)
+        fs = int(max(11, min(22, W / self.scale / max(40.0, total * 6.0))) * self.scale)
         f_cell = tkfont.Font(c, family=self.ui_family, size=-fs)
         f_head = tkfont.Font(c, family=self.ui_family, size=-int(fs * 1.25), weight="bold")
         f_block = tkfont.Font(c, family=self.ui_family, size=-int(fs * 1.5), weight="bold")
@@ -1624,23 +1732,39 @@ class App:
         head_h = int(row_h * 1.3)
         y = pad
         day_txt = self.day.strftime("%Y/%m/%d")
-        for direction, title, color in (("up", "上昇", RED), ("down", "下落", BLUE)):
-            g = sorted((r for r in rows if r["direction"] == direction), key=lambda r: int(r.get("rank") or 0))
-            if not g:
-                continue
+        split = self.ctl["image"].get("split", "both")
+        shown_dirs = {"up": ("up",), "down": ("down",)}.get(split, ("up", "down"))
+        from stoppred import sheet as SH
+        self.sheet_kind = "judge" if judged else "predict"
+        self.sheet_edits = SH.load_edits(self._sheet_dir(), self.sheet_kind)
+        groups = SH.build(src or {}, judged=judged, keys=keys, edits=self.sheet_edits, dirs=shown_dirs)
+        self.sheet_groups_all = SH.build(src or {}, judged=judged, keys=keys, edits=self.sheet_edits,
+                                         show_hidden=True)
+        self.sheet_keys, self.sheet_judged = keys, judged
+        self.sheet_cells: list[tuple[float, float, float, float, str, str, str]] = []   # x0 y0 x1 y1 方向 行 列
+        self.sheet_heads: list[tuple[float, float, float, float, str]] = []
+        for gi, g in enumerate(groups):
+            if split == "separate" and gi > 0:
+                y += int(row_h * 0.8)                   # 別々の2枚になることが分かるよう、間を空ける
+            color = RED if g.direction == "up" else BLUE
             for i, (name, _, _) in enumerate(cols):
                 c.create_rectangle(xs[i], y, xs[i + 1], y + head_h, fill=NAVY, outline=GRID)
-                c.create_text((xs[i] + xs[i + 1]) / 2, y + head_h / 2, text=name, fill="white", font=f_head)
+                c.create_text((xs[i] + xs[i + 1]) / 2, y + head_h / 2, text=self._fit(f_head, name, xs[i + 1] - xs[i] - 6),
+                              fill="white", font=f_head)
+                self.sheet_heads.append((xs[i], y, xs[i + 1], y + head_h, keys[i]))
             y += head_h
             top = y
-            for r in g:
-                vals = self._preview_values(r, judged)
+            for r in g.rows:
                 for i, (_, _, anchor) in enumerate(cols):
-                    if i < 2:
-                        continue
                     x0, x1 = xs[i], xs[i + 1]
-                    c.create_rectangle(x0, y, x1, y + row_h, fill="white", outline=GRID)
-                    text, fg = vals[i]
+                    self.sheet_cells.append((x0, y, x1, y + row_h, g.direction, r.rid, keys[i]))
+                    if keys[i] in SH.FIXED:
+                        continue
+                    edited = keys[i] in r.edited
+                    c.create_rectangle(x0, y, x1, y + row_h, fill="#FFF8DC" if edited or r.added else "white",
+                                       outline=GRID)
+                    text, fg = r.values[i]
+                    fg = DIM_FG if fg == "#6B6B6B" else fg
                     text = self._fit(f_cell, text, x1 - x0 - 12)
                     if anchor == "c":
                         c.create_text((x0 + x1) / 2, y + row_h / 2, text=text, font=f_cell, fill=fg)
@@ -1649,10 +1773,13 @@ class App:
                     else:
                         c.create_text(x0 + 6, y + row_h / 2, text=text, font=f_cell, fill=fg, anchor="w")
                 y += row_h
-            c.create_rectangle(xs[0], top, xs[1], y, fill="white", outline=GRID)
-            c.create_text((xs[0] + xs[1]) / 2, (top + y) / 2, text=day_txt, font=f_cell)
-            c.create_rectangle(xs[1], top, xs[2], y, fill=color, outline=GRID)
-            c.create_text((xs[1] + xs[2]) / 2, (top + y) / 2, text=title, font=f_block, fill="white")
+            for i, k in enumerate(keys):
+                if k == "date":
+                    c.create_rectangle(xs[i], top, xs[i + 1], y, fill="white", outline=GRID)
+                    c.create_text((xs[i] + xs[i + 1]) / 2, (top + y) / 2, text=day_txt, font=f_cell)
+                elif k == "direction":
+                    c.create_rectangle(xs[i], top, xs[i + 1], y, fill=color, outline=GRID)
+                    c.create_text((xs[i] + xs[i + 1]) / 2, (top + y) / 2, text=g.title, font=f_block, fill="white")
         if judged:
             lines = [self._fit(f_note, s, W - 16) for s in FOOTNOTE]
             lh = f_note.metrics("linespace")
@@ -1662,23 +1789,224 @@ class App:
                 c.create_text(xs[0] + 8, y + 6 + lh * i, text=s, font=f_note, anchor="nw")
             y += h
         c.configure(scrollregion=(0, 0, cw, y + pad))
+        self._draw_selection()
+        hidden = len(self.sheet_edits.get("hidden") or [])
+        self.sheet_note.configure(text="ダブルクリックで文字を書き換え・右クリックで行と列の編集・ドラッグで範囲を選ぶと"
+                                       "「選んだところを画像に」" + (f"　（隠した行 {hidden}）" if hidden else ""))
 
-    def _preview_values(self, r: dict[str, Any], judged: bool) -> list[tuple[str, str]]:
-        prev = r.get("prev_close") if judged and r.get("prev_close") is not None else r.get("base")
-        name_fg = DIM_FG if r.get("reference") else "black"
-        vals = [("", "black"), ("", "black"), (str(r.get("code", "")), "black"), (S.display_name(r), name_fg),
-                (S.fmt_price(prev), "black")]
-        if judged:
-            mark = str(r.get("mark") or "")
-            ret = r.get("return")
-            try:
-                fret = float(ret)
-            except (TypeError, ValueError):
-                fret = 0.0
-            vals += [(mark, MARK_FG.get(mark, "black")),
-                     (S.fmt_pct(ret), "#C00000" if fret > 0 else ("#0070C0" if fret < 0 else "black")),
-                     (S.remark(r), "black")]
-        return vals
+    # ---- 提供スペースの表の編集（stoppred/sheet.py。予想の記録は書き換えない） --------------------
+    def _sheet_dir(self) -> Path:
+        return self.root_dir / "out" / self.day.isoformat() / self.strategy
+
+    def _sheet_save(self) -> None:
+        from stoppred import sheet as SH
+        SH.save_edits(self._sheet_dir(), self.sheet_kind, self.sheet_edits)
+        self.draw_preview()
+
+    def _xy(self, e: Any) -> tuple[float, float]:
+        return self.preview.canvasx(e.x), self.preview.canvasy(e.y)
+
+    def _cell_at(self, x: float, y: float):
+        for cell in self.sheet_cells:
+            if cell[0] <= x < cell[2] and cell[1] <= y < cell[3]:
+                return cell
+        return None
+
+    def _head_at(self, x: float, y: float):
+        for h in self.sheet_heads:
+            if h[0] <= x < h[2] and h[1] <= y < h[3]:
+                return h
+        return None
+
+    def _sheet_press(self, e: Any) -> None:
+        x, y = self._xy(e)
+        self._drag0 = (x, y)
+        self.sheet_sel = None
+        self._draw_selection()
+
+    def _sheet_drag(self, e: Any) -> None:
+        if not getattr(self, "_drag0", None):
+            return
+        x, y = self._xy(e)
+        x0, y0 = self._drag0
+        self.sheet_sel = (min(x0, x), min(y0, y), max(x0, x), max(y0, y))
+        self._draw_selection()
+
+    def _sheet_release(self, e: Any) -> None:
+        if self.sheet_sel and (self.sheet_sel[2] - self.sheet_sel[0] < 4 and self.sheet_sel[3] - self.sheet_sel[1] < 4):
+            self.sheet_sel = None
+        if self.sheet_sel is None and getattr(self, "_drag0", None):     # クリックだけなら、そのセル1つを選ぶ
+            cell = self._cell_at(*self._drag0)
+            if cell:
+                self.sheet_sel = (cell[0] + 1, cell[1] + 1, cell[2] - 1, cell[3] - 1)
+        self._drag0 = None
+        self._draw_selection()
+
+    def selected(self) -> tuple[list[str], dict[str, list[str]]]:
+        """選んだ範囲の列（並びどおり）と、方向ごとの行。"""
+        if not self.sheet_sel:
+            return [], {}
+        x0, y0, x1, y1 = self.sheet_sel
+        cols: list[str] = []
+        rows: dict[str, list[str]] = {}
+        for cx0, cy0, cx1, cy1, d, rid, k in self.sheet_cells:
+            if cx0 < x1 and cx1 > x0 and cy0 < y1 and cy1 > y0:
+                if k not in cols:
+                    cols.append(k)
+                if rid not in rows.setdefault(d, []):
+                    rows[d].append(rid)
+        order = {k: i for i, k in enumerate(self.sheet_keys)}
+        return sorted(cols, key=lambda k: order.get(k, 99)), {d: v for d, v in rows.items() if v}
+
+    def _draw_selection(self) -> None:
+        c = self.preview
+        c.delete("sel")
+        cols, rows = self.selected()
+        on = bool(cols and rows)
+        self.sel_btn.state(["!disabled"] if on else ["disabled"])
+        if not on:
+            return
+        for cx0, cy0, cx1, cy1, d, rid, k in self.sheet_cells:
+            if k in cols and rid in rows.get(d, []):
+                c.create_rectangle(cx0 + 1, cy0 + 1, cx1 - 1, cy1 - 1, outline="#1A73E8", width=2, tags="sel")
+        n = sum(len(v) for v in rows.values())
+        self.status.configure(text=f"選んだ範囲: {len(cols)} 列 × {n} 行（「選んだところを画像に」で PNG に）")
+
+    def export_selection(self) -> None:
+        cols, rows = self.selected()
+        if not (cols and rows):
+            return
+        from stoppred.imaging import write_selection
+        try:
+            p, why = write_selection(self.root_dir, self._sheet_dir(), kind=self.sheet_kind, cols=cols, rows=rows,
+                                     cfg=self.ctl)
+        except Exception as e:  # noqa: BLE001
+            p, why = None, f"{type(e).__name__}: {e}"
+        if why or p is None:
+            messagebox.showerror("仲良し君", f"画像を書けませんでした:\n{why}", parent=self.tk)
+            return
+        self.monitor.event("image_selection", path=str(p))
+        self.status.configure(text=f"選んだところを画像にしました → {p}")
+        self.sig.pop("images", None)
+        self._fill_images()
+        self.nb.select(self.tab_images)
+
+    def sheet_reset(self) -> None:
+        from stoppred import sheet as SH
+        if SH.is_empty(self.sheet_edits):
+            return
+        if messagebox.askyesno("仲良し君", "この日の見本の手直し（書き換えた文字・足した行・隠した行・並べ替え）を全部元に戻しますか？",
+                               parent=self.tk):
+            self.sheet_edits = SH.empty()
+            self._sheet_save()
+
+    def _sheet_edit_cell(self, e: Any) -> None:
+        x, y = self._xy(e)
+        head = self._head_at(x, y)
+        if head:
+            self._rename_column(head[4])
+            return
+        cell = self._cell_at(x, y)
+        if not cell or cell[6] in ("date", "direction"):
+            return
+        x0, y0, x1, y1, d, rid, k = cell
+        from stoppred import sheet as SH
+        row = next((r for g in self.sheet_groups_all if g.direction == d for r in g.rows if r.rid == rid), None)
+        cur = row.values[self.sheet_keys.index(k)][0] if row else ""
+        ent = tk.Entry(self.preview, font=self._preview_fonts[0], relief="solid", bd=1)
+        ent.insert(0, cur)
+        ent.select_range(0, "end")
+        win = self.preview.create_window(x0, y0, anchor="nw", window=ent, width=x1 - x0, height=y1 - y0)
+        ent.focus_set()
+
+        closed = []
+
+        def done(save: bool) -> None:
+            if closed:                                  # Enter のあとの FocusOut で二度書かない
+                return
+            closed.append(1)
+            if save and ent.get() != cur:
+                SH.set_cell(self.sheet_edits, d, rid, k, ent.get())
+            self.preview.delete(win)
+            ent.destroy()
+            if save:
+                self._sheet_save()
+        ent.bind("<Return>", lambda _e: done(True))
+        ent.bind("<KP_Enter>", lambda _e: done(True))
+        ent.bind("<Escape>", lambda _e: done(False))
+        ent.bind("<FocusOut>", lambda _e: done(True) if ent.winfo_exists() else None)
+
+    def _rename_column(self, key: str) -> None:
+        from tkinter import simpledialog
+        cur = dict((k, lab) for k, lab, _, _ in C.image_spec(self.ctl, self.sheet_judged)).get(key, key)
+        name = simpledialog.askstring("仲良し君", "列の見出しの名前（空にすると元の名前に戻す）:", initialvalue=cur,
+                                      parent=self.tk)
+        if name is None:
+            return
+        C.rename_column(self.root_dir, key, name)
+        self._settings_saved()
+
+    def _column_op(self, key: str, op: str, other: str = "") -> None:
+        C.edit_columns(self.root_dir, self.sheet_judged, op, key, other)
+        self._settings_saved()
+
+    def _sheet_menu(self, e: Any) -> None:
+        from stoppred import sheet as SH
+        x, y = self._xy(e)
+        m = tk.Menu(self.tk, tearoff=False)
+        head = self._head_at(x, y)
+        cell = None if head else self._cell_at(x, y)
+        cols, rows = self.selected()
+        if cols and rows:
+            m.add_command(label="選んだところを画像に", command=self.export_selection)
+            m.add_separator()
+        key = head[4] if head else (cell[6] if cell else None)
+        if key:
+            judged = self.sheet_judged
+            cur = C.load_control(self.root_dir)["image"][C.column_key(judged)]
+            free = [k for k, v in C.IMAGE_COLUMNS.items() if k not in cur and (judged or not v[3])]
+            addm = tk.Menu(m, tearoff=False)
+            repm = tk.Menu(m, tearoff=False)
+            for k in free:
+                addm.add_command(label=C.IMAGE_COLUMNS[k][0], command=lambda k=k: self._column_op(key, "add", k))
+                repm.add_command(label=C.IMAGE_COLUMNS[k][0], command=lambda k=k: self._column_op(key, "replace", k))
+            fixed = key in SH.FIXED
+            m.add_command(label="列: 見出しの名前を変える…", command=lambda: self._rename_column(key))
+            m.add_cascade(label="列: 右に列を足す", menu=addm, state="normal" if free else "disabled")
+            m.add_cascade(label="列: この列に入れるものを変える", menu=repm, state="disabled" if fixed or not free else "normal")
+            m.add_command(label="列: 左へ", command=lambda: self._column_op(key, "left"), state="disabled" if fixed else "normal")
+            m.add_command(label="列: 右へ", command=lambda: self._column_op(key, "right"), state="disabled" if fixed else "normal")
+            m.add_command(label="列: この列を外す", command=lambda: self._column_op(key, "remove"),
+                          state="disabled" if fixed or len(cur) <= 1 else "normal")
+        if cell:
+            _, _, _, _, d, rid, k = cell
+
+            def act(fn, *a):
+                fn(self.sheet_edits, *a)
+                self._sheet_save()
+            m.add_separator()
+            if k not in SH.FIXED:
+                m.add_command(label="行: この文字を書き換える…（ダブルクリックでも）",
+                              command=lambda: self._sheet_edit_cell(e))
+            m.add_command(label="行: 上へ", command=lambda: act(SH.move_row, self.sheet_groups_all, d, rid, -1))
+            m.add_command(label="行: 下へ", command=lambda: act(SH.move_row, self.sheet_groups_all, d, rid, 1))
+            m.add_command(label="行: この下に空の行を足す",
+                          command=lambda: (SH.add_row(self.sheet_edits, self.sheet_groups_all, d, rid), self._sheet_save()))
+            m.add_command(label="行: この行を消す（元からある行は隠す）", command=lambda: act(SH.remove_row, d, rid))
+            m.add_command(label="行: この行の書き換えを元に戻す", command=lambda: act(SH.reset_row, d, rid))
+        if self.sheet_edits.get("hidden"):
+            m.add_command(label="隠した行を全部戻す", command=lambda: (SH.unhide_all(self.sheet_edits), self._sheet_save()))
+        m.add_command(label="手直しを全部元に戻す", command=self.sheet_reset)
+        try:
+            m.tk_popup(e.x_root, e.y_root)
+        finally:
+            m.grab_release()
+
+    def _preview_values(self, r: dict[str, Any], judged: bool, keys: list[str] | None = None) -> list[tuple[str, str]]:
+        """見本の1行の (文字, 色)。画像の書き出し（stoppred/imaging.py）と同じものを使う。"""
+        from stoppred.imaging import cell_values
+        keys = keys or [k for k, _, _, _ in C.image_spec(self.ctl, judged)]
+        return [(t, DIM_FG if c == "#6B6B6B" else c) for t, c in cell_values(r, judged, keys)]
 
     @staticmethod
     def _fit(f: tkfont.Font, text: str, width: float) -> str:
@@ -1734,7 +2062,7 @@ class App:
         if not raw.exists:
             lines.append("  まだ無い")
         elif not raw.collect:
-            lines.append("  collect.json が無い（手で置いたフォルダか、まだ「① 入力を集める」を流していない）")
+            lines.append("  collect.json が無い（手で置いたフォルダか、まだ「① 予想用のデータを取り込む」を流していない）")
         for title, c in (("予想用（collect.json）", raw.collect), ("答え合わせ用（collect_judge.json）", raw.collect_judge)):
             if not c:
                 continue
@@ -1826,12 +2154,21 @@ class App:
             messagebox.showinfo("仲良し君", "いま別の処理が動いています。終わってから押してください。", parent=self.tk)
             return
         self.set_day_from_entry()
-        title = S.JOB_TITLES.get(kind, kind)
+        if kind in S.BUTTON_TRIGGER_KINDS and not self.ctl["trigger"].get("on_button", True):
+            messagebox.showinfo("仲良し君", "「メイン画面のボタン」のトリガーが切になっています（「設定」→「トリガー」）。",
+                                parent=self.tk)
+            return
+        title = S.JOB_TITLES.get(kind.split("_")[0] if kind.startswith("image_") else kind, kind)
         confirm = {
             "setup": "セットアップを流します（フォルダ・休場日カレンダー・抽出ロイド君の場所・毎日の自動実行の登録し直し・"
                      "動作確認）。\nライブラリの入れ直しが要るときは、この画面を閉じて setup.bat をダブルクリックしてください。\n\n続けますか？",
             "unschedule": "毎日の自動実行（予想・答え合わせ・較正）の登録を消します。\n\n続けますか？",
             "calendar_refresh": "今年と来年の休場日を作り直します（手で足した臨時休場は消えます）。\n\n続けますか？",
+            "force_predict": f"{self.day.isoformat()} の予想（{self.strategy}）を強制的に出します。\n"
+                             "足りないデータは代わりのもので済ませ、信頼度の基準でも止めずに _DONE を置きます"
+                             + ("（erume にもすぐ伝えます）" if self.ctl["force"].get("notify") else "") + "。\n\n続けますか？",
+            "url_extract": "取得できなかった分を抽出ロイド君にまとめて取り直させ、集め直します（数十分かかることがあります）。"
+                           "\n\n続けますか？",
         }.get(kind)
         if confirm and not messagebox.askyesno("仲良し君", confirm, parent=self.tk):
             return
@@ -1849,6 +2186,9 @@ class App:
     def _start_job(self, kind: str, title: str, steps: list[S.Step]) -> None:
         self.job_title = f"{title}（{self.day.isoformat()}）"
         self.job_kinds = {kind}
+        self.job_step = 0
+        self.monitor.job_start(self.job_title, trigger="button", kind=kind, date=self.day.isoformat(),
+                               strategy=self.strategy, steps=[st.label for st in steps])
         self.job_started = datetime.now()
         self.append_log("")
         self.append_log(f"===== {S.jst_now():%Y-%m-%d %H:%M:%S}　{self.job_title} =====", "head")
@@ -1864,6 +2204,44 @@ class App:
             self.append_log("■ 中止しました（いま流れているコマンドを止め、残りは流しません）", "warn")
             self.runner.stop()
 
+    def stop_analysis(self) -> None:
+        """分析の中断: この画面の処理と、自動読み込みが流している分析・予想を止める（out/monitor/stop.request）。"""
+        self.stop_job()
+        C.request_stop(self.root_dir, by="gui")
+        self.monitor.event("stop_request", by="gui")
+        self.append_log("■ 分析の中断を頼みました（自動読み込みが流している分析・予想も1秒以内に止まります）", "warn")
+        self.status.configure(text="分析の中断を頼みました")
+
+    def cleanup(self) -> None:
+        """いらないデータの削除: 先に一覧を（別スレッドで）作り、確かめてから消す。"""
+        if self.runner.running:
+            messagebox.showinfo("仲良し君", "いま別の処理が動いています。終わってから押してください。", parent=self.tk)
+            return
+        self.status.configure(text="消すものを数えています …")
+
+        def work():
+            try:
+                from stoppred.cleanup import plan_cleanup
+                plan = plan_cleanup(self.root_dir)
+                self.runner.q.put(("cleanup_plan", plan, None))
+            except Exception as e:  # noqa: BLE001
+                self.runner.q.put(("cleanup_plan", None, str(e)))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _confirm_cleanup(self, plan: Any, err: str | None) -> None:
+        if err or plan is None:
+            messagebox.showerror("仲良し君", f"消すものを数えられませんでした:\n{err}", parent=self.tk)
+            return
+        lines = plan.lines(self.root_dir, limit=25)
+        if not plan.items:
+            self.status.configure(text="消すものはありません")
+            messagebox.showinfo("仲良し君", "消すものはありません。", parent=self.tk)
+            return
+        if messagebox.askyesno("仲良し君", "\n".join(lines) + "\n\n消しますか？（元に戻せません）", parent=self.tk):
+            self.run_job("cleanup")
+        else:
+            self.status.configure(text="削除をやめました")
+
     def _poll_queue(self) -> None:
         try:
             for _ in range(500):
@@ -1874,11 +2252,17 @@ class App:
                 elif kind == "step":
                     st: S.Step = msg[1]
                     self.append_log(f"▶ {st.label}: {S.shown_command(st)}", "head")
+                    self.monitor.step(self.job_step, st.label)
+                    self.job_step += 1
                 elif kind == "step_done":
                     st, code = msg[1], msg[2]
+                    self.monitor.step_done(st.label, code)
                     self._step_done(st, code)
                 elif kind == "job_done":
+                    self.monitor.job_done(msg[1], msg[2], cancelled=msg[3])
                     self._job_done(msg[1], msg[2], msg[3])
+                elif kind == "cleanup_plan":
+                    self._confirm_cleanup(msg[1], msg[2])
                 elif kind == "schedule":
                     self.sched_lines = msg[1]
                     self.sig.pop("auto", None)
@@ -1911,6 +2295,7 @@ class App:
         for b in self.buttons:
             b.state(["!disabled"])
         self.stop_btn.state(["disabled"])
+        self._sync_button_trigger()
         worst = max((c for _, c in codes), default=0)
         if cancelled:
             self.status.configure(text=f"中止: {title}")
@@ -1930,6 +2315,10 @@ class App:
         if not cancelled and worst in (0, 4) and self.job_kinds & {"predict", "morning", "judge", "evening"} \
                 and not self.dry_var.get() and self.view[0]:
             self.nb.select(self.tab_preview)
+        if not cancelled and worst == 0 and any(k.startswith("image") for k in self.job_kinds):
+            self.sig.pop("images", None)
+            self._fill_images()
+            self.nb.select(self.tab_images)                # 書いた画像を「画像」タブで見せる
 
     # ---- 予想データのダウンロード ------------------------------------------
     def export_dialog(self) -> None:
@@ -2051,19 +2440,34 @@ class App:
                 return
         messagebox.showinfo("仲良し君", "この日の予想の Excel はまだありません。", parent=self.tk)
 
-    def open_settings(self) -> None:
+    def open_settings(self, tab: str | None = None) -> None:
         """「設定」ウィンドウ（stoppred/gui/settings.py）。保存すると次に開いたときも同じ状態になる。"""
         from stoppred.gui.settings import open_settings
         w = getattr(self, "settings_win", None)
         try:
             if w is not None and w.win.winfo_exists():
                 w.win.lift()
+                if tab:
+                    w.select(tab)
                 return
         except tk.TclError:
             pass
         self.settings_win = open_settings(self.tk, self.root_dir, fonts=self.fonts,
-                                          on_saved=lambda: self.refresh(force=True),
-                                          run_collect=lambda: self.run_job("collect"))
+                                          on_saved=self._settings_saved,
+                                          run_collect=lambda: self.run_job("collect"), tab=tab)
+
+    def _settings_saved(self) -> None:
+        self.ctl = S.control_config(self.root_dir)
+        self.split_var.set(self.split_names.get(self.ctl["image"].get("split", "both"), self.split_names["both"]))
+        self.monitor.enabled = bool(self.ctl["monitor"].get("enabled", True))
+        self._option_buttons()
+        if self.runner.running:
+            for b in self.opt_buttons:
+                if b.cget("text") != "分析の中断":
+                    b.state(["disabled"])
+        self._sync_button_trigger()
+        self.draw_preview()
+        self.refresh(force=True)
 
     def show_exit_codes(self) -> None:
         text = "\n".join(f"{k}: {v}" + (f"\n    → {S.EXIT_TODO[k]}" if k in S.EXIT_TODO else "")
