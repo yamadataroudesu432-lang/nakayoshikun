@@ -443,7 +443,7 @@ class Watcher:
                 try:
                     code = p.wait(timeout=1.0)
                 except subprocess.TimeoutExpired:
-                    if C.stop_requested(self.root):
+                    if C.stop_requested(self.root) or C.quit_requested(self.root, "watch"):
                         p.kill()
                         p.wait()
                         C.clear_stop(self.root)
@@ -500,7 +500,17 @@ class Watcher:
                 self.log(f"✗ 想定外のエラー {type(e).__name__}: {e}")
             if once:
                 return 0
-            time.sleep(max(1.0, float(self.cfg.get("interval_sec", 15))))
+            # 1秒ずつ眠り、stop_all.bat の「閉じて」（out/monitor/quit_watch.request）を見る
+            end = time.monotonic() + max(1.0, float(self.cfg.get("interval_sec", 15)))
+            while time.monotonic() < end:
+                if C.quit_requested(self.root, "watch"):
+                    C.clear_quit(self.root, "watch")
+                    self.log("自動読み込みを終えた（stop_all.bat の終了の頼み）")
+                    self.monitor.event("watch_quit", by="quit.request")
+                    self.monitor.state["running"] = None
+                    self.monitor.write()
+                    return 0
+                time.sleep(min(1.0, max(0.05, end - time.monotonic())))
 
 
 # ---------------------------------------------------------------------------

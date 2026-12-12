@@ -307,15 +307,60 @@ pre{background:var(--well);padding:10px 14px;border-radius:8px;overflow:auto;fon
   <div class="note"><b>前もって調べる</b>抽出ロイド君のファイル名や列が変わったときは、<b class="menu">ツール</b> → <b>入力の検査（check-layout）</b> で前もって確かめられます。✗・⚠ が出たファイルについても修復プロンプトが作られます。</div>
 </section>
 
-<section id="options" data-title="予想のきっかけとオプションボタン" data-soon>
+<section id="options" data-title="予想のきっかけとオプションボタン" data-new>
   <h2>予想のきっかけとオプションボタン</h2>
-  <p>次の機能を追加しているところです。使えるようになったら、この章に使い方を書き足します。</p>
+  <p>予想を始めるきっかけ（トリガー）と、メイン画面の「オプション」「結果」の段のボタンです。設定はメイン画面の <b class="menu">設定</b> から変えられ、保存すると次に開いたときも同じです（保存先 <code>config\control.local.toml</code>）。</p>
+  <h3>きっかけ（<b class="menu">設定</b> → <b>トリガー…</b>）</h3>
+  <table>
+    <tr><th>きっかけ</th><th>中身</th></tr>
+    <tr><td>ファイルが入った時</td><td><code>data\raw</code> にファイルが入ったら自動読み込みが動きます（<a href="#auto-level">自動読み込み</a>）</td></tr>
+    <tr><td>ボタン</td><td>メイン画面のボタンを押したときだけ動きます</td></tr>
+    <tr><td>時刻</td><td>決めた時刻になったら今日の予想を出します（同じ時刻で二度は動きません）</td></tr>
+  </table>
+  <h3>オプションのボタン</h3>
+  <table>
+    <tr><th>ボタン</th><th>何をするか</th></tr>
+    <tr><td><b class="btn">強制的に予想を出す</b></td><td>データが足りなくても、今あるもので予想を出します（信用度は下がります）</td></tr>
+    <tr><td><b class="btn">分析の中断</b></td><td>この画面と自動読み込みが流している分析・予想を止めます</td></tr>
+    <tr><td><b class="btn">いらないデータの削除</b></td><td>古い入力・一時ファイル・大きくなったログを、一覧を見せてから消します</td></tr>
+    <tr><td><b class="btn">取得できなかったURLの一括解析／一括抽出</b></td><td>取れなかったデータの取得元に今つながるかを調べる／抽出ロイド君で取り直します</td></tr>
+    <tr><td><b class="btn">抽出ロイド君で抽出</b></td><td>抽出ロイド君を1回動かして、終わったら取り込みます</td></tr>
+    <tr><td><b class="btn">画像の列を選ぶ</b>・<b class="btn">画像を書き出す</b></td><td>提供スペースの画像（PNG）の列を選び、上昇と下落を1枚／別々／片方だけで書き出します</td></tr>
+    <tr><td><b class="btn">結果配信のファクトチェック</b></td><td>答え合わせの記号・騰落率・集計が元のデータと合っているかを確かめます</td></tr>
+  </table>
+</section>
+
+<section id="download" data-title="予想データのダウンロード（Excel / CSV）" data-new>
+  <h2>予想データのダウンロード（Excel / CSV）</h2>
+  <p>予想に使ったデータを Excel か CSV で取り出せます。メイン画面右の <b class="btn">予想データのダウンロード…</b>（または <b class="menu">ファイル</b> → <b>予想データのダウンロード…</b>）を押し、ほしい項目に印を付けて書き出します。<b>一括</b>を選ぶと全部の項目をまとめて書き出します。</p>
+  <p>書き出し先は <code>out\&lt;日付&gt;\&lt;パターン&gt;\export</code> です。選んだ項目と形式は次に開いたときも同じです。</p>
+</section>
+
+<section id="calendar-stats" data-title="カレンダー・期間別の成績・的中記号" data-new>
+  <h2>カレンダー・期間別の成績・的中記号</h2>
   <ul>
-    <li>予想を始めるきっかけを選ぶ: ファイルが入ったとき／メインのボタンを押したとき／決めた時刻</li>
-    <li>強制的に予想する・分析を中止する・要らないデータを消す</li>
-    <li>失敗した URL をまとめて分析・抽出し直す、抽出ロイド君で抽出するボタン</li>
-    <li>結果を予想するボタン、表示する画像の列を選ぶ、結果を配信する前の事実確認ボタン</li>
+    <li><b class="menu">表示</b> → <b>カレンダー（予想と結果の画像）をブラウザで開く</b>: 日ごとの予想と結果をカレンダーで見られます。</li>
+    <li>メイン画面の上の段に、直近 1週間・1カ月・1年 の件数・利益・記号の割合が出ます。出したくなければ <b class="menu">表示</b> → <b>期間別の成績を上に出す</b> の印を外します。</li>
+    <li><b class="menu">表示</b> → <b>的中記号の設定…</b>: 自分で決めた記号と条件（式）を足せます。決まった記号（◎☆〇×）はそのままです。</li>
   </ul>
+</section>
+
+<section id="scout-ai" data-title="新しい銘柄を探す・ローカルAI（任意）" data-new>
+  <h2>新しい銘柄を探す・ローカルAI（任意）</h2>
+  <p><b class="menu">ツール</b> → <b>新しい銘柄を探す（scout）</b> で、今日の予想に入っていない銘柄から兆しのあるものを並べます。結果は <b class="menu">ツール</b> → <b>新しい銘柄の結果を開く</b> で見られます。</p>
+  <p>ローカルAI（Ollama・LM Studio）を入れている人だけ、<b class="menu">ツール</b> → <b>ローカルAIの設定…</b> でオンにすると、候補に AI の解説が付きます。<b>既定はオフ</b>で、オフのあいだは AI に一切つながりません。予想そのものは AI を使いません。</p>
+</section>
+
+<section id="start-stop" data-title="一括起動・一括終了・稼働チェック" data-new>
+  <h2>一括起動・一括終了・稼働チェック</h2>
+  <p>仲良し君のフォルダにある次のファイルをダブルクリックします（初回だけ先に <code>setup.bat</code>）。</p>
+  <table>
+    <tr><th>ファイル</th><th>何をするか</th></tr>
+    <tr><td><code>start_all.bat</code></td><td>確かめてから、自動読み込み → メイン画面 の順に起動します。もう動いているものは起動しません（二重に起動しません）</td></tr>
+    <tr><td><code>stop_all.bat</code></td><td>メイン画面と自動読み込みを安全に閉じます。仲良し君以外のプロセスには触りません</td></tr>
+    <tr><td><code>health_check.bat</code></td><td>Python・ライブラリ・設定ファイル・動いているかを調べて、✓ ⚠ ✗ と直し方を出します（何も起動・終了しません）</td></tr>
+  </table>
+  <p>うまくいかないときは、出てきた「→ 対処」に従ってください。記録は <code>logs\launcher.log</code> に残ります。メイン画面だけ開くなら今までどおり <code>main.bat</code> でも大丈夫です。</p>
 </section>
 
 <section id="settings-files" data-title="設定の早見表">

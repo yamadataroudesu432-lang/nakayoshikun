@@ -300,6 +300,40 @@ def clear_stop(root: str | Path) -> None:
         pass
 
 
-__all__ = ["DEFAULTS", "FIXED_IMAGE_COLUMNS", "IMAGE_COLUMNS", "OPTION_LABELS", "clear_stop", "config_mtime",
+# ---------------------------------------------------------------------------
+# 安全な終了（stop_all.bat → stoppred.tools.launcher）。見張り役・メイン画面に「閉じて」と頼む。
+# 見るのはファイルがあるかだけ（1秒に1回の stat）なので軽い。
+# ---------------------------------------------------------------------------
+def quit_path(root: str | Path, tool: str) -> Path:
+    return Path(root) / "out" / "monitor" / f"quit_{tool}.request"
+
+
+def request_quit(root: str | Path, tool: str) -> Path:
+    p = quit_path(root, tool)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(datetime.now(JST).isoformat(timespec="seconds") + "\n", encoding="utf-8")
+    return p
+
+
+def quit_requested(root: str | Path, tool: str) -> bool:
+    p = quit_path(root, tool)
+    try:
+        age = time.time() - p.stat().st_mtime
+    except OSError:
+        return False
+    if age > STOP_MAX_AGE_SEC:          # 前の終了で残った古い頼みでは閉じない
+        clear_quit(root, tool)
+        return False
+    return True
+
+
+def clear_quit(root: str | Path, tool: str) -> None:
+    try:
+        quit_path(root, tool).unlink()
+    except OSError:
+        pass
+
+
+__all__ = ["DEFAULTS", "clear_quit", "quit_path", "quit_requested", "request_quit", "FIXED_IMAGE_COLUMNS", "IMAGE_COLUMNS", "OPTION_LABELS", "clear_stop", "config_mtime",
            "column_key", "due_times", "edit_columns", "image_spec", "rename_column", "load_control", "next_time", "normalize_columns", "normalize_times",
            "request_stop", "save_control", "stop_path", "stop_requested"]

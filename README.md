@@ -42,6 +42,20 @@ setup がやること（結果は画面と `out/setup.log` に出る。✗ が�
 自動実行を消すときは `.venv\Scripts\python -m stoppred setup --unschedule`（macOS / Linux は `.venv/bin/python …`）。
 手でやる場合は `pip install -e ".[dev]"` → `python -m stoppred calendar` → `python -m pytest` で同じ状態になる（自動実行の登録は7章）。
 
+### 一括起動・一括終了・稼働チェック（`start_all.bat`・`stop_all.bat`・`health_check.bat`）
+
+| ファイル | 中身 |
+| --- | --- |
+| `setup.bat` | 初回だけ。Python・`.venv`・足りないライブラリだけ入れる（入っている物はアップグレードしない）→ `python -m stoppred setup` |
+| `start_all.bat` | 起動の前の確認（Python・`.venv`・ライブラリ・tkinter・フォルダ・設定ファイルの書き方・ローカルAI がオンならつながるか）→ 自動読み込み（`watch`）→ メイン画面（`gui`）の順に起動。動いているものは起動しない。起動して4秒以内に落ちたら理由（`logs/<名前>.out.log` の最後）を出す。`--only watch` / `--only gui` で1つだけ |
+| `stop_all.bat` | メイン画面 → 自動読み込み の順に「閉じて」と頼み（`out/monitor/quit_<名前>.request`。1秒以内に自分で閉じる）、15秒答えなければそのプロセスと子だけを止める。止めたあと残っていないか確かめる |
+| `health_check.bat` | 何も起動・終了せず、上の確認＋動いているか＋自動読み込みが固まっていないかを出す。`--full` で `python -m stoppred doctor` も |
+
+- 中身は `python -m stoppred.tools.launcher start|stop|status|health`（`stoppred/tools/launcher.py`。常駐しない）。
+- 止める相手は、起動したときの記録 `logs/run/<名前>.json`（PID と「プロセスの作られた時刻」）で確かめる。記録の無い自動読み込み（ログオン時のタスクが起動したもの）は `out/monitor/watch.json` の PID を、コマンドラインに `stoppred` と `watch` があるときだけ相手にする。ポート番号や名前だけでは止めない。
+- 記録は `logs/launcher.log`（1 MB で回し5世代まで。秘密は書かない）。Web サーバーは無いので使うポートは無い（ローカルAI は別アプリ。オンのときだけ接続を調べる）。
+- `stop_all.bat` はログオン時のタスク「仲良し君 自動読み込み」を消さない（次のログオンでまた動く）。ずっと止めるなら `config/watch.toml` の `enabled = false` にして `setup.bat` をもう一度。
+
 ### 休場日カレンダー（`python -m stoppred calendar`）
 
 東証の休場日（国民の祝日・休日＋年末年始の 12/31・1/2・1/3。土日はプログラムが自分で休みにする）を Python で作って `config/holidays.csv` に入れる。

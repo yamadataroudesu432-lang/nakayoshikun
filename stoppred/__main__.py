@@ -13,7 +13,7 @@
   python -m stoppred setup    [--extractor-out DIR] [--no-schedule] [--test]（初回の準備を全部やる）
   python -m stoppred export   --date 2026-12-08 [--items prediction,features | --all] [--format xlsx,csv] [--list]
   python -m stoppred gui      [--date YYYY-MM-DD]（メイン画面。Windows は main.bat をダブルクリック）
-  python -m stoppred watch    [--level 1|2|3] [--once]（data/raw を見張り、_READY なしで分析→予想→erume）
+  python -m stoppred watch    [--level 1|2|3] [--once]（data/raw を見張り、_READY なしで分析→予想→erume。時刻トリガーも）
   python -m stoppred calendar-html [--force] [--open]（予想と結果をカレンダーで見る out/calendar/index.html）
   python -m stoppred predict  --date D --force（強制的に予想を出す）
   python -m stoppred stop     （分析の中断。メイン画面・自動読み込みで流している処理を止める）

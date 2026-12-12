@@ -18,3 +18,5 @@ __pycache__/
 /config/control.local.toml
 /assets/fonts/
 /config/ai.local.toml
+/logs/*
+!/logs/README.txt

@@ -1205,6 +1205,12 @@ class App:
         if self.runner.running and self.job_started:
             sec = int((datetime.now() - self.job_started).total_seconds())
             self.status.configure(text=f"実行中: {self.job_title}（{sec // 60:02d}:{sec % 60:02d}）")
+        if C.quit_requested(self.root_dir, "gui"):        # stop_all.bat の「閉じて」: 確かめずに止めて閉じる
+            C.clear_quit(self.root_dir, "gui")
+            if self.runner.running:
+                self.runner.stop()
+            self.tk.destroy()
+            return
         self.tk.after(1000, self._clock)
 
     def refresh(self, force: bool = False) -> None:
