@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>仲良し君 操作ガイド</title>
+<!--
+  仲良し君 操作ガイド（ふだん使う人向け。くわしい仕組みは ../manual/index.html）
+
+  ■ 章の足し方
+    1. 下の <main> の中に、次の形の <section> を好きな位置に貼る（並び順がそのまま目次の順になる）。
+         <section id="英数字の名前" data-title="目次に出す名前">
+           <h2>見出し</h2>
+           <p>本文</p>
+         </section>
+    2. 新しい機能なら <section ... data-new> と書くと、目次と見出しに「新機能」の印が付く。
+       まだ作っている途中の機能なら data-soon と書くと「準備中」の印が付く。
+    3. 目次・章番号・検索は下の小さなスクリプトが自動で作るので、ほかは触らなくてよい。
+  ■ 部品
+    手順 <ol class="steps">／注意 <div class="note">・<div class="warn">・<div class="ok">
+    ボタン名 <b class="btn">…</b>／メニュー <b class="menu">…</b>／キーボード <kbd>…</kbd>／ファイル・フォルダ <code>…</code>
+  ■ 軽さ: 外部のフォント・画像・ライブラリは読まない（ネットにつながっていなくても開ける）。
+-->
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1c1d20);--ink:light-dark(#1f2328,#e6e7ea);--mute:light-dark(#5b6168,#a7acb3);--line:light-dark(#dfe2e6,#3a3c41);--acc:light-dark(#1d5fd0,#8fb8ff);--accbg:light-dark(#e8f0fd,#22314d);--well:light-dark(#f3f4f6,#28292d);--nb:light-dark(#e6f2fd,#1b2b3d);--ni:light-dark(#0b4f9c,#a2cfff);--wb:light-dark(#fff1dc,#3a2c15);--wi:light-dark(#8a4a00,#ffc677);--ob:light-dark(#e5f4ea,#1a3223);--oi:light-dark(#11612f,#90dcab);--new:light-dark(#c2410c,#ffa46b);--f:"Yu Gothic UI","Yu Gothic","Meiryo","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;--m:Consolas,"BIZ UDGothic",ui-monospace,monospace}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.8 var(--f)}
+a{color:var(--acc)}
+header{background:#1f3a68;color:#fff;padding:18px 24px}
+header h1{margin:0;font-size:26px}
+header p{margin:4px 0 0;color:#dbe3f1;font-size:15px}
+header a{color:#fff}
+.wrap{display:grid;grid-template-columns:270px 1fr;max-width:1180px;margin:0 auto}
+nav{position:sticky;top:0;align-self:start;max-height:100vh;overflow:auto;padding:18px 14px;border-right:1px solid var(--line)}
+nav input{width:100%;font:inherit;font-size:15px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+nav ol{list-style:none;margin:12px 0 0;padding:0}
+nav li a{display:block;padding:5px 8px;border-radius:6px;color:var(--ink);text-decoration:none;font-size:15px;line-height:1.5}
+nav li a:hover{background:var(--well)}
+nav li a.on{background:var(--accbg);color:var(--acc);font-weight:700}
+nav .n{display:inline-block;min-width:1.8em;color:var(--mute)}
+main{padding:8px 32px 80px;max-width:860px}
+section{padding-top:20px;border-bottom:1px solid var(--line);padding-bottom:20px}
+section[hidden]{display:none}
+h2{font-size:24px;margin:8px 0 10px}
+h3{font-size:19px;margin:22px 0 6px}
+.tag{display:inline-block;font-size:12px;font-weight:700;vertical-align:middle;margin-left:8px;padding:1px 8px;border-radius:10px;border:1px solid currentColor;color:var(--new)}
+.tag.soon{color:var(--mute)}
+code{font-family:var(--m);font-size:.9em;background:var(--well);padding:1px 6px;border-radius:4px;overflow-wrap:anywhere}
+kbd{font-family:var(--m);font-size:.85em;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 5px}
+.btn{display:inline-block;font-weight:700;border:1px solid var(--line);background:var(--well);border-radius:5px;padding:0 8px;line-height:1.6}
+.menu{font-weight:700;color:var(--acc)}
+table{border-collapse:collapse;width:100%;margin:10px 0;font-size:15.5px}
+th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+th{background:var(--well)}
+ol.steps{counter-reset:s;list-style:none;padding:0}
+ol.steps>li{counter-increment:s;position:relative;padding:4px 0 8px 44px}
+ol.steps>li::before{content:counter(s);position:absolute;left:0;top:4px;width:30px;height:30px;border-radius:50%;background:var(--acc);color:var(--bg);font-weight:700;text-align:center;line-height:30px}
+.note,.warn,.ok{border-radius:8px;padding:10px 14px;margin:12px 0}
+.note{background:var(--nb);color:var(--ni)}
+.warn{background:var(--wb);color:var(--wi)}
+.ok{background:var(--ob);color:var(--oi)}
+.note b:first-child,.warn b:first-child,.ok b:first-child{margin-right:6px}
+pre{background:var(--well);padding:10px 14px;border-radius:8px;overflow:auto;font:14.5px/1.6 var(--m)}
+.flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.flow span{border:2px solid var(--acc);border-radius:10px;padding:6px 12px;font-weight:700}
+.flow i{font-style:normal;color:var(--mute)}
+#none{display:none;color:var(--mute);padding:20px 0}
+@media (max-width:760px){.wrap{grid-template-columns:1fr}nav{position:static;max-height:none;border-right:0;border-bottom:1px solid var(--line)}main{padding:8px 16px 60px}}
+@media print{nav,header input{display:none}.wrap{display:block}section[hidden]{display:block}}
+</style>
+</head>
+<body>
+<header>
+  <h1>仲良し君 操作ガイド</h1>
+  <p>はじめて使う人・ふだん使う人のための手順書です。コマンドは打ちません。くわしい仕組みは <a href="../manual/index.html">取扱説明書</a> を見てください。</p>
+</header>
+<div class="wrap">
+<nav aria-label="目次">
+  <input id="q" type="search" placeholder="ガイドの中を探す（例: erume）" aria-label="ガイドの中を探す">
+  <ol id="toc"></ol>
+</nav>
+<main id="main">
+
+<section id="intro" data-title="仲良し君でできること">
+  <h2>仲良し君でできること</h2>
+  <p>仲良し君は、翌営業日にストップ高・ストップ安になりそうな銘柄を、毎朝自動で予想するアプリです。AI ではなく決まった計算で出すので、同じデータからは必ず同じ答えが出ます。</p>
+  <p>3つのアプリがリレーのように順番に仕事をします。</p>
+  <div class="flow"><span>抽出ロイド君</span><i>データを集める →</i><span>仲良し君</span><i>予想する →</i><span>erume</span><i>配信する</i></div>
+  <table>
+    <tr><th>アプリ</th><th>役目</th></tr>
+    <tr><td>抽出ロイド君</td><td>株価・PTS・規制などのデータをインターネットから取ってくる</td></tr>
+    <tr><td>仲良し君（このアプリ）</td><td>集まったデータから予想の銘柄を出し、夜に答え合わせをする</td></tr>
+    <tr><td>erume</td><td>仲良し君の予想を画像にして配信する</td></tr>
+  </table>
+  <div class="note"><b>ポイント</b>最初に準備をしておけば、毎日やることはほとんどありません。PC の電源を入れておき、ときどきメイン画面で結果を確かめるだけです。</div>
+  <p>見出しに <span class="tag">新機能</span> と付いている章は、新しく追加した機能です。メニューや設定が見当たらないときは、仲良し君を最新版に更新してから <code>setup.bat</code> をもう一度ダブルクリックしてください。</p>
+</section>
+
+<section id="setup" data-title="最初の準備（setup.bat）">
+  <h2>最初の準備（setup.bat）</h2>
+  <p>準備はダブルクリック1回で終わります。何度やり直しても大丈夫です（足りないものだけ足します）。</p>
+  <ol class="steps">
+    <li>仲良し君のフォルダを開き、<code>setup.bat</code> をダブルクリックします。</li>
+    <li>「Windows によって PC が保護されました」と出たら、<b>詳細情報</b> → <b class="btn">実行</b> を押します。</li>
+    <li>黒いウィンドウが動きます。初回は3〜10分かかるので、<b>終わるまで閉じないでください</b>。</li>
+    <li>終わるとデスクトップに「仲良し君」のアイコンができ、メイン画面が自動で開きます。黒いウィンドウは閉じてかまいません。</li>
+  </ol>
+  <h3>setup が自動でやってくれること</h3>
+  <ul>
+    <li>Python（仲良し君を動かす土台）が無ければ入れる</li>
+    <li>データを置くフォルダ（<code>data\raw</code>）と結果のフォルダ（<code>out</code>）を作る</li>
+    <li>今年と来年の休場日カレンダーを作る</li>
+    <li>同じ PC の抽出ロイド君を探してつなぐ（見つからないときは、抽出ロイド君のフォルダを <code>setup.bat</code> の上にドラッグ＆ドロップ）</li>
+    <li>毎日の自動実行を登録する（朝の予想 6:00・夜の答え合わせ 19:00・土曜の較正 9:00、自動読み込み）</li>
+    <li>デスクトップに「仲良し君」のアイコンを作る</li>
+  </ul>
+  <div class="ok"><b>うまくいったか</b>画面の最後に ✗ が1つも無ければ完了です。記録は <code>out\setup.log</code> に残ります。</div>
+  <div class="warn"><b>✗ が出たとき</b><code>out\setup.log</code> の ✗ の行を見て、もう一度 <code>setup.bat</code> をダブルクリックしてください。何度実行しても壊れません。</div>
+</section>
+
+<section id="main-screen" data-title="メイン画面の見方">
+  <h2>メイン画面の見方</h2>
+  <p>デスクトップの「仲良し君」か、フォルダの <code>main.bat</code> をダブルクリックすると開きます。</p>
+  <table>
+    <tr><th>場所</th><th>見えるもの</th></tr>
+    <tr><td>いちばん上</td><td>日付（<b class="btn">◀</b> <b class="btn">▶</b> <b class="btn">今日</b> で切り替え）と予想パターン</td></tr>
+    <tr><td>左</td><td>日付の一覧。入力・予想・答え合わせが済んだかを印で表示</td></tr>
+    <tr><td>右上のカード</td><td>入力データ・予想・答え合わせ・毎日の自動実行の様子</td></tr>
+    <tr><td>データの集まり具合</td><td>データがどれだけそろったか（レベル 0〜5）と信用度（%）</td></tr>
+    <tr><td>操作</td><td>手で動かすボタン（<a href="#buttons">ボタンで手で動かす</a>）</td></tr>
+    <tr><td>下のタブ</td><td>提供スペース（配信の見本）・足りないデータ・予想の一覧・実行ログ・画像 など</td></tr>
+  </table>
+  <h3>印の意味</h3>
+  <table>
+    <tr><th>印</th><th>意味</th></tr>
+    <tr><td>✓</td><td>済んだ。問題なし</td></tr>
+    <tr><td>⚠</td><td>済んだが、気をつけること（警告）がある</td></tr>
+    <tr><td>✗</td><td>止まった。横の数字は理由の番号（<a href="#trouble">困ったとき</a>）</td></tr>
+  </table>
+  <div class="note"><b>ヒント</b>ボタンや表の見出しにマウスを合わせて少し待つと、説明が出ます。画面は数秒ごとに自動で新しくなるので、閉じていても自動実行は動きます。</div>
+  <h3>メニュー</h3>
+  <ul>
+    <li><b class="menu">ファイル</b> … 仲良し君・<code>out</code>・<code>data\raw</code>・<code>config</code>（設定）のフォルダを開く</li>
+    <li><b class="menu">設定</b> … 抽出ロイド君とのつなぎ方 <span class="tag">新機能</span></li>
+    <li><b class="menu">ツール</b> … セットアップのやり直し・運用チェック・休場日カレンダー・入力の検査など</li>
+    <li><b class="menu">ヘルプ</b> … この操作ガイド・取扱説明書・終了コードの意味</li>
+  </ul>
+</section>
+
+<section id="daily" data-title="毎日の流れ">
+  <h2>毎日の流れ</h2>
+  <p>準備が済んでいれば、次の流れは<b>すべて自動</b>で動きます。PC はスリープでもかまいません（自動で起こします）。</p>
+  <table>
+    <tr><th>時刻</th><th>だれが</th><th>何をする</th></tr>
+    <tr><td>前の営業日 17:30</td><td>抽出ロイド君</td><td>大引け後のデータを取る</td></tr>
+    <tr><td>5:30</td><td>抽出ロイド君</td><td>予想の直前のデータ（夜間PTS など）を取る</td></tr>
+    <tr><td>6:00</td><td>仲良し君</td><td>データを集めて予想を作る</td></tr>
+    <tr><td>6:50</td><td>erume</td><td>予想を読んで配信する</td></tr>
+    <tr><td>19:00〜</td><td>仲良し君</td><td>その日の結果で答え合わせ（◎☆〇×）</td></tr>
+    <tr><td>22:00</td><td>erume</td><td>答え合わせの結果を配信する</td></tr>
+    <tr><td>土曜 9:00</td><td>仲良し君</td><td>較正（予想の基準の見直し案を作るだけ。設定は変えない）</td></tr>
+  </table>
+  <h3>あなたがすること</h3>
+  <ol class="steps">
+    <li>朝、メイン画面を開いて、今日の日付の「予想」が ✓ になっているか見る。</li>
+    <li>✗ や ⚠ があれば、カードに出ている理由と対応を読む（<a href="#trouble">困ったとき</a>）。</li>
+    <li>ときどき <b class="menu">ツール</b> → <b>運用チェック</b> で、3つのアプリが毎日つながって動いているか確かめる。</li>
+  </ol>
+  <div class="note"><b>時刻を変えたいとき</b><code>config\setup.toml</code> の時刻をメモ帳で書き換え、<code>setup.bat</code> をもう一度ダブルクリックします。</div>
+</section>
+
+<section id="buttons" data-title="ボタンで手で動かす">
+  <h2>ボタンで手で動かす</h2>
+  <p>自動実行が失敗した日や、データを後から足した日は、メイン画面の「操作」のボタンで同じことを手で流せます。</p>
+  <table>
+    <tr><th>ボタン</th><th>すること</th></tr>
+    <tr><td><b class="btn">① 入力を集める</b></td><td>抽出ロイド君のデータを、予想する日のフォルダに集める</td></tr>
+    <tr><td><b class="btn">② 予想する</b></td><td>集めたデータで予想を作る</td></tr>
+    <tr><td><b class="btn">朝の処理をまとめて</b></td><td>①と②を続けて流す（毎朝 6:00 の自動実行と同じ）</td></tr>
+    <tr><td><b class="btn">③ 答え合わせの入力を集める</b></td><td>その日の終値などを集める</td></tr>
+    <tr><td><b class="btn">④ 答え合わせ</b></td><td>予想に ◎☆〇× を付ける</td></tr>
+    <tr><td><b class="btn">夜の処理をまとめて</b></td><td>③と④を続けて流す（毎晩の自動実行と同じ）</td></tr>
+    <tr><td><b class="btn">運用チェック</b></td><td>直近5営業日、3つのアプリがつながって動いたかを確かめる（何も書き換えない）</td></tr>
+  </table>
+  <h3>ボタンの横のチェック</h3>
+  <table>
+    <tr><th>チェック</th><th>印を付けると</th></tr>
+    <tr><td>足りなくても代用して予想する</td><td>データが一部足りなくても、代わりのデータで予想する（信用度は下がる）。最初から印が付いています</td></tr>
+    <tr><td>試し実行</td><td>ファイルを書かずに、予想できるかだけ確かめる</td></tr>
+    <tr><td>警告も停止扱い</td><td>⚠ が1つでもあれば止める（代用と一緒には使えない）</td></tr>
+    <tr><td>手で置いたフォルダも集め直す</td><td>手で置いたデータも抽出ロイド君のデータで置き直す</td></tr>
+  </table>
+  <div class="warn"><b>注意</b>予想の Excel（<code>predict.xlsx</code>）や入力ファイルを Excel で開いたままにすると、次の予想が書き込めません。見終わったら閉じてください。</div>
+</section>
+
+<section id="raw-folder" data-title="データを置くフォルダ（LWO フォルダ）" data-new>
+  <h2>データを置くフォルダ（LWO フォルダ）</h2>
+  <p>予想に使うデータは、仲良し君のフォルダの中の <code>data\raw</code>（LWO フォルダ）に、<b>予想する日の名前のフォルダ</b>を作って入れます。抽出ロイド君とつないでいれば、このフォルダは自動で作られます。</p>
+  <p>開き方: メイン画面の <b class="menu">ファイル</b> → <b>data/raw フォルダを開く</b>。</p>
+  <h3>日付フォルダの名前は、どの書き方でもよい</h3>
+  <p>たとえば 2026年12月14日 に予想するデータなら、次のどれでも読み込みます。全角の数字や、後ろに付けた曜日もかまいません。</p>
+  <table>
+    <tr><th>書き方の例</th><th>メモ</th></tr>
+    <tr><td><code>2026-12-14</code>・<code>2026_12_14</code>・<code>2026.12.14</code>・<code>20261214</code></td><td>いちばん確実な書き方</td></tr>
+    <tr><td><code>2026年12月14日</code>・<code>2026年12月14日（月）</code>・<code>２０２６／１２／１４</code></td><td>全角や曜日つきも OK</td></tr>
+    <tr><td><code>令和8年12月14日</code>・<code>R8.12.14</code></td><td>和暦も OK</td></tr>
+    <tr><td><code>2026\12\14</code>（フォルダの中にフォルダ）</td><td>年・月・日で入れ子にしても OK</td></tr>
+    <tr><td><code>12月14日</code>・<code>1214</code></td><td>年が無いときは、今日にいちばん近い日と考えます</td></tr>
+  </table>
+  <h3>_READY はもう置かなくてよい</h3>
+  <p>前は最後に <code>_READY</code> という空のファイルを置く必要がありましたが、今は要りません。ファイルのコピーが終わって<b>60秒たつ</b>と、書き終わったと判断して読み込みます。コピー中のファイル（<code>.tmp</code>・<code>.crdownload</code> など）があるうちは待ちます。</p>
+  <div class="note"><b>ヒント</b>すぐに読ませたいときは、今までどおり <code>_READY</code> を置くと待たずに読みます。</div>
+  <div class="warn"><b>注意</b>同じ日付のフォルダが2つあると、どちらか1つだけを使います。名前の違う同じ日のフォルダは作らないようにしてください。</div>
+</section>
+
+<section id="auto-level" data-title="自動読み込みとレベル 1〜3" data-new>
+  <h2>自動読み込みとレベル 1〜3</h2>
+  <p>「自動読み込み」は、<code>data\raw</code> にデータが入ったのを見つけて、すぐに分析・予想するしくみです。6:00 の自動実行を待ちません。PC にサインインすると自動で動き始め、裏で静かに動くので PC は重くなりません。</p>
+  <p>どこまで自動でするかを、<b>レベル</b>で選びます。</p>
+  <table>
+    <tr><th>レベル</th><th>自動ですること</th><th>こんなときに</th></tr>
+    <tr><td><b>1</b></td><td>データを分析するだけ（集まり具合と信用度を出す）</td><td>予想は手で出したい</td></tr>
+    <tr><td><b>2</b>（最初の設定）</td><td>1 ＋ 予想の銘柄を出す。erume はいつもの時刻（6:50）に読みに来る</td><td>ふだんの使い方</td></tr>
+    <tr><td><b>3</b></td><td>2 ＋ 予想が出たらすぐ erume に知らせて配信する</td><td>できるだけ早く配信したい（<a href="#erume">erume への配信</a> の設定が必要）</td></tr>
+  </table>
+  <h3>レベルを変える</h3>
+  <ol class="steps">
+    <li>メイン画面の <b class="menu">ファイル</b> → <b>config フォルダを開く（設定）</b>。</li>
+    <li><code>watch.toml</code> を右クリック → <b>プログラムから開く</b> → <b>メモ帳</b>。</li>
+    <li><code>level = 2</code> の数字を 1・2・3 のどれかに書き換えて保存します。</li>
+    <li>PC を再起動するか、サインインし直すと新しいレベルで動きます。</li>
+  </ol>
+  <h3>ほかに変えられること（watch.toml）</h3>
+  <table>
+    <tr><th>項目</th><th>最初の値</th><th>意味</th></tr>
+    <tr><td><code>enabled</code></td><td>true</td><td>false にすると自動読み込みを使わない（setup.bat をもう一度実行）</td></tr>
+    <tr><td><code>allow_missing</code></td><td>false</td><td>true にすると、データが足りなくても代用して予想する</td></tr>
+    <tr><td><code>predict_until</code></td><td>"08:30"</td><td>この時刻を過ぎたら自動では予想しない（場中のデータが混ざるのを防ぐ）</td></tr>
+    <tr><td><code>repredict</code></td><td>false</td><td>true にすると、予想のあとにファイルが増えたとき予想し直す</td></tr>
+  </table>
+  <div class="note"><b>様子を見る</b>自動読み込みの記録は <code>out\watch.log</code> に出ます。この PC だけ設定を変えたいときは、同じ中身を <code>config\watch.local.toml</code> に書くと、そちらが優先されます。</div>
+</section>
+
+<section id="confidence" data-title="信用度と予想を提供する基準" data-new>
+  <h2>信用度と予想を提供する基準</h2>
+  <p>データが一部足りない日は、代わりのデータで予想します。そのときメイン画面に出る<b>信用度（%）</b>は、「全部そろったときと同じ銘柄がどれだけ残るか」の目安です。<b>当たる確率ではありません</b>。</p>
+  <p>信用度が低い日の予想を配信したくないときは、<b>基準</b>を決められます。基準より低い日は、予想のファイルは作りますが erume には渡しません（配信されません）。</p>
+  <ol class="steps">
+    <li><b class="menu">ファイル</b> → <b>config フォルダを開く（設定）</b>。</li>
+    <li><code>outputs.toml</code> をメモ帳で開きます。</li>
+    <li><code>[predict]</code> の下の <code>min_confidence = 0</code> を、1〜100 の数字（%）に書き換えて保存します。たとえば <code>min_confidence = 70</code> なら、信用度 70% 以上の日だけ配信します。</li>
+  </ol>
+  <table>
+    <tr><th>値</th><th>動き</th></tr>
+    <tr><td>0（最初の設定）</td><td>基準を見ない。いつも配信する</td></tr>
+    <tr><td>1〜100</td><td>信用度がこの % 未満の日は配信しない。理由は実行ログに残る</td></tr>
+  </table>
+  <div class="note"><b>目安</b>夜間PTS が無いと信用度は約 48%、当日の株価が無いと約 19% まで下がります。日中PTS だけが無いなら約 88% です。</div>
+</section>
+
+<section id="erume" data-title="erume への配信">
+  <h2>erume への配信</h2>
+  <p>erume は、仲良し君の予想が書き終わったのを確かめてから読み込み、画像を作って配信します。ふだんは erume の自動実行（朝 6:50・夜 22:00）に任せておけば大丈夫です。</p>
+  <h3>予想が出たらすぐ配信する</h3>
+  <p>6:50 を待たずに配信したいときは、予想が出た直後に erume を起動する設定をします。Discord・Slack にも上位の銘柄を送れます。最初は切ってあります。</p>
+  <ol class="steps">
+    <li><code>config</code> フォルダの <code>outputs.local.toml.example</code> をコピーし、名前を <code>outputs.local.toml</code> にします。</li>
+    <li>メモ帳で開き、<code>cwd = "…"</code> を erume のフォルダの場所に書き換えて保存します（区切りは <code>/</code>。例 <code>"C:/Users/User/Desktop/erume"</code>）。</li>
+    <li>Discord にも送るなら、Discord の Webhook URL を環境変数 <code>NAKAYOSHI_DISCORD_WEBHOOK</code> に入れます（ファイルの中の説明どおり）。使わないなら、<code>name = "discord"</code> の区画の各行の先頭に <code>#</code> を付けます。</li>
+    <li>自動読み込みでもすぐ送るなら、<a href="#auto-level">レベル</a>を 3 にします。</li>
+  </ol>
+  <div class="warn"><b>注意</b>Discord などの URL は他の人に見せないでください。<code>outputs.local.toml</code> はこの PC だけのファイルで、共有されません。</div>
+  <div class="note"><b>つながっているか確かめる</b><b class="menu">ツール</b> → <b>運用チェック</b> で、erume へ知らせが届いたかも見られます。</div>
+</section>
+
+<section id="extractor" data-title="抽出ロイド君からの取り込み" data-new>
+  <h2>抽出ロイド君からの取り込み</h2>
+  <p>同じ PC の抽出ロイド君が取ったデータを、仲良し君に取り込む設定です。メイン画面の <b class="menu">設定</b> → <b>抽出ロイド君…</b> で開きます。設定は保存され、次に開いても同じです。</p>
+  <ol class="steps">
+    <li><b class="btn">PC の中から探す</b> を押します。見つからなければ <b class="btn">ドライブ全体を深く探す（最大1分）</b>、それでもなければ <b class="btn">参照…</b> で抽出ロイド君のフォルダを選びます。</li>
+    <li>候補の一覧に出た場所をダブルクリックして選びます。</li>
+    <li><b class="btn">出力を調べる</b> で、データがちゃんと入っているか確かめます。</li>
+    <li><b class="btn">保存</b>（すぐ取り込むなら <b class="btn">保存して今すぐ取り込む</b>）を押します。</li>
+  </ol>
+  <h3>チェックの意味</h3>
+  <table>
+    <tr><th>チェック</th><th>意味</th></tr>
+    <tr><td>抽出ロイド君のデータを使う</td><td>外すと取り込みをしません。<code>data\raw</code> に自分でファイルを置く使い方になります</td></tr>
+    <tr><td>足りないデータは抽出ロイド君に自動で取らせる</td><td>集めても足りないとき、抽出ロイド君を動かして取り直します（最初は切）。予想用は予想する日の 8:30 まで、答え合わせ用は 15:30 以降だけ動きます</td></tr>
+  </table>
+  <div class="note"><b>軽さ</b>PC の中を探すのはボタンを押したときだけです。毎日の自動実行は保存した場所を見るだけなので重くなりません。</div>
+</section>
+
+<section id="bad-file" data-title="ファイルがおかしいとき（診断と修復プロンプト）" data-new>
+  <h2>ファイルがおかしいとき（診断と修復プロンプト）</h2>
+  <p>データのファイルが壊れていたり形が違ったりして予想が止まると、仲良し君がそのファイルを調べて、<b>別の AI（ChatGPT など）に貼れば直してもらえる文（修復プロンプト）</b>を自動で作ります。うまく読めた日は何もしません。</p>
+  <h3>直し方</h3>
+  <ol class="steps">
+    <li><b class="menu">ファイル</b> → <b>out フォルダを開く</b> → <code>errors</code> → 日付のフォルダを開きます。</li>
+    <li><code>一覧.md</code> をメモ帳で開き、どのファイルが何で悪いかを見ます。「取得し直しが必要」と書いてあるものは AI では直せないので、抽出ロイド君で取り直します。</li>
+    <li><code>修復プロンプト_&lt;ファイル名&gt;.md</code> を開き、<b>区切り線（---）より上</b>を全部コピーして、ChatGPT などに貼ります。</li>
+    <li>AI が返したファイル（または直すための手順）で、<code>data\raw\&lt;日付&gt;</code> の元のファイルを置き換えます。</li>
+    <li>メイン画面で <b class="btn">② 予想する</b> を押して、✓ になるか確かめます。</li>
+  </ol>
+  <div class="warn"><b>注意</b>AI が数字を推測で作っていないか確かめてください。プロンプトには「値を推測で作らない」と書いてありますが、念のため。</div>
+  <div class="note"><b>前もって調べる</b>抽出ロイド君のファイル名や列が変わったときは、<b class="menu">ツール</b> → <b>入力の検査（check-layout）</b> で前もって確かめられます。✗・⚠ が出たファイルについても修復プロンプトが作られます。</div>
+</section>
+
+<section id="options" data-title="予想のきっかけとオプションボタン" data-new>
+  <h2>予想のきっかけとオプションボタン</h2>
+  <p>予想を始めるきっかけ（トリガー）と、メイン画面の「オプション」「結果」の段のボタンです。設定はメイン画面の <b class="menu">設定</b> から変えられ、保存すると次に開いたときも同じです（保存先 <code>config\control.local.toml</code>）。</p>
+  <h3>きっかけ（<b class="menu">設定</b> → <b>トリガー…</b>）</h3>
+  <table>
+    <tr><th>きっかけ</th><th>中身</th></tr>
+    <tr><td>ファイルが入った時</td><td><code>data\raw</code> にファイルが入ったら自動読み込みが動きます（<a href="#auto-level">自動読み込み</a>）</td></tr>
+    <tr><td>ボタン</td><td>メイン画面のボタンを押したときだけ動きます</td></tr>
+    <tr><td>時刻</td><td>決めた時刻になったら今日の予想を出します（同じ時刻で二度は動きません）</td></tr>
+  </table>
+  <h3>オプションのボタン</h3>
+  <table>
+    <tr><th>ボタン</th><th>何をするか</th></tr>
+    <tr><td><b class="btn">強制的に予想を出す</b></td><td>データが足りなくても、今あるもので予想を出します（信用度は下がります）</td></tr>
+    <tr><td><b class="btn">分析の中断</b></td><td>この画面と自動読み込みが流している分析・予想を止めます</td></tr>
+    <tr><td><b class="btn">いらないデータの削除</b></td><td>古い入力・一時ファイル・大きくなったログを、一覧を見せてから消します</td></tr>
+    <tr><td><b class="btn">取得できなかったURLの一括解析／一括抽出</b></td><td>取れなかったデータの取得元に今つながるかを調べる／抽出ロイド君で取り直します</td></tr>
+    <tr><td><b class="btn">抽出ロイド君で抽出</b></td><td>抽出ロイド君を1回動かして、終わったら取り込みます</td></tr>
+    <tr><td><b class="btn">画像の列を選ぶ</b>・<b class="btn">画像を書き出す</b></td><td>提供スペースの画像（PNG）の列を選び、上昇と下落を1枚／別々／片方だけで書き出します</td></tr>
+    <tr><td><b class="btn">結果配信のファクトチェック</b></td><td>答え合わせの記号・騰落率・集計が元のデータと合っているかを確かめます</td></tr>
+  </table>
+</section>
+
+<section id="download" data-title="予想データのダウンロード（Excel / CSV）" data-new>
+  <h2>予想データのダウンロード（Excel / CSV）</h2>
+  <p>予想に使ったデータを Excel か CSV で取り出せます。メイン画面右の <b class="btn">予想データのダウンロード…</b>（または <b class="menu">ファイル</b> → <b>予想データのダウンロード…</b>）を押し、ほしい項目に印を付けて書き出します。<b>一括</b>を選ぶと全部の項目をまとめて書き出します。</p>
+  <p>書き出し先は <code>out\&lt;日付&gt;\&lt;パターン&gt;\export</code> です。選んだ項目と形式は次に開いたときも同じです。</p>
+</section>
+
+<section id="calendar-stats" data-title="カレンダー・期間別の成績・的中記号" data-new>
+  <h2>カレンダー・期間別の成績・的中記号</h2>
+  <ul>
+    <li><b class="menu">表示</b> → <b>カレンダー（予想と結果の画像）をブラウザで開く</b>: 日ごとの予想と結果をカレンダーで見られます。</li>
+    <li>メイン画面の上の段に、直近 1週間・1カ月・1年 の件数・利益・記号の割合が出ます。出したくなければ <b class="menu">表示</b> → <b>期間別の成績を上に出す</b> の印を外します。</li>
+    <li><b class="menu">表示</b> → <b>的中記号の設定…</b>: 自分で決めた記号と条件（式）を足せます。決まった記号（◎☆〇×）はそのままです。</li>
+  </ul>
+</section>
+
+<section id="scout-ai" data-title="新しい銘柄を探す・ローカルAI（任意）" data-new>
+  <h2>新しい銘柄を探す・ローカルAI（任意）</h2>
+  <p><b class="menu">ツール</b> → <b>新しい銘柄を探す（scout）</b> で、今日の予想に入っていない銘柄から兆しのあるものを並べます。結果は <b class="menu">ツール</b> → <b>新しい銘柄の結果を開く</b> で見られます。</p>
+  <p>ローカルAI（Ollama・LM Studio）を入れている人だけ、<b class="menu">ツール</b> → <b>ローカルAIの設定…</b> でオンにすると、候補に AI の解説が付きます。<b>既定はオフ</b>で、オフのあいだは AI に一切つながりません。予想そのものは AI を使いません。</p>
+</section>
+
+<section id="start-stop" data-title="一括起動・一括終了・稼働チェック" data-new>
+  <h2>一括起動・一括終了・稼働チェック</h2>
+  <p>仲良し君のフォルダにある次のファイルをダブルクリックします（初回だけ先に <code>setup.bat</code>）。</p>
+  <table>
+    <tr><th>ファイル</th><th>何をするか</th></tr>
+    <tr><td><code>start_all.bat</code></td><td>確かめてから、自動読み込み → メイン画面 の順に起動します。もう動いているものは起動しません（二重に起動しません）</td></tr>
+    <tr><td><code>stop_all.bat</code></td><td>メイン画面と自動読み込みを安全に閉じます。仲良し君以外のプロセスには触りません</td></tr>
+    <tr><td><code>health_check.bat</code></td><td>Python・ライブラリ・設定ファイル・動いているかを調べて、✓ ⚠ ✗ と直し方を出します（何も起動・終了しません）</td></tr>
+  </table>
+  <p>うまくいかないときは、出てきた「→ 対処」に従ってください。記録は <code>logs\launcher.log</code> に残ります。メイン画面だけ開くなら今までどおり <code>main.bat</code> でも大丈夫です。</p>
+</section>
+
+<section id="settings-files" data-title="設定の早見表">
+  <h2>設定の早見表</h2>
+  <p>設定はすべて <code>config</code> フォルダのファイルに保存され、PC を再起動しても残ります。メモ帳で開いて書き換えられます。<code>～.local.toml</code> という名前のファイルは「この PC だけ」の設定で、同じ項目があればこちらが優先されます。</p>
+  <table>
+    <tr><th>変えたいこと</th><th>どこで</th></tr>
+    <tr><td>抽出ロイド君の場所・使う／使わない・自動で取らせる</td><td><b class="menu">設定</b> → <b>抽出ロイド君…</b>（保存先 <code>collect.local.toml</code>）</td></tr>
+    <tr><td>自動読み込みのレベル・時刻</td><td><code>watch.toml</code>（<a href="#auto-level">自動読み込みとレベル</a>）</td></tr>
+    <tr><td>予想を提供する信用度の基準</td><td><code>outputs.toml</code> の <code>min_confidence</code>（<a href="#confidence">信用度と基準</a>）</td></tr>
+    <tr><td>すぐ配信する送り先（erume・Discord など）</td><td><code>outputs.local.toml</code>（<a href="#erume">erume への配信</a>）</td></tr>
+    <tr><td>毎日の自動実行の時刻</td><td><code>setup.toml</code>（変えたら <code>setup.bat</code> をもう一度）</td></tr>
+    <tr><td>メイン画面の初めの状態（代用の印・画像のフォルダ）</td><td><code>gui.toml</code></td></tr>
+    <tr><td>_READY を待つか・書き終わりの待ち時間</td><td><code>sources.toml</code> の <code>ready_mode</code>・<code>settle_sec</code></td></tr>
+  </table>
+  <div class="warn"><b>書き換えるときの注意</b>「<code>=</code>」の左側の名前や <code>[ ]</code> の行は消さないでください。文字は <code>"</code> で囲み、数字と true / false はそのまま書きます。保存はメモ帳の「上書き保存」で大丈夫です。</div>
+</section>
+
+<section id="trouble" data-title="困ったとき">
+  <h2>困ったとき</h2>
+  <h3>✗ の横の数字（終了コード）の意味</h3>
+  <table>
+    <tr><th>番号</th><th>意味</th><th>すること</th></tr>
+    <tr><td>1</td><td>必要なファイルが無い・壊れている</td><td>実行ログの ✗ の行のファイルを取り直す（夜間PTS がまだ出ていない日に多い）。<a href="#bad-file">修復プロンプト</a>も見る</td></tr>
+    <tr><td>2</td><td>別の日のデータが入っている</td><td>正しい日のファイルに差し替える</td></tr>
+    <tr><td>3</td><td>休場日</td><td>何もしなくてよい</td></tr>
+    <tr><td>4</td><td>条件に合う銘柄が10未満（参考の銘柄で補ってある）</td><td>参考の行を確かめる</td></tr>
+    <tr><td>5</td><td>ファイルの形が違う</td><td><a href="#bad-file">修復プロンプト</a>で直す</td></tr>
+  </table>
+  <p>メイン画面の <b class="menu">ヘルプ</b> → <b>終了コードの意味</b> でも見られます。</p>
+  <h3>よくあること</h3>
+  <table>
+    <tr><th>こんなとき</th><th>こうする</th></tr>
+    <tr><td>メイン画面が開かない</td><td><code>out\gui_error.log</code> を見る。<code>setup.bat</code> をもう一度ダブルクリック</td></tr>
+    <tr><td>デスクトップの「仲良し君」を消してしまった</td><td><b class="menu">ツール</b> → <b>デスクトップにメイン画面のショートカットを作る</b></td></tr>
+    <tr><td>「アクセスが拒否されました」と出る</td><td>Excel で開いているファイルを閉じて、もう一度</td></tr>
+    <tr><td>朝の予想が出ていない</td><td><b class="menu">ツール</b> → <b>自動実行の登録状況を確認</b>。登録が無ければ <code>setup.bat</code> をもう一度。その日は <b class="btn">朝の処理をまとめて</b> を押す</td></tr>
+    <tr><td>どこで止まっているか分からない</td><td><b class="menu">ツール</b> → <b>運用チェック</b>。✗ の下の「→」に対応が書いてある</td></tr>
+    <tr><td>自動読み込みが動いていない</td><td><code>out\watch.log</code> を見る。PC を再起動するか、<code>setup.bat</code> をもう一度</td></tr>
+  </table>
+</section>
+
+<p id="none">見つかりませんでした。別の言葉で探してみてください。</p>
+</main>
+</div>
+<script>
+// 目次・章番号・「新機能」「準備中」の印・検索を、<section> から作る（章を足しても触らなくてよい）
+(function(){
+  var secs=[].slice.call(document.querySelectorAll('main section')),toc=document.getElementById('toc'),links=[];
+  secs.forEach(function(s,i){
+    var h=s.querySelector('h2'),t=s.dataset.title||h.textContent,tag='';
+    if(s.hasAttribute('data-new'))tag='<span class="tag">新機能</span>';
+    if(s.hasAttribute('data-soon'))tag='<span class="tag soon">準備中</span>';
+    h.innerHTML=(i+1)+'. '+h.innerHTML+tag;
+    var li=document.createElement('li'),a=document.createElement('a');
+    a.href='#'+s.id;a.innerHTML='<span class="n">'+(i+1)+'</span>'+t+(tag?' '+tag:'');
+    li.appendChild(a);toc.appendChild(li);links.push(a);
+  });
+  if('IntersectionObserver' in window){
+    var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){
+      links.forEach(function(a){a.classList.toggle('on',a.getAttribute('href')==='#'+e.target.id)});}})},{rootMargin:'0px 0px -70% 0px'});
+    secs.forEach(function(s){io.observe(s)});
+  }
+  var q=document.getElementById('q'),none=document.getElementById('none');
+  q.addEventListener('input',function(){
+    var w=q.value.trim().toLowerCase(),hit=0;
+    secs.forEach(function(s,i){var ok=!w||s.textContent.toLowerCase().indexOf(w)>=0;s.hidden=!ok;links[i].parentNode.hidden=!ok;if(ok)hit++;});
+    none.style.display=hit?'none':'block';
+  });
+})();
+</script>
+</body>
+</html>

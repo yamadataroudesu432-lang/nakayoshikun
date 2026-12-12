@@ -1,0 +1,109 @@
+# トリガー（予想をいつ始めるか）とオプション機能の設定。仕様は docs/トリガーとオプション機能.md。
+# ふだんはメイン画面のメニュー「設定」のタブで変える。保存先は config/control.local.toml（この PC だけ。git に入れない）で、
+# このファイルの上に重なる。次に開いたときも、自動読み込み（watch）も保存した設定で動く（watch は保存を見て読み直す）。
+
+# ---------------------------------------------------------------------------
+# 予想のトリガー（どれで予想を始めるか。いくつでも同時に使える）
+# ---------------------------------------------------------------------------
+[trigger]
+# ① ファイルが入った時: data/raw にファイルが入ったら自動で読む（python -m stoppred watch）。
+#    どこまで進めるか（分析／予想／erume）は config/watch.toml の level。
+on_file = true
+# ② メイン画面のボタンを押したとき:「② 予想する」「朝の処理をまとめて」「強制的に予想を出す」。false ならボタンを押せなくする
+on_button = true
+# ③ 時間設定の時間になった時: times の時刻に予想する（自動読み込み watch が時計を見る。タスク スケジューラは増やさない）
+on_time = false
+times = ["08:00"]
+# 時刻トリガーで予想する前に「① 予想用のデータを取り込む」（collect）を流す
+time_collect = true
+# 休場日は時刻トリガーを動かさない
+time_business_days_only = true
+# 時刻トリガーで erume に伝えるか（true = 予想を出したらすぐ [notify] の送り先へ送る。false = _DONE を置くだけ）
+time_notify = false
+
+# ---------------------------------------------------------------------------
+# オプション機能（メイン画面の「オプション」のボタン。false にするとボタンを出さない）
+# ---------------------------------------------------------------------------
+[options]
+force_predict = true    # 強制的に予想を出す
+stop_analysis = true    # 分析の中断
+cleanup = true          # いらないデータの削除
+url_analyze = true      # 取得できなかった URL の一括解析
+url_extract = true      # 取得できなかった URL の一括抽出
+extract_button = true   # 抽出ロイド君の抽出ボタン
+image_columns = true    # 画像の列を選ぶ（結果予想用）
+image_export = true     # 画像を書き出す（結果予想用。上昇・下落を分けて PNG に）
+factcheck = true        # 結果配信のファクトチェック（結果予想用）
+
+[force]
+# 強制的に予想を出す: 必須が足りなくても代用し、_READY が無くても読み、予想信頼度の基準（outputs.toml の min_confidence）でも止めない。
+# true なら強制で出した予想も erume にすぐ送る（[notify] の送り先）。false なら _DONE を置くだけ
+notify = false
+
+[extract]
+# 抽出ロイド君の抽出ボタンで流すモード（空なら時刻で決める: 15:30〜翌 8:30 は predict_mode、それ以外は judge_mode。
+# どちらも config/collect.toml の [auto_extract]）
+mode = ""
+# 抽出が終わったら「① 予想用のデータを取り込む」を流す
+collect_after = true
+
+[urls]
+# 取得できなかった URL の一括解析で、1つの URL を待つ秒数（中身は読まず、最初の 1 バイトだけ取る）
+timeout_sec = 8
+# 同時に調べる数
+workers = 4
+
+[cleanup]
+# いらないデータの削除。押すと先に「消すもの」の一覧と大きさを出し、確かめてから消す（自動では消さない）。0 = その種類は消さない
+raw_keep_days = 60       # data/raw/<日付>/ を何日分残すか（答え合わせ・バックテストに使うので短くしすぎない）
+out_keep_days = 0        # out/<日付>/（予想・答え合わせの記録）。既定は消さない
+errors_keep_days = 30    # out/errors/<日付>/（修復プロンプト）
+temp_files = true        # 書きかけ（.tmp・.crdownload・.part）と Excel の一時ファイル（~$*.xlsx）
+log_max_mb = 5           # out/*.log がこれより大きければ、後ろの半分だけ残す
+
+# ---------------------------------------------------------------------------
+# 結果予想用
+# ---------------------------------------------------------------------------
+[image]
+# 画像（提供スペース）の列。下の一覧の名前から選んで並べる。日付と予想（上昇／下落）の列はいつも左端に付く。
+# メイン画面の「提供スペースの見本」と predict.json・judge.json の "image"（erume が画像を作るときに読む）に入る。
+#   予想で選べる列: code コード / name 銘柄名 / base 前日終値（基準値段）/ stop ストップ値段 / pts PTS値段 /
+#                  pts_value PTS売買代金 / r r / conditions 条件 / confidence 確度 / hit_rate 到達率見積り /
+#                  material 材料 / sector 業種
+#   答え合わせで足せる列: mark 的中 / return 騰落率 / pnl_100 100株損益 / close 当日終値 / high 高値 / low 安値 / remark 備考
+predict_columns = ["code", "name", "base"]
+judge_columns = ["code", "name", "base", "mark", "return", "remark"]
+# 画像の出し方: "both" 上昇と下落を1枚に / "separate" 上昇と下落を別々の2枚に / "up" 上昇だけ / "down" 下落だけ
+# 「画像を書き出す」で out/<日付>/<パターン>/image_predict(_up|_down).png・image_judge(_up|_down).png に書く
+split = "both"
+# true なら予想・答え合わせのたびに画像を書く（既定は切。ボタンを押したときだけ書けば軽い）
+auto = false
+# 見た目は「提供スペース画像の作り方」の仕様どおり（列の幅・行の高さ・色・文字の大きさは決まっている）。
+#   予想 5列 1,934×1,482 / 的中記録 7列（備考なし）2,414×1,482 / 8列（備考と注釈あり）3,354×1,638
+# フォント: 英数字 Libre Baskerville Bold・日本語 Noto Sans JP（Bold と Black）。setup.bat が assets/fonts/ に取ってくる
+# （python -m stoppred fonts でも）。別のファイルを使うときだけ書く。無ければ Georgia・游ゴシックなどで代わりに描く。
+font_latin = ""
+font_jp = ""
+font_jp_black = ""
+# 昔の設定（使わない）: width = 横幅、font = 日本語のフォント（font_jp が空ならこれを使う）
+width = 1400
+font = ""
+
+[factcheck]
+# 結果配信のファクトチェック: 答え合わせ（judge.json）の ◎☆〇×・騰落率・100株損益・集計を数字から計算し直し、予想と銘柄が
+# 合っているかを確かめる。結果は out/<日付>/<パターン>/factcheck.json。
+# true なら答え合わせのたびに自動で確かめる（メモリの中の表を見るだけなので軽い）
+auto = true
+# true なら食い違いがあると _JUDGED を置かない・結果を配信しない（erume は読まない）
+gate = false
+# ボタンで確かめるときは、入力の4本値（data/raw）とも照らす
+cross_check = true
+
+# ---------------------------------------------------------------------------
+# 状況モニター（拡張機能のビュワー用）。仕様は docs/トリガーとオプション機能.md の「状況モニター」
+# ---------------------------------------------------------------------------
+[monitor]
+# out/monitor/ に今の状態（<出どころ>.json）と出来事の記録（events.jsonl）を書く。変わったときだけ書くので軽い
+enabled = true
+# events.jsonl がこの大きさを超えたら events.1.jsonl に回す（KB）
+events_max_kb = 1024

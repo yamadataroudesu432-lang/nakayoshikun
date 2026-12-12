@@ -6,10 +6,24 @@
   python -m stoppred backtest --from 2026-12-01 --to 2026-12-31
   python -m stoppred calibrate [--from D1] [--to D2]
   python -m stoppred check-layout --raw DIR [--date YYYY-MM-DD]
-  python -m stoppred collect  --date 2026-12-08 [--for predict|judge] [--extractor-out DIR] [--wait-min N]
+  python -m stoppred collect  --date 2026-12-08 [--for predict|judge] [--extractor-out DIR] [--wait-min N] [--auto-extract]
+  python -m stoppred extractor show|find [--deep]|inspect|on|off|auto-on|auto-off|set --path DIR
+  python -m stoppred diagnose --raw DIR | --file PATH [--logical NAME] [--date YYYY-MM-DD]（悪いファイルの修復プロンプト）
   python -m stoppred calendar [--years 2026 2027] [--refresh] [--check] [--source auto|cao|rules]
   python -m stoppred setup    [--extractor-out DIR] [--no-schedule] [--test]（初回の準備を全部やる）
+  python -m stoppred export   --date 2026-12-08 [--items prediction,features | --all] [--format xlsx,csv] [--list]
   python -m stoppred gui      [--date YYYY-MM-DD]（メイン画面。Windows は main.bat をダブルクリック）
+  python -m stoppred watch    [--level 1|2|3] [--once]（data/raw を見張り、_READY なしで分析→予想→erume。時刻トリガーも）
+  python -m stoppred calendar-html [--force] [--open]（予想と結果をカレンダーで見る out/calendar/index.html）
+  python -m stoppred predict  --date D --force（強制的に予想を出す）
+  python -m stoppred stop     （分析の中断。メイン画面・自動読み込みで流している処理を止める）
+  python -m stoppred cleanup  [--yes]（いらないデータの削除。--yes が無ければ一覧だけ）
+  python -m stoppred urls     list|analyze|extract --date D [--for predict|judge]（取得できなかった URL の一括解析・一括抽出）
+  python -m stoppred extractor run [--mode M] [--date D]（抽出ロイド君で抽出して集める）
+  python -m stoppred factcheck --date D [--strategy S] [--no-cross]（結果配信のファクトチェック）
+  python -m stoppred image    --date D [--strategy S] [--kind predict|judge] [--split both|separate|up|down]（提供スペースの画像）
+  python -m stoppred scout    --date 2026-12-08 [--ai | --no-ai]（新しい銘柄を探す。AI の解説は設定で有効なときだけ）
+  python -m stoppred ai       [--check] [--enable | --disable]（ローカルAI の接続確認・オン／オフ。既定はオフ）
   共通: --strategy stop_next_day（予想パターン）
 
 終了コード: 0 正常 / 1 必須ファイル欠落・破損 / 2 日付照合失敗 / 3 休場日 / 4 候補不足（出力はされる）/
@@ -21,6 +35,8 @@ import argparse
 import json
 import sys
 from pathlib import Path
+
+from stoppred.core.datefmt import default_raw
 
 from stoppred.contracts import EXIT_MISSING_INPUT, StopPredError
 
@@ -41,6 +57,10 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--raw", default=None, help="入力フォルダ（既定は data/raw/<date>/）")
     p.add_argument("--n", type=int, default=None, help="各方向の銘柄数")
     p.add_argument("--dry-run", action="store_true", help="画面に出すだけでファイルを書かない")
+    p.add_argument("--notify", choices=["on", "off"], default=None,
+                   help="すぐ配信（[notify]）を on=設定の enabled に関係なく送る／off=送らない（既定は設定どおり）")
+    p.add_argument("--force", action="store_true",
+                   help="強制的に予想を出す（足りない入力は代用・_READY が無くても読む・信頼度の基準で止めない）")
     g = p.add_mutually_exclusive_group()
     g.add_argument("--strict", action="store_true", help="警告も停止扱いにする")
     g.add_argument("--allow-missing", action="store_true",
@@ -86,6 +106,28 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--wait-min", type=float, default=0, help="必要な取得が終わるまで最大何分待つか")
     p.add_argument("--dry-run", action="store_true", help="何を集めるか出すだけでコピーしない")
     p.add_argument("--force", action="store_true", help="手で置いたフォルダ（collect.json が無い）でも作り直す")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--auto-extract", dest="auto_extract", action="store_true", default=None,
+                   help="必須が足りなければ抽出ロイド君に足りない分を取らせてから集め直す（既定は設定の [auto_extract].enabled）")
+    g.add_argument("--no-auto-extract", dest="auto_extract", action="store_false",
+                   help="設定が有効でも、足りない分の自動抽出はしない")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+
+    p = sub.add_parser("extractor", help="抽出ロイド君を PC の中から探す・出力を調べる・使うかどうかを設定する")
+    p.add_argument("action", choices=["show", "find", "inspect", "on", "off", "auto-on", "auto-off", "set", "run"],
+                   help="show=いまの設定／find=探す／inspect=出力を調べる／on・off=データを使う・使わない／"
+                        "auto-on・auto-off=足りない分を自動で抽出させる・させない／set=output の場所を保存（--path）／"
+                        "run=抽出ロイド君で抽出する（--mode。終わったら集める）")
+    p.add_argument("--mode", default=None, help="run: 抽出ロイド君のモード（既定は config/control.toml の [extract].mode か時刻で決める）")
+    p.add_argument("--date", default=None, help="run: 集める日（既定は今日。15:30 より後は次の営業日）")
+    p.add_argument("--no-collect", action="store_true", help="run: 抽出のあと集めない")
+    p.add_argument("--path", default=None, help="output フォルダ（か抽出ロイド君のフォルダ）")
+    p.add_argument("--deep", action="store_true", help="find: ドライブ全体（Windows）かホームの下を深く探す")
+    p.add_argument("--time-limit", type=float, default=60, help="find --deep の打ち切り秒数")
+    p.add_argument("--all", action="store_true", help="find --deep: 1つ見つけてもやめず、全部探す（重い）")
+    p.add_argument("--save", action="store_true", help="find: 一番新しい候補を設定に保存する")
+    p.add_argument("--days", type=int, default=3, help="inspect: 直近何日の取得記録で入力の揃い具合を見るか")
+    p.add_argument("--json", action="store_true", help="inspect: JSON で出す")
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
     p = sub.add_parser("calendar", help="東証の休場日カレンダー（config/holidays.csv）を Python で作って入れる")
@@ -111,6 +153,11 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--date", default=None, help="開いたときの日付（既定は今日。休場日なら次の営業日）")
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
+    p = sub.add_parser("calendar-html", help="予想と結果の画像をカレンダーで見る HTML（out/calendar/index.html）を作る")
+    p.add_argument("--force", action="store_true", help="材料が前と同じでも作り直す")
+    p.add_argument("--open", action="store_true", help="作ったあとブラウザで開く")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+
     p = sub.add_parser("doctor", help="運用チェック（抽出ロイド君の取得時刻・自動実行・予想と答え合わせの結果・erume への受け渡しを確かめる）")
     p.add_argument("--date", default=None, help="この日まで（既定は今日）")
     p.add_argument("--days", type=int, default=5, help="さかのぼる営業日数（既定 5）")
@@ -118,10 +165,94 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--no-schedule", action="store_true", help="自動実行の登録状況（schtasks / crontab）を調べない")
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
+    p = sub.add_parser("watch", help="自動読み込み: data/raw にファイルが入ったら分析→予想→erume（config/watch.toml の level まで）")
+    p.add_argument("--level", type=int, choices=[1, 2, 3], default=None,
+                   help="1=分析だけ／2=予想銘柄を出すまで／3=erume に伝えるまで（既定は config/watch.toml）")
+    p.add_argument("--once", action="store_true", help="1回だけ見て終わる（書き終わっているフォルダだけ進める）")
+    p.add_argument("--interval", type=float, default=None, help="何秒ごとに見るか")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+    p = sub.add_parser("export", help="予想で使ったデータを Excel / CSV でダウンロードする（項目別・一括）")
+    p.add_argument("--date", required=True, help="予想する日 YYYY-MM-DD")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--items", default=None, help="項目をカンマ区切りで（--list で一覧）。省略すると config/export.toml の items")
+    g.add_argument("--all", action="store_true", help="一括（全部の項目）")
+    p.add_argument("--format", default=None, help="xlsx / csv / xlsx,csv（省略すると config/export.toml の formats）")
+    p.add_argument("--raw", default=None, help="入力フォルダ（既定は data/raw/<date>/）")
+    p.add_argument("--dest", default=None, help="書き出し先のフォルダ（既定は out/<date>/<パターン>/export/）")
+    p.add_argument("--list", action="store_true", help="選べる項目と、いま作れるかを出すだけ")
+    _common(p)
+
+    p = sub.add_parser("stop", help="分析の中断（自動読み込み watch が流している分析・予想を止める）")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+
+    p = sub.add_parser("cleanup", help="いらないデータの削除（古い入力・一時ファイル・大きいログ。config/control.toml の [cleanup]）")
+    p.add_argument("--yes", action="store_true", help="本当に消す（無ければ消すものの一覧を出すだけ）")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+
+    p = sub.add_parser("urls", help="取得できなかった URL の一括解析・一括抽出")
+    p.add_argument("action", choices=["list", "analyze", "extract"],
+                   help="list=一覧だけ／analyze=それぞれの URL に今つながるか・取れない理由を調べる／extract=抽出ロイド君で取り直して集める")
+    p.add_argument("--date", required=True, help="予想する日 YYYY-MM-DD")
+    p.add_argument("--for", dest="purpose", choices=["predict", "judge"], default="predict")
+    p.add_argument("--raw", default=None)
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+
+    p = sub.add_parser("factcheck", help="結果配信のファクトチェック（judge.json の記号・騰落率・集計・4本値を確かめる）")
+    p.add_argument("--date", required=True, help="予想した日（out/<日付>/）")
+    p.add_argument("--no-cross", action="store_true", help="入力の4本値とは照らさない（軽い）")
+    p.add_argument("--raw", default=None)
+    _common(p)
+
+    p = sub.add_parser("image", help="提供スペースの画像を PNG に書き出す（上昇・下落をまとめて／別々に／片方だけ）")
+    p.add_argument("--date", required=True, help="予想した日（out/<日付>/）")
+    p.add_argument("--kind", choices=["auto", "predict", "judge"], default="auto",
+                   help="predict=予想／judge=答え合わせ（的中記録）／auto=答え合わせがあればそれ（既定）")
+    p.add_argument("--split", choices=["both", "separate", "up", "down"], default=None,
+                   help="both=1枚／separate=上昇と下落を別々の2枚／up=上昇だけ／down=下落だけ（既定は config/control.toml の [image] split）")
+    _common(p)
+
+    p = sub.add_parser("fonts", help="提供スペース画像のフォント（Libre Baskerville・Noto Sans JP）を assets/fonts/ に取ってくる")
+    p.add_argument("--check", action="store_true", help="取らずに、どのフォントで描くかだけ見る")
+    p.add_argument("--root", default=None)
+
+    p = sub.add_parser("scout", help="新しい銘柄を探す（今日の予想に入っていない銘柄から兆しのあるものを並べる。"
+                                     "ローカルAI を有効にしていれば解説を付ける）")
+    p.add_argument("--date", required=True, help="予想する日 YYYY-MM-DD")
+    p.add_argument("--raw", default=None, help="入力フォルダ（既定は data/raw/<date>/）")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--ai", dest="use_ai", action="store_const", const=True, default=None,
+                   help="設定に関わらず AI の解説を付ける")
+    g.add_argument("--no-ai", dest="use_ai", action="store_const", const=False, help="AI の解説を付けない")
+    p.add_argument("--dry-run", action="store_true", help="画面に出すだけでファイルを書かない")
+    p.add_argument("--out", default=None, help="出力先の親フォルダ（既定は out/）")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+
+    p = sub.add_parser("ai", help="ローカルAI（任意・既定はオフ）の設定を見る・接続を確かめる・オン／オフする")
+    p.add_argument("--check", action="store_true", help="AI サーバーにつながるか、入っているモデルを確かめる")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--enable", action="store_true", help="ローカルAI を使う（config/ai.local.toml に保存）")
+    g.add_argument("--disable", action="store_true", help="ローカルAI を使わない（config/ai.local.toml に保存）")
+    p.add_argument("--provider", choices=["ollama", "openai"], default=None,
+                   help="接続先の種類（ollama / openai = LM Studio など OpenAI 互換）")
+    p.add_argument("--endpoint", default=None, help="接続先の URL（空なら種類ごとの既定）")
+    p.add_argument("--model", default=None, help="使うモデル名（空なら最初のモデル）")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+
     p = sub.add_parser("check-layout", help="抽出roid君の新しい出力を本番の前に検査する")
     p.add_argument("--raw", required=True)
     p.add_argument("--date", default=None, help="予想する日（既定はフォルダ名）")
     _common(p)
+
+    p = sub.add_parser("diagnose", help="入力ファイルの中身を調べ、悪いファイルは別の AI に貼れば直せる修復プロンプトを"
+                                        " out/errors/<日付>/ に書く")
+    g = p.add_mutually_exclusive_group(required=True)
+    g.add_argument("--raw", default=None, help="調べるフォルダ（中のファイルを全部）")
+    g.add_argument("--file", default=None, help="調べるファイル1本")
+    p.add_argument("--logical", default=None, help="--file の種類（論理名。既定はファイル名から当てる）")
+    p.add_argument("--date", default=None, help="予想する日（既定はフォルダ名）")
+    p.add_argument("--only", nargs="*", default=None, help="この論理名のファイルだけ調べる（--raw のとき）")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+    p.add_argument("--out", default=None, help="書き出し先（既定は out/errors/<日付>/）")
     return ap
 
 
@@ -138,7 +269,8 @@ def _print_payload(d: dict | None) -> None:
 def cmd_predict(args) -> int:
     from stoppred.api import run_predict
     res = run_predict(args.date, args.strategy, args.raw, root=_root(args), out_root=args.out,
-                      n=args.n, strict=args.strict, write=not args.dry_run, allow_missing=args.allow_missing)
+                      n=args.n, strict=args.strict, write=not args.dry_run, allow_missing=args.allow_missing,
+                      notify=None if args.notify is None else args.notify == "on", force=args.force)
     if args.dry_run:
         _print_payload(res.payload)
     _report(res)
@@ -152,7 +284,7 @@ def cmd_readiness(args) -> int:
     root = _root(args)
     t = to_date(args.date)
     cal = Calendar.load(root / "config" / "holidays.csv")
-    raw = Path(args.raw) if args.raw else root / "data" / "raw" / t.isoformat()
+    raw = Path(args.raw) if args.raw else default_raw(root, t)
     r = assess(raw, t, root, cal=cal)
 
     def fill(text) -> str:                       # source_info.toml の <相場日> を実際の日付に
@@ -231,14 +363,44 @@ def cmd_check_layout(args) -> int:
     ok, lines = check_layout(args.raw, date, root=_root(args))
     for line in lines:
         print(line)
+    # ✗・⚠ が出た論理名のファイルだけ詳しく調べて、修復プロンプトを書く（core/diagnose.py）
+    import re
+    bad = list(dict.fromkeys(m.group(1) for line in lines
+                             if (m := re.match(r"^[✗⚠] ([a-z_0-9]+):", line)) and "ファイルなし" not in line))
+    if bad:
+        _write_diagnosis(args.raw, date, _root(args), logicals=bad)
     return 0 if ok else 5
+
+
+def _write_diagnosis(raw, date, root: Path, *, logicals=None, file=None, logical=None, out=None) -> int:
+    from stoppred.core.diagnose import diagnose_file, diagnose_folder, write_reports
+    if file:
+        diags = [diagnose_file(file, logical=logical, root=root, target_date=date)]
+        raw = Path(file).parent
+    else:
+        diags = diagnose_folder(raw, date, root=root, logicals=logicals)
+    for d in diags:
+        print(d.summary())
+    day = date or Path(raw).resolve().name
+    paths = write_reports(diags, Path(out) if out else root / "out" / "errors" / day, root=root, raw_dir=Path(raw))
+    for p in paths:
+        print(f"書き出し: {p}", file=sys.stderr)
+    if paths:
+        print(f"→ 悪いファイルの修復プロンプトを {paths[-1].parent} に書いた（一覧.md から開く）")
+    return 0 if all(d.ok for d in diags) else 5
+
+
+def cmd_diagnose(args) -> int:
+    return _write_diagnosis(args.raw, args.date, _root(args), logicals=args.only, file=args.file,
+                            logical=args.logical, out=args.out)
 
 
 def cmd_collect(args) -> int:
     from stoppred.collect import run_collect
     res = run_collect(args.date, purpose=args.purpose, root=_root(args),
                       extractor_out=args.extractor_out, raw_dir=args.raw,
-                      wait_min=args.wait_min, write=not args.dry_run, force=args.force)
+                      wait_min=args.wait_min, write=not args.dry_run, force=args.force,
+                      auto_extract=args.auto_extract)
     for line in res.lines():
         print(line)
     return res.exit_code
@@ -285,14 +447,233 @@ def cmd_doctor(args) -> int:
     return rep.exit_code
 
 
+def cmd_extractor(args) -> int:
+    if args.action == "run":
+        return _extract_run(args)
+    from stoppred.extractor import cli
+    return cli(args, _root(args))
+
+
+def cmd_watch(args) -> int:
+    from stoppred.watch import run_watch
+    return run_watch(_root(args), level=args.level, once=args.once, interval=args.interval)
+
+
+def cmd_calendar_html(args) -> int:
+    from stoppred.gui import calendar_page as C
+    page, wrote = C.build(_root(args), force=args.force)
+    print(("作りました: " if wrote else "材料が前と同じなので作り直していません: ") + str(page))
+    if args.open:
+        import webbrowser
+        webbrowser.open(page.resolve().as_uri())
+    return 0
+
+
+def _extract_run(args) -> int:
+    """抽出ロイド君の抽出ボタン: モードを1つ流し、終わったら集める（collect）。"""
+    from datetime import datetime
+
+    from stoppred import extractor as X
+    from stoppred.collect import extractor_out_dir, load_collect_config, run_collect
+    from stoppred.control import load_control
+    from stoppred.core.calendar import Calendar, to_date
+    root = _root(args)
+    cfg = load_collect_config(root)
+    ctl = load_control(root)["extract"]
+    now = datetime.now()
+    evening = (now.hour, now.minute) >= (15, 30)
+    ae = cfg.get("auto_extract") or {}
+    mode = args.mode or str(ctl.get("mode") or "") or \
+        str(ae.get("judge_mode" if evening else "predict_mode", "batch_stop" if evening else "batch_stop_pre"))
+    out_dir = extractor_out_dir(cfg, root)
+    runs = X.run_extraction(out_dir, [mode], cfg=cfg, root=root, progress=print)
+    if not runs or runs[0].exit_code != 0:
+        return 1
+    if args.no_collect or not ctl.get("collect_after", True):
+        return 0
+    cal = Calendar.load(root / "config" / "holidays.csv")
+    t = to_date(args.date) if args.date else now.date()
+    if not args.date and evening:
+        t = cal.add_business_days(t, 1)
+    elif not args.date and not cal.is_business_day(t):
+        t = cal.add_business_days(t, 1)
+    res = run_collect(t, purpose="predict", root=root, auto_extract=False)
+    print(f"集めた: {t}（終了コード {res.exit_code}）")
+    for w in res.warnings:
+        print(f"⚠ {w}")
+    return res.exit_code
+
+
+def cmd_stop(args) -> int:
+    from stoppred.control import request_stop
+    p = request_stop(_root(args), by="cli")
+    print(f"分析の中断を頼みました（{p}）。自動読み込みが1秒以内に止めます。")
+    return 0
+
+
+def cmd_cleanup(args) -> int:
+    from stoppred.cleanup import plan_cleanup, run_cleanup
+    root = _root(args)
+    plan = plan_cleanup(root)
+    for line in plan.lines(root):
+        print(line)
+    if not args.yes or not plan.items:
+        if plan.items:
+            print("消すときは --yes を付けてもう一度（メイン画面では確かめてから消します）")
+        return 0
+    failed, lines = run_cleanup(root, plan)
+    for line in lines:
+        print(line)
+    return 1 if failed else 0
+
+
+def cmd_urls(args) -> int:
+    from stoppred import urls as U
+    from stoppred.control import load_control
+    from stoppred.core.calendar import to_date
+    root = _root(args)
+    t = to_date(args.date)
+    items = U.list_failed(root, t, purpose=args.purpose, raw=args.raw)
+    if args.action == "list":
+        print(f"{t} 取得できなかったもの {len(items)} 件" + ("" if items else "（ありません）"))
+        for f in items:
+            print("  - " + f.line())
+        return 0
+    if args.action == "analyze":
+        c = load_control(root)["urls"]
+        print(f"{t} 取得できなかったもの {len(items)} 件を調べます …")
+        U.analyze(items, timeout=float(c.get("timeout_sec", 8)), workers=int(c.get("workers", 4)))
+        for f in items:
+            print("  - " + f.line())
+        for p in U.write_report(root, t, items, args.purpose):
+            print(f"書き出し: {p}", file=sys.stderr)
+        return 0
+    code, lines = U.extract(root, t, items, purpose=args.purpose, progress=print)
+    for line in lines:
+        print(line)
+    return code
+
+
+def cmd_image(args) -> int:
+    from stoppred.imaging import write_images
+    root = _root(args)
+    out_dir = Path(args.out or root / "out") / args.date / args.strategy
+    kind = args.kind
+    if kind == "auto":
+        kind = "judge" if (out_dir / "judge.json").exists() else "predict"
+    paths, why = write_images(root, out_dir, kind=kind, split=args.split)
+    if why:
+        print(f"✗ 画像を書けなかった: {why}", file=sys.stderr)
+        return 1
+    for p in paths:
+        print(f"書き出し: {p}")
+    return 0
+
+
+def cmd_fonts(args) -> int:
+    from stoppred import fonts
+    from stoppred.control import load_control
+    root = _root(args)
+    if not args.check:
+        for role, res in fonts.download(root).items():
+            print(f"{fonts.FILES[role]}: {res}")
+    bad = 0
+    for role, (path, ok) in fonts.status(root, load_control(root)["image"]).items():
+        print(f"{role}: {'✓' if ok else '⚠ 代わり'} {path or '（見つからない）'}")
+        bad += not ok
+    return 1 if bad else 0
+
+
+def cmd_factcheck(args) -> int:
+    from stoppred.control import load_control
+    from stoppred.factcheck import run_factcheck
+    root = _root(args)
+    cross = not args.no_cross and bool(load_control(root)["factcheck"].get("cross_check", True))
+    code, _res, lines = run_factcheck(root, args.date, args.strategy, cross=cross, raw=args.raw)
+    for line in lines:
+        print(line)
+    return code
+
+
+def cmd_scout(args) -> int:
+    """終了コード: 0 正常（候補が0件でも）/ 1 入力が読めない（他の終了コードは predict と同じ）。"""
+    from stoppred.ai import load_ai_config
+    from stoppred.scout import lower_priority, run_scout
+    root = _root(args)
+    if load_ai_config(root)["scout"].get("low_priority", True):
+        lower_priority()
+    res = run_scout(args.date, root=root, raw_dir=args.raw, out_root=args.out, use_ai=args.use_ai,
+                    write=not args.dry_run)
+    for line in res.lines():
+        print(line)
+    for p in res.written:
+        print(f"書き出し: {p}", file=sys.stderr)
+    return 0
+
+
+def cmd_ai(args) -> int:
+    from stoppred.ai import AIError, LocalAI, load_ai_config, save_ai_local
+    from stoppred.ai.config import PROVIDERS, endpoint_of
+    root = _root(args)
+    change: dict = {}
+    if args.enable or args.disable:
+        change["enabled"] = bool(args.enable)
+    for k in ("provider", "endpoint", "model"):
+        if getattr(args, k) is not None:
+            change[k] = getattr(args, k)
+    if change:
+        print(f"保存: {save_ai_local(root, change)}")
+    a = load_ai_config(root)["ai"]
+    print(f"ローカルAI: {'オン' if a['enabled'] else 'オフ（使わない）'}　接続先: {PROVIDERS[a['provider']]} "
+          f"{endpoint_of(a)}　モデル: {a.get('model') or '（最初のモデル）'}")
+    if not args.check:
+        return 0
+    try:
+        for line in LocalAI(a).check():
+            print(line)
+    except AIError as e:
+        print(f"✗ {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def cmd_gui(args) -> int:
     from stoppred.gui import main as gui_main
     return gui_main(_root(args), args.date)
 
 
+def cmd_export(args) -> int:
+    from stoppred import export as ex
+    root = _root(args)
+    if args.list:
+        for it, ok, why in ex.available(args.date, strategy=args.strategy, root=root, out_root=args.out,
+                                        raw_dir=args.raw):
+            print(f"{'✓' if ok else '-'} {it.key:<20} {it.label}" + (f"（{why}）" if why else "") + f"  … {it.desc}")
+        return 0
+    cfg = ex.load_settings(root)
+    items = None if args.all else ([s.strip() for s in args.items.split(",") if s.strip()] if args.items
+                                   else cfg["items"] or None)
+    fmts = [s.strip().lower().replace("excel", "xlsx") for s in (args.format or ",".join(cfg["formats"])).split(",")]
+    dest = args.dest or cfg.get("dest") or None
+    what = "一括（全部）" if items is None else "項目別: " + "・".join(ex.BY_KEY[k].label for k in items if k in ex.BY_KEY)
+    print(f"予想データのダウンロード {args.date} {args.strategy}　{what}　形式: {'・'.join(fmts)}")
+    res = ex.export(args.date, items, fmts, strategy=args.strategy, root=root, out_root=args.out,
+                    raw_dir=args.raw, dest=dest)
+    for p in res.written:
+        print(f"→ {p}")
+    if not res.done:
+        print("✗ 書き出せる項目がありませんでした", file=sys.stderr)
+        return EXIT_MISSING_INPUT
+    return 0
+
+
 COMMANDS = {"predict": cmd_predict, "readiness": cmd_readiness, "judge": cmd_judge, "backtest": cmd_backtest,
             "calibrate": cmd_calibrate, "check-layout": cmd_check_layout, "collect": cmd_collect,
-            "calendar": cmd_calendar, "setup": cmd_setup, "gui": cmd_gui, "doctor": cmd_doctor}
+            "calendar": cmd_calendar, "setup": cmd_setup, "gui": cmd_gui, "doctor": cmd_doctor,
+            "extractor": cmd_extractor, "watch": cmd_watch, "diagnose": cmd_diagnose, "export": cmd_export,
+            "calendar-html": cmd_calendar_html, "stop": cmd_stop,
+            "cleanup": cmd_cleanup, "urls": cmd_urls, "factcheck": cmd_factcheck,
+            "image": cmd_image, "fonts": cmd_fonts, "scout": cmd_scout, "ai": cmd_ai}
 
 
 def _utf8_stdio() -> None:

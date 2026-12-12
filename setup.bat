@@ -8,7 +8,8 @@ rem    3. python -m stoppred setup を流す（フォルダ・休場日カレン
 rem       タスク スケジューラへの毎日の自動実行の登録・動作確認・デスクトップに「仲良し君」のショートカット）
 rem    4. 最後にメイン画面（main.bat と同じ画面）を開く
 rem  抽出ロイド君のフォルダをこのファイルの上にドラッグ＆ドロップすると、その場所を使う。
-rem  何度実行してもよい（足りない分だけ足し、タスクは登録し直す）。時刻は config\setup.toml。
+rem  何度実行してもよい（足りない分だけ足し、タスクは登録し直す）。入っているライブラリはアップグレードしない。
+rem  次からは start_all.bat（一括起動）・stop_all.bat（一括終了）・health_check.bat（稼働チェック）。時刻は config\setup.toml。
 rem  このファイルは UTF-8・CRLF。1行目は ASCII のままにする（2行目の chcp 65001 から後を UTF-8 で読ませるため）。
 rem ============================================================================
 setlocal EnableExtensions
@@ -56,11 +57,20 @@ echo  .venv（このフォルダ専用の Python 環境）を作っています�
 if errorlevel 1 goto novenv
 :havevenv
 set "VPY=%CD%\.venv\Scripts\python.exe"
-echo  必要なライブラリ（pandas・openpyxl・xlrd・pytest）を入れています…
-"%VPY%" -m pip install --disable-pip-version-check -q --upgrade pip
+if not exist "logs" mkdir "logs"
+rem 足りないときだけ入れる（入っている物を無条件にアップグレード・入れ直しはしない）
+"%VPY%" -m stoppred.tools.launcher deps --quiet >nul 2>&1
+if errorlevel 1 goto installdeps
+"%VPY%" -c "import pytest" >nul 2>&1
+if errorlevel 1 goto installdeps
+echo  [ok] 必要なライブラリはそろっています（入れ直しはしません）
+goto afterdeps
+:installdeps
+echo  足りないライブラリ（pandas・openpyxl・xlrd・Pillow・pytest のうち無い物）を入れています…
 "%VPY%" -m pip install --disable-pip-version-check -q -e ".[dev]"
 if errorlevel 1 goto nopip
 echo  [ok] ライブラリを入れました
+:afterdeps
 
 rem --- 3. 残りの初期設定（Python 側） -----------------------------------------
 set PYTHONUTF8=1
@@ -88,6 +98,7 @@ set RC=1
 goto end
 
 :end
+if exist "%CD%\.venv\Scripts\python.exe" "%CD%\.venv\Scripts\python.exe" -m stoppred.tools.launcher note setup.bat 終了コード %RC% >nul 2>&1
 echo.
 if "%RC%"=="0" echo  終わりました。結果は out\setup.log にも残っています。
 if not "%RC%"=="0" echo  うまくいかなかった項目があります（上の [x] や ✗ の行）。結果は out\setup.log にも残っています。

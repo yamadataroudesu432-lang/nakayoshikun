@@ -20,6 +20,8 @@ from pathlib import Path
 from typing import Any
 
 from stoppred.core.calendar import Calendar
+from stoppred.core.datefmt import default_raw, pick_dir, scan_date_dirs
+from stoppred.core.discover import is_ready
 
 JST = timezone(timedelta(hours=9))
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -127,7 +129,10 @@ def _toml(path: Path) -> dict[str, Any]:
 
 
 def gui_config(root: Path) -> dict[str, Any]:
-    return _toml(Path(root) / "config" / "gui.toml")
+    """config/gui.toml に、画面から変えた設定 config/gui.local.toml（この PC だけ）を重ねたもの。"""
+    cfg = _toml(Path(root) / "config" / "gui.toml")
+    cfg.update(_toml(Path(root) / "config" / "gui.local.toml"))
+    return cfg
 
 
 @dataclass(frozen=True)
@@ -274,7 +279,7 @@ class RawState:
 
 
 def raw_state(root: Path, d: date) -> RawState:
-    p = Path(root) / "data" / "raw" / d.isoformat()
+    p = default_raw(root, d)
     rs = RawState(path=p, exists=p.is_dir())
     if not rs.exists:
         return rs
@@ -286,7 +291,7 @@ def raw_state(root: Path, d: date) -> RawState:
     except OSError:
         pass
     rs.files.sort(key=lambda f: f.name)
-    rs.ready = (p / "_READY").exists()
+    rs.ready = is_ready(p, sources_path=Path(root) / "config" / "sources.toml")
     rs.collect = read_json(p / "collect.json")
     rs.collect_judge = read_json(p / "collect_judge.json")
     return rs
@@ -396,11 +401,13 @@ def judge_mark(o: OutState) -> str:
 
 def list_dates(root: Path, strategy: str, extra: tuple[date, ...] = (), limit: int = 200) -> list[DateRow]:
     root = Path(root)
-    days = _dated_dirs(root / "data" / "raw") | _dated_dirs(root / "out") | set(extra)
+    raw_dirs = {d: pick_dir(ps, d) for d, ps in scan_date_dirs(root / "data" / "raw").items()}
+    days = set(raw_dirs) | _dated_dirs(root / "out") | set(extra)
+    srcs = root / "config" / "sources.toml"
     rows = []
     for d in sorted(days, reverse=True)[:limit]:
-        rp = root / "data" / "raw" / d.isoformat()
-        raw = "✓" if (rp / "_READY").exists() else ("…" if rp.is_dir() else "")
+        rp = raw_dirs.get(d, root / "data" / "raw" / d.isoformat())
+        raw = "✓" if rp.is_dir() and is_ready(rp, sources_path=srcs) else ("…" if rp.is_dir() else "")
         o = out_state(root, d, strategy)
         rows.append(DateRow(d, raw, predict_mark(o), judge_mark(o)))
     return rows
@@ -417,7 +424,10 @@ def view_rows(o: OutState) -> tuple[list[dict[str, Any]], bool]:
     rows = []
     for key, direction in (("stop_high", "up"), ("stop_low", "down")):
         for r in src.get(key, []) or []:
-            rows.append({"direction": direction, **r})
+            row = {"direction": direction, **r}
+            if row.get("custom_mark"):                   # オリジナルの的中記号（core/marks.py）があればそれを出す
+                row["base_mark"], row["mark"] = row.get("mark"), row["custom_mark"]
+            rows.append(row)
     return rows, judged
 
 
@@ -571,7 +581,7 @@ def build_job(kind: str, d: date, strategy: str, opts: Options, *, root: Path,
         return Step(label, ("predict", "--date", ds, "--strategy", st, *strict, *allow, *dry))
 
     def collect(purpose: str) -> Step:
-        label = "入力を集める" if purpose == "predict" else "答え合わせの入力を集める"
+        label = "予想用のデータを取り込む" if purpose == "predict" else "答え合わせ用のデータを取り込む"
         extra = ("--for", "judge") if purpose == "judge" else ()
         return Step(label, ("collect", "--date", ds, *extra, *wait, *force, *dry))
 
@@ -602,7 +612,7 @@ def build_job(kind: str, d: date, strategy: str, opts: Options, *, root: Path,
     if kind == "calendar_check":
         return [Step("休場日カレンダーの確認", ("calendar", "--check"))]
     if kind == "check_layout":
-        return [Step("入力の検査", ("check-layout", "--raw", str(Path(root) / "data" / "raw" / ds),
+        return [Step("入力の検査", ("check-layout", "--raw", str(default_raw(root, d)),
                                    "--date", ds, "--strategy", strategy))]
     if kind == "doctor":
         return [Step("運用チェック", ("doctor", "--date", ds))]
@@ -610,17 +620,46 @@ def build_job(kind: str, d: date, strategy: str, opts: Options, *, root: Path,
         return [Step("セットアップ", ("setup", "--no-open"))]   # この画面から流すので、もう1枚は開かない
     if kind == "unschedule":
         return [Step("自動実行を消す", ("setup", "--unschedule"))]
+    # ---- 予想のトリガー（ボタン）とオプション機能（config/control.toml。docs/トリガーとオプション機能.md）
+    if kind == "force_predict":
+        from stoppred.control import load_control
+        notify = "on" if load_control(root)["force"].get("notify") else "off"
+        return [Step(f"強制的に予想を出す（{strategy}）",
+                     ("predict", "--date", ds, "--strategy", strategy, "--force", "--notify", notify, *dry))]
+    if kind == "factcheck":
+        return [Step(f"結果配信のファクトチェック（{strategy}）", ("factcheck", "--date", ds, "--strategy", strategy))]
+    if kind in ("url_analyze", "url_extract"):
+        purpose = url_purpose(d)
+        act = "analyze" if kind == "url_analyze" else "extract"
+        label = ("取得できなかったURLの一括解析" if act == "analyze" else "取得できなかったURLの一括抽出") + \
+            f"（{'予想用' if purpose == 'predict' else '答え合わせ用'}）"
+        return [Step(label, ("urls", act, "--date", ds, "--for", purpose))]
+    if kind.startswith("image"):                       # image / image_both / image_separate / image_up / image_down
+        split = kind.split("_", 1)[1] if "_" in kind else ""
+        from stoppred.imaging import SPLITS
+        return [Step("画像を書き出す" + (f"（{SPLITS[split]}）" if split in SPLITS else ""),
+                     ("image", "--date", ds, "--strategy", strategy, *(("--split", split) if split in SPLITS else ())))]
+    if kind == "extract":
+        return [Step("抽出ロイド君で抽出", ("extractor", "run", "--date", ds))]
+    if kind == "cleanup":
+        return [Step("いらないデータの削除", ("cleanup", "--yes"))]
+    if kind == "scout":                                 # 新しい銘柄を探す（AI の解説は設定で有効なときだけ）
+        return [Step("新しい銘柄を探す", ("scout", "--date", ds, *dry))]
     if kind == "backtest":
         start = shift_business_day(cal, d, -20)
         return [Step(f"バックテスト（{strategy}）",
                      ("backtest", "--from", start.isoformat(), "--to", ds, "--strategy", strategy))]
+    if kind == "export":                                # 窓を通さないときは config/export.toml の項目・形式
+        from stoppred.export import load_settings
+        c = load_settings(root)
+        return [export_step(d, strategy, c["items"] or None, c["formats"], str(c.get("dest") or ""))]
     raise ValueError(f"知らない操作: {kind}")
 
 
 JOB_TITLES = {
-    "collect": "入力を集める",
+    "collect": "予想用のデータを取り込む",
     "predict": "予想する",
-    "collect_judge": "答え合わせの入力を集める",
+    "collect_judge": "答え合わせ用のデータを取り込む",
     "judge": "答え合わせ",
     "morning": "朝の処理をまとめて",
     "evening": "夜の処理をまとめて",
@@ -633,7 +672,51 @@ JOB_TITLES = {
     "doctor": "運用チェック",
     "unschedule": "自動実行を消す",
     "backtest": "バックテスト（直近20営業日）",
+    "export": "予想データのダウンロード",
+    "force_predict": "強制的に予想を出す",
+    "factcheck": "結果配信のファクトチェック",
+    "url_analyze": "取得できなかったURLの一括解析",
+    "url_extract": "取得できなかったURLの一括抽出",
+    "extract": "抽出ロイド君で抽出",
+    "cleanup": "いらないデータの削除",
+    "image": "画像を書き出す",
+    "scout": "新しい銘柄を探す",
 }
+
+# ボタンのトリガー（config/control.toml の [trigger] on_button）で止める操作
+BUTTON_TRIGGER_KINDS = {"predict", "morning", "force_predict"}
+
+
+def url_purpose(d: date, now: datetime | None = None) -> str:
+    """表示中の日 d の「取得できなかった URL」を、予想用・答え合わせ用のどちらで見るか。
+    d の 15:30 を過ぎていれば答え合わせ用、それより前は予想用。"""
+    n = now or jst_now()
+    n = n.replace(tzinfo=None) if n.tzinfo else n
+    return "judge" if n >= datetime(d.year, d.month, d.day, 15, 30) else "predict"
+
+
+def control_config(root: Path) -> dict[str, Any]:
+    from stoppred.control import load_control
+    return load_control(root)
+
+
+def export_step(d: date, strategy: str, items: list[str] | None, formats: list[str],
+                dest: str = "") -> Step:
+    """「予想データのダウンロード」の1ステップ。items=None なら一括（全部）。"""
+    what = ("--all",) if items is None else ("--items", ",".join(items))
+    label = "予想データのダウンロード（" + ("一括" if items is None else f"{len(items)}項目") \
+        + "・" + "・".join({"xlsx": "Excel", "csv": "CSV"}.get(f, f) for f in formats) + "）"
+    extra = ("--dest", dest) if dest else ()
+    return Step(label, ("export", "--date", d.isoformat(), "--strategy", strategy, *what,
+                        "--format", ",".join(formats), *extra))
+
+
+def export_dir(root: Path, d: date, strategy: str, dest: str = "") -> Path:
+    """ダウンロードの書き出し先（config/export.toml の dest。空なら out/日付/パターン/export）。"""
+    if dest:
+        p = Path(dest)
+        return p if p.is_absolute() else Path(root) / p
+    return Path(root) / "out" / d.isoformat() / strategy / "export"
 
 
 def child_python() -> str:
@@ -725,7 +808,7 @@ _READINESS: dict[str, tuple[tuple, Any]] = {}
 
 
 def raw_signature(root: Path, d: date) -> tuple:
-    p = Path(root) / "data" / "raw" / d.isoformat()
+    p = default_raw(root, d)
     try:
         st = p.stat()
         names = os.listdir(p)
@@ -741,7 +824,7 @@ def readiness(root: Path, d: date, cal: Calendar | None):
     hit = _READINESS.get(sig[0])
     if hit and hit[0] == sig:
         return hit[1]
-    r = assess(Path(root) / "data" / "raw" / d.isoformat(), d, Path(root), cal=cal)
+    r = assess(default_raw(root, d), d, Path(root), cal=cal)
     _READINESS[sig[0]] = (sig, r)
     return r
 
@@ -823,6 +906,10 @@ HELP: dict[str, str] = {
     "nav.today": "今日を表示する。休場日なら次の営業日。",
     "nav.date": "表示する日（予想する日）。YYYY-MM-DD で打って Enter でも移れる。",
     "nav.strategy": "予想パターン。stop_next_day は翌日のストップ高・安、hold_1week は1週間持つ予想、long_term は3か月持つ長期目線の予想。",
+    "stats.bar": "直近1週間・1カ月・1年（今日から数えた日数、予想した日で数える）の成績。"
+                 "件数は結果の出た予想の数、利益は予想した方向に前日終値で建てて当日終値で決済したときの騰落率の平均"
+                 "（S安予想は下がれば +）。記号は的中列の記号の割合（◎☆〇× と、「表示 → 的中記号の設定」で足したオリジナルの記号）。"
+                 "材料は data/history/<パターン>/records.csv。メニュー「表示」で出す・出さないを切り替えられる。",
     "nav.refresh": "フォルダを読み直して表示を新しくする（数秒ごとに自動でも読み直している）。",
     # 左の一覧
     "list.dates": "日付ごとの状態。入力＝データが集まったか（_READY）、予想＝予想ができたか（_DONE）、"
@@ -853,12 +940,44 @@ HELP: dict[str, str] = {
     "btn.calendar": "東証の休場日カレンダー（config/holidays.csv）に、まだ入っていない年を足す。",
     "btn.check_layout": "この日の入力ファイルの列や形が、いつもと変わっていないか調べる（check-layout）。",
     "btn.setup": "初期設定をもう一度やる（フォルダ・休場日・抽出ロイド君の場所・毎日の自動実行の登録・動作確認）。",
+    "btn.scout": "今日の予想に入っていない銘柄から、上昇・下落の兆し（材料・PTS・ストップタッチ・高値圏引け・需給・業種）が"
+                 "重なる銘柄を点数順に出す（scout）。予想とは別の参考。ローカルAIを設定でオンにしていれば、上位に短い解説を付ける"
+                 "（オフなら AI は一切使わない）。優先度を下げて動かす。結果は out/<日付>/scout/（scout.csv は Excel で開ける）。",
     "btn.doctor": "毎日の流れが回っているかを、表示している日までの5営業日分まとめて確かめる（doctor）。"
                   "抽出ロイド君の「大引け後」「予想直前」が何時に動いたか・夜間PTSと4本値が待ち時間に間に合ったか・"
                   "予想と答え合わせが自動実行で出たか・erume への知らせが届いたか。何も書き換えない。結果は out/doctor.log。",
     "btn.stop": "流している処理を止める。",
+    # 予想のトリガー・オプション機能（config/control.toml。メニュー「設定」で切り替え）
+    "btn.force_predict": "強制的に予想を出す: 必須のデータが足りなくても代わりのもので済ませ、_READY が無くても読み、"
+                         "予想信頼度の基準（outputs.toml の min_confidence）でも止めずに _DONE を置く（predict --force）。"
+                         "status.json に forced が残る。erume に送るかは「設定」→「オプション機能」。",
+    "btn.stop_analysis": "分析の中断: この画面で流している処理と、自動読み込み（ファイルが入った時・時刻トリガー）が流している"
+                         "分析・予想を止める。自動読み込みは同じファイルの組では流し直さない（ファイルが変われば、また動く）。",
+    "btn.cleanup": "いらないデータの削除: 古い入力（data/raw）・修復プロンプト・書きかけの一時ファイル・大きくなったログ。"
+                   "先に消すものの一覧と大きさを出し、確かめてから消す。何日残すかは「設定」→「オプション機能」。",
+    "btn.url_analyze": "取得できなかった URL の一括解析: この日の足りない入力と抽出ロイド君の失敗した取得の URL に、"
+                       "今つながるか・なぜ取れないか（まだ公開前・URL が変わった・アクセス制限・ネットワーク）を調べる。"
+                       "結果は out/日付/urls.md。ファイルそのものは落とさない（軽い）。",
+    "btn.url_extract": "取得できなかった URL の一括抽出: 取れなかった分のモードを抽出ロイド君にまとめて流させ、集め直す。"
+                       "予想用は予想日の 8:30 まで、答え合わせ用は 15:30 以降だけ（答えが混ざるのを防ぐ）。",
+    "btn.extract": "抽出ロイド君の抽出: 抽出ロイド君の cli.py を1回流し、終わったら「① 予想用のデータを取り込む」。"
+                   "モードは「設定」→「オプション機能」（空なら 15:30 より後は batch_stop、前は batch_stop_pre）。",
+    "btn.image_columns": "画像の列を選ぶ: 提供スペース（画像）に出す列を決まった一覧から選んで並べる（「設定」→「画像の列」）。"
+                         "見本と predict.json・judge.json の image に入り、erume が画像を作るときに読む。",
+    "btn.image_export": "画像を書き出す: 提供スペースの画像を PNG で out/日付/パターン/ に書く（答え合わせ済みなら的中記録）。"
+                        "上昇と下落を1枚に・別々の2枚に・上昇だけ・下落だけを選べる（右の欄。いつもの出し方は「設定」→「画像の列」）。",
+    "btn.sheet_select": "選んだところを画像に: 下のシートをドラッグで選んだセルだけを PNG にする（out/日付/パターン/image_<種類>_select_時刻.png）。"
+                        "ダブルクリックで文字を直す、見出しのダブルクリックで列名を変える、右クリックで行・列の編集。",
+    "btn.sheet_reset": "手直しを全部元に戻す: シートで直した文字・行の並べ替え・追加・隠した行を消して元の予想どおりに戻す。"
+                       "予想ファイル（predict.json・judge.json）はもともと変わらない。",
+    "opt.image_split": "画像の出し方。見本もこの出し方で描く。「画像を書き出す」はこの出し方で PNG を書く。",
+    "btn.factcheck": "結果配信のファクトチェック: 答え合わせの ◎☆〇×・騰落率・100株損益・集計を数字から計算し直し、"
+                     "予想と銘柄が合っているか・入力の4本値と同じかを確かめる。食い違いは実行ログと factcheck.json。",
     "btn.open_out": "この日の予想の出力フォルダ（out/日付/パターン/）を開く。",
     "btn.open_raw": "この日の入力フォルダ（data/raw/日付/）を開く。",
+    "btn.export": "この日の予想で使ったデータ（予想結果・特徴量・入力の表・使ったファイルなど）を Excel / CSV で書き出す。"
+                  "項目を選んで書き出す（項目別）か、全部まとめて書き出す（一括）。CSV は UTF-8 BOM つきで Excel で文字化けしない。"
+                  "押したときだけ別に流すので、普段の動作は重くならない（python -m stoppred export）。",
     "btn.open_xlsx": "この日の予想（または答え合わせ）の Excel を開く。見たら閉じる（開いたままだと次の予想が書けない）。",
     # 選ぶもの
     "opt.allow_missing": "必須のデータが足りない・別の日のものしか無いときも止めずに、代わりのもので予想する"

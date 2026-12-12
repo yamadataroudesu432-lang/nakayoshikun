@@ -64,8 +64,12 @@ def test_setup_windows_registers_tasks_and_writes_local_config(repo, extractor):
     cfg = load_collect_config(repo)
     assert extractor_out_dir(cfg, repo) == extractor
     assert "collect.local.toml" in (repo / ".gitignore").read_text(encoding="utf-8")
-    # タスク スケジューラ: 3つを XML で登録し、登録できたか確かめる
-    assert set(run.xml) == {"仲良し君 予想", "仲良し君 答え合わせ", "仲良し君 較正"}
+    # タスク スケジューラ: 3つを XML で登録し、登録できたか確かめる（＋ログオン時の自動読み込み）
+    assert set(run.xml) == {"仲良し君 予想", "仲良し君 答え合わせ", "仲良し君 較正", "仲良し君 自動読み込み"}
+    w = run.xml["仲良し君 自動読み込み"]
+    assert "<LogonTrigger>" in w and "-m stoppred watch" in w and "<ExecutionTimeLimit>PT0S" in w
+    assert "<Priority>7</Priority>" in w                      # 低い優先度で動かす（重くしない）
+    assert ["schtasks", "/Run", "/TN", "仲良し君 自動読み込み"] in run.calls
     x = run.xml["仲良し君 予想"]
     assert "T06:00:00</StartBoundary>" in x and "<Monday/>" in x and "<Saturday/>" not in x
     assert "<WakeToRun>true</WakeToRun>" in x and "<StartWhenAvailable>true</StartWhenAvailable>" in x
@@ -83,7 +87,7 @@ def test_setup_windows_falls_back_to_simple_schtasks(repo, extractor):
     rc = run_setup(repo, extractor_out=str(extractor), system="Windows", run=run, fetch=_no_net, echo=False)
     assert rc == 0
     simple = [c for c in run.calls if c[:2] == ["schtasks", "/Create"] and "/TR" in c]
-    assert len(simple) == 3
+    assert len(simple) == 4 and "ONLOGON" in simple[-1]
     c = simple[0]
     assert c[c.index("/TR") + 1] == f'"{repo / "scripts" / "daily_predict.bat"}"'
     assert c[c.index("/D") + 1] == "MON,TUE,WED,THU,FRI" and c[c.index("/ST") + 1] == "06:00"

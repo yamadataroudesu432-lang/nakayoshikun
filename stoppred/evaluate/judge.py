@@ -22,7 +22,7 @@ from stoppred.writers.json import payload, read_prediction
 
 HISTORY_COLUMNS = ("date", "trade_date", "direction", "rank", "code", "name", "conditions",
                    "confidence", "r", "hit_rate", "pts_session", "reference",
-                   "mark", "return", "pnl_100", "reached")
+                   "mark", "return", "pnl_100", "reached", "custom_mark")
 
 
 def history_path(strategy: str, root: Path = ROOT, history_dir: str | Path | None = None) -> Path:
@@ -31,8 +31,11 @@ def history_path(strategy: str, root: Path = ROOT, history_dir: str | Path | Non
 
 def append_history(path: Path, target: str, trade_date: str | None, pred: pd.DataFrame,
                    labels: pd.DataFrame) -> int:
-    m = pred.merge(labels[["direction", "code", "mark", "return", "pnl_100", "reached"]],
-                   on=["direction", "code"], how="left")
+    cols = ["direction", "code", "mark", "return", "pnl_100", "reached"] + \
+        (["custom_mark"] if "custom_mark" in labels.columns else [])
+    m = pred.merge(labels[cols], on=["direction", "code"], how="left")
+    if "custom_mark" not in m:
+        m["custom_mark"] = ""
     m.insert(0, "date", target)
     m.insert(1, "trade_date", trade_date or "")
     if "pts_session" not in m:
@@ -46,6 +49,19 @@ def append_history(path: Path, target: str, trade_date: str | None, pred: pd.Dat
         .sort_values(["date", "direction", "rank"], ascending=[True, False, True])
     write_csv(rows, path)
     return len(m)
+
+
+def add_custom_marks(root: Path, pred: pd.DataFrame, labels: pd.DataFrame) -> pd.DataFrame:
+    """オリジナルの的中記号（config/marks*.toml。core/marks.py）を custom_mark 列に足す。設定が無ければそのまま。"""
+    from stoppred.core import marks as MK
+    rules = MK.load_rules(root)
+    if not any(r.enabled for r in rules) or labels.empty:
+        return labels
+    keep = [c for c in ("direction", "code", "stop", "rank", "confidence") if c in pred.columns]
+    rows = labels.merge(pred[keep], on=["direction", "code"], how="left", suffixes=("", "_p"))
+    labels = labels.copy()
+    labels["custom_mark"] = MK.apply(rows.to_dict("records"), rules)
+    return labels
 
 
 def run_judge(target_date: date | str, strategy: str = "stop_next_day",
@@ -91,10 +107,13 @@ def run_judge(target_date: date | str, strategy: str = "stop_next_day",
     except StopPredError as e:
         ctx.exit_code, ctx.error = e.exit_code, e.to_status()
         if write:
+            from stoppred.api import _repair_prompts
+            _repair_prompts(ctx, raw_dir, t, root, out_root, error=ctx.error)
             write_all(ctx)
         return RunResult(e.exit_code, None, ctx)
 
     labels = st.label(pred, lab)
+    labels = add_custom_marks(root, pred, labels)
     ctx.prediction, ctx.labels = pred, labels
     missing = int((labels["mark"] == "－").sum())
     if missing:
@@ -105,3 +124,38 @@ def run_judge(target_date: date | str, strategy: str = "stop_next_day",
         append_history(history_path(strategy, root, history_dir), pred_t.isoformat(), ctx.trade_date,
                        pred, labels)
     return RunResult(ctx.exit_code, payload(ctx), ctx)
+
+
+def reapply_custom_marks(root: Path = ROOT, strategy: str = "stop_next_day",
+                         history_dir: str | Path | None = None) -> int:
+    """今のオリジナルの的中記号を、これまでの答え合わせ（out/*/<パターン>/judge.json と records.csv）に当て直す。
+    決まった記号（mark）は変えない。書き換えた銘柄の数を返す。"""
+    import json
+
+    from stoppred.core import marks as MK
+    root = Path(root)
+    rules = MK.load_rules(root)
+    found: dict[tuple[str, str, str], str] = {}
+    for p in sorted((root / "out").glob(f"*/{strategy}/judge.json")):
+        try:
+            d = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        day = p.parent.parent.name
+        for key, direction in (("stop_high", "up"), ("stop_low", "down")):
+            picks = d.get(key, []) or []
+            marks = MK.apply([{"direction": direction, **r} for r in picks], rules)
+            for r, m in zip(picks, marks):
+                r["custom_mark"] = m
+                found[(day, direction, str(r.get("code", "")))] = m
+        tmp = p.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(d, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        tmp.replace(p)
+    hp = history_path(strategy, root, history_dir)
+    if hp.exists() and found:
+        h = pd.read_csv(hp, dtype={"code": str, "date": str, "trade_date": str}, encoding="utf-8-sig")
+        keys = list(zip(h["date"].astype(str), h["direction"].astype(str), h["code"].astype(str)))
+        old = h["custom_mark"] if "custom_mark" in h else pd.Series([""] * len(h))
+        h["custom_mark"] = [found.get(k, o if isinstance(o, str) else "") for k, o in zip(keys, old)]
+        write_csv(h, hp)
+    return len(found)
