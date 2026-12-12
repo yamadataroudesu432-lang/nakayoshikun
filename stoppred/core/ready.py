@@ -60,14 +60,23 @@ def ready_state(raw_dir: str | Path, sources_path: str | Path | None = None, *,
     if (raw / COLLECT_FILE).exists():
         return False, f"collect が集めている途中（{marker} がまだ無い）"
     files = input_files(raw, marker)
+    from stoppred.core.unzip import pending_zips
+    waiting = pending_zips(raw)
+    if waiting:
+        return False, f"zip をまだ展開していない（{waiting[0]}）"
     if not files:
         return False, "ファイルがまだ無い"
     partial = [p.name for p in files if _is_partial(p.name)]
     if partial:
         return False, f"書き込み中のファイルがある（{partial[0]}）"
     settle = float(cfg.get("settle_sec", 60))
+    from stoppred.core.unzip import extracted_files
+    unzipped = extracted_files(raw)                      # zip から出したものは書き終わっている
+    own = [p for p in files if p.name not in unzipped and p.suffix.lower() != ".zip"]
+    if not own:
+        return True, "zip から展開したファイル（書き終わっている）"
     try:
-        newest = max(p.stat().st_mtime for p in files)
+        newest = max(p.stat().st_mtime for p in own)
     except OSError:
         return False, "ファイルを確かめられない（書き込み中）"
     age = (time.time() if now is None else now) - newest

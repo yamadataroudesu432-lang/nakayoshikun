@@ -72,6 +72,8 @@ class Inventory:
     ignored: list[FileInfo]                           # [ignore] に当たった
     warnings: list[str] = field(default_factory=list)
     candidates: dict[str, list[FileInfo]] = field(default_factory=dict)   # 1本に絞る前の候補（日付で選び直す用）
+    zip_lines: list[str] = field(default_factory=list)  # zip を展開した・展開できなかった記録（core/unzip.py）
+    empty: list[FileInfo] = field(default_factory=list)  # 0 バイトのファイル（読まない）
 
     def get(self, logical: str) -> list[FileInfo]:
         return self.files.get(logical, [])
@@ -97,7 +99,12 @@ class Inventory:
         for dropped, kept in self.duplicates:
             lines.append(f"・重複のため不使用 {dropped.name}（{kept.name} と md5 一致）")
         for f in self.unmatched:
-            lines.append(f"・未使用 {f.name}")
+            lines.append(f"・未使用 {f.name}（どの入力の名前にも当たらない。config/sources.toml の patterns）")
+        for f in self.ignored:
+            lines.append(f"・無視リスト {f.name}（config/sources.toml の [ignore]）")
+        for f in self.empty:
+            lines.append(f"✗ 空のファイル {f.name}（0 バイト。取り直す）")
+        lines += self.zip_lines
         return lines
 
 
@@ -141,6 +148,8 @@ def discover(raw_dir: str | Path, sources_path: str | Path = DEFAULT_SOURCES, *,
     marker = cfg.get("ready_marker", "_READY")
     if not raw.is_dir():
         raise MissingInputError(f"入力フォルダがありません: {raw}")
+    from stoppred.core.unzip import unpack_dir
+    zrep = unpack_dir(raw)                    # zip で届いたものは先に展開する（同じ zip は二度展開しない）
     if require_ready:
         ok, why = ready_state(raw, sources_path)
         if not ok:
@@ -149,8 +158,10 @@ def discover(raw_dir: str | Path, sources_path: str | Path = DEFAULT_SOURCES, *,
     ignore_patterns = list(cfg.get("ignore", {}).get("patterns", []))
     all_files = sorted(p for p in raw.iterdir() if p.is_file() and p.name != marker
                        and not p.name.startswith(".") and p.name not in _NOT_INPUT
-                       and not _is_partial(p.name))
+                       and not _is_partial(p.name) and p.suffix.lower() != ".zip")
     infos = [FileInfo(p, md5_of(p), p.stat().st_size, p.stat().st_mtime) for p in all_files]
+    empty = [f for f in infos if f.size == 0]               # 0 バイトは読まずに報告する（黙って飛ばさない）
+    infos = [f for f in infos if f.size > 0]
 
     # md5 重複排除：同じ中身は1本だけ（名前の短い方を残す＝決定的）。
     # 論理名ごとに行う。全体で行うと、別の種類のファイルと中身が偶然同じとき（11/19 の実例:
@@ -174,7 +185,10 @@ def discover(raw_dir: str | Path, sources_path: str | Path = DEFAULT_SOURCES, *,
     candidates: dict[str, list[FileInfo]] = {}
     used: set[Path] = set()
     ignored: list[FileInfo] = []
-    warnings: list[str] = []
+    warnings: list[str] = [f"空のファイル（0 バイト）なので読まない: {f.name}" for f in empty]
+    warnings += [x.lstrip("✗ ") for x in zrep.lines() if x.startswith("✗")]
+    if zrep.waiting:
+        warnings += [f"zip をまだ展開できない: {x}" for x in zrep.waiting]
     pins = read_pins(raw) if pins is None else dict(pins)
     pinned: dict[str, FileInfo] = {}
     for k, name in pins.items():
@@ -219,4 +233,12 @@ def discover(raw_dir: str | Path, sources_path: str | Path = DEFAULT_SOURCES, *,
         used.update(f.path for f in candidates.get(k, chosen))
 
     unmatched = [fi for fi in unique if fi.path not in used]
-    return Inventory(raw, sources, files, duplicates, unmatched, ignored, warnings, candidates)
+    zip_lines = zrep.lines() + [f"・zip {r.get('zip')} は展開済み（{len(r.get('extracted', []))} 本）"
+                                for r in _zip_record(raw)]
+    return Inventory(raw, sources, files, duplicates, unmatched, ignored, warnings, candidates,
+                     zip_lines=list(dict.fromkeys(zip_lines)), empty=empty)
+
+
+def _zip_record(raw: Path) -> list[dict]:
+    from stoppred.core.unzip import _load_record
+    return [v for v in _load_record(raw).values() if isinstance(v, dict)]

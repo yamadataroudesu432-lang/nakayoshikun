@@ -157,5 +157,22 @@ def raw_root_of(root: str | Path) -> Path:
 
 
 def default_raw(root: str | Path, target: date) -> Path:
-    """ルートから見たその日の入力フォルダ（root/data/raw の下をどの書き方でも探す）。"""
-    return raw_dir_for(raw_root_of(root), target)
+    """ルートから見たその日の入力フォルダ（root/data/raw の下をどの書き方でも探す）。
+    data/raw の直下に zip（2026-12-08.zip・日付フォルダごとのまとめ zip）があれば先に展開する。"""
+    rr = raw_root_of(root)
+    try:
+        if any(p.suffix.lower() == ".zip" for p in rr.iterdir()):
+            from stoppred.core.unzip import unpack_root
+            unpack_root(rr)
+    except OSError:
+        pass
+    found = raw_dir_for(rr, target)
+    if not found.is_dir():
+        # 日付フォルダが無くても、データベース（core/store.py）にしまってあれば戻す
+        try:
+            from stoppred.core.store import db_path, restore_files
+            if db_path(root).exists():
+                restore_files(root, target, found)
+        except Exception:  # noqa: BLE001
+            pass
+    return found

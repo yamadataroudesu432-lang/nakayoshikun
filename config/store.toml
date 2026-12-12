@@ -1,0 +1,14 @@
+# 読み込んだデータを SQLite（1ファイルのデータベース。サーバー・インストール不要）にしまう設定（stoppred/core/store.py）。
+# 予想（predict）が入力を読み終えたときに、入力ファイル（zlib で圧縮）と読み取った表（日付・銘柄コードで引ける）を書き足す。
+# 今あるデータを入れる: python -m stoppred store import   中身を見る: python -m stoppred store stats
+# この PC だけ変えるなら config/store.local.toml に [store] を書く（git に入らない）。
+[store]
+enabled = true
+# データベースの場所（相対パスはこのフォルダから）
+path = "data/store/nakayoshi.sqlite"
+# 入力ファイルそのものを圧縮して入れる（data/raw の日付フォルダが無くなっても、ここから戻して読む）
+raw_files = true
+# 読み取った表（loaders の表と、予想に使った特徴量 features）を入れる
+tables = true
+# 圧縮の強さ 1（速い）〜 9（小さい）
+compress_level = 6

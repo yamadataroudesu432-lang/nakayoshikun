@@ -70,8 +70,10 @@ def run_predict(target_date: date | str, strategy: str = "stop_next_day",
                        out_dir=out_dir_for(t, strategy, root, out_root), outputs=outputs,
                        generated_at=now_iso(outputs["json"]["timezone"], now), root=root, force=force)
     try:
+        loaded: dict[str, Any] = {}
         fs = build(t, raw_dir, strategy=strategy, root=root, strict=strict,
-                   history_dir=history_dir, require_ready=require_ready, allow_missing=allow_missing)
+                   history_dir=history_dir, require_ready=require_ready, allow_missing=allow_missing,
+                   tables_out=loaded)
     except StopPredError as e:
         ctx.exit_code, ctx.error = e.exit_code, e.to_status()
         if write:
@@ -100,8 +102,22 @@ def run_predict(target_date: date | str, strategy: str = "stop_next_day",
         ctx.warnings.append("強制的に予想を出した（足りない入力は代用・_READY と信頼度の基準は見ない）")
     if write:
         _repair_prompts(ctx, raw_dir, t, root, out_root, gates=(fs.meta or {}).get("gates"))
+        ctx.warnings += _to_store(root, t, raw_dir, loaded, fs.table)
         write_all(ctx)
     return RunResult(ctx.exit_code, payload(ctx), ctx)
+
+
+def _to_store(root: Path, t: date, raw_dir, tables: dict[str, Any], features) -> list[str]:
+    """読み込んだ入力ファイルと表を SQLite（data/store/nakayoshi.sqlite）に入れる（core/store.py）。"""
+    from stoppred.core.ready import input_files
+    from stoppred.core.store import after_load
+    raw = Path(raw_dir) if raw_dir else default_raw(root, t)
+    files = [f for f in input_files(raw) if f.suffix.lower() != ".zip"]
+    try:
+        files = [f for f in files if f.stat().st_size > 0]
+    except OSError:
+        pass
+    return after_load(root, t, raw, tables, features, used_files=files)
 
 
 def _repair_prompts(ctx: WriteContext, raw_dir, t: date, root: Path, out_root, *,

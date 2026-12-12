@@ -148,10 +148,13 @@ class Watcher:
             return did
         today = self.now().date()
         first = today - timedelta(days=int(self.cfg.get("days_back", 0)))
-        for d, paths in sorted(scan_date_dirs(self.root / "data" / "raw", ref=today).items()):
+        raw_root = self.root / "data" / "raw"
+        self._unzip(raw_root, root=True)                   # data/raw の直下の zip（日付の名前・まとめ）を先に出す
+        for d, paths in sorted(scan_date_dirs(raw_root, ref=today).items()):
             if d < first:
                 continue
             p = pick_dir(paths, d)
+            self._unzip(p)
             st = self.days.get(d)
             if st is None or st.path != p:
                 st = self.days[d] = DayState(p)
@@ -177,6 +180,20 @@ class Watcher:
             if self.stopped:
                 break
         return did
+
+    def _unzip(self, folder: Path, *, root: bool = False) -> None:
+        """zip があるときだけ展開する（無ければフォルダの一覧を見るだけ）。"""
+        from stoppred.core.unzip import pending_zips, unpack_dir, unpack_root
+        if not pending_zips(folder):
+            return
+        try:
+            rep = unpack_root(folder) if root else unpack_dir(folder)
+        except Exception as e:  # noqa: BLE001
+            self.log(f"✗ zip を展開できない {folder}: {type(e).__name__}: {e}")
+            return
+        for line in rep.lines():
+            if not line.startswith("・zip 待つ"):
+                self.log(line)
 
     # ------------------------------------------------------------------ 設定・トリガー
     def reload_control(self) -> None:

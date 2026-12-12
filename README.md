@@ -114,6 +114,20 @@ setup（1章）が終わったときにも自動で開く。中身は `python -m
 抽出ロイド君とつながず手でファイルを置く場合は、`data/raw/<予想する日>/` に置くだけでよい（`_READY` はもう要らない。collect も要らない）。
 書きかけのファイル（`.tmp`・`.crdownload` など）が無く、最後の変更から `config/sources.toml` の `settle_sec`（既定60秒）たてば読む。前と同じく `_READY` を置いたらすぐ読む。`_READY` を待つ前のやり方に戻すなら `ready_mode = "marker"`。
 
+### zip のまま置く
+
+届いた zip は展開しないで置けばよい（`stoppred/core/unzip.py`）。日付フォルダの中の zip はそのフォルダへ、`data/raw/2026-12-08.zip`（`12月8日.zip` なども）はその名前のフォルダへ、日付フォルダごとのまとめ zip は中の日付フォルダへ出す。日本語名（cp932・UTF-8）・zip の中の zip（3段まで）を読み、フォルダの外を指す名前・パスワード付き・大きすぎるものは出さずに理由を残す。元の zip は消さず、展開した記録は `.zips.json`（同じ zip は二度展開しない）。コピー中の zip は `settle_sec` 待ってから。
+
+読み込みは細部まで: タブ区切り・UTF-16 の CSV、`.ods`（odfpy があれば）を読み、0 バイトのファイル・どの入力にも当たらないファイル・無視リスト・zip で出せなかったものを `run.log` の入力一覧に1つずつ出す。
+
+### 読み込んだデータは SQLite にしまう（`python -m stoppred store`）
+
+predict が入力を読み終えるたびに、`data/store/nakayoshi.sqlite`（SQLite。標準の sqlite3 だけで、サーバー・インストール不要）に書き足す（`stoppred/core/store.py`、設定は `config/store.toml`）。
+- `files`: 入力ファイルそのもの（zlib 圧縮・md5 つき。同じものは二度入れない）。`data/raw` の日付フォルダが無ければ、読む前にここから戻す（md5 を確かめる）。
+- `t_<表>`: loaders の表と、予想に使った特徴量 `t_features`。`_date`・`code` に索引。日付ごとに入れ替えるので増え続けない。`loads` にどの日のどの表を何行入れたか。
+- 今あるデータを入れる `store import [--from --to]`・中身 `store stats`・フォルダに戻す `store restore --date D [--dest DIR]`。
+- 入れられなくても予想は止めない（警告に出る）。テストでは環境変数 `NAKAYOSHI_STORE=0` で止めている。
+
 ### 自動読み込み（`python -m stoppred watch`）
 
 `data/raw` を見張り、ファイルが入って書き終わったら、`config/watch.toml` の `level` まで自動で進める。setup.bat が「仲良し君 自動読み込み」をログオン時に起動するよう登録する（ログは `out/watch.log`、日付ごとの様子は `out/<日付>/watch.json`）。
