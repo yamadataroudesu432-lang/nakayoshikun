@@ -14,7 +14,7 @@ core/datefmt.py）を interval_sec ごとに見て、ファイルが書き終わ
 
 トリガー（config/control.toml の [trigger]。メイン画面の「設定」→「トリガー」で切り替え、保存すると次の見回りで読み直す）:
   on_file   ファイルが入った時（上の流れ）。false ならフォルダを見ない
-  on_time   時間設定の時間になった時。times の時刻に（time_collect なら ① 入力を集めてから）今日の予想を出す。
+  on_time   時間設定の時間になった時。times の時刻に（time_collect なら ① データを取り込んでから）今日の予想を出す。
             動いた時刻は out/<日付>/trigger.json に残し、見張り役を起動し直しても同じ時刻で二度動かない
 分析の中断: out/monitor/stop.request が置かれたら、流している子のプロセスを止め、その日のこのファイルの組では流し直さない。
 状況モニター: out/monitor/watch.json（今の状態）と events.jsonl（stoppred/monitor.py）。
@@ -264,7 +264,7 @@ class Watcher:
         t = self.control["trigger"]
         send = bool(t.get("time_notify"))
         strategies = list(self.cfg.get("strategies") or ["stop_next_day"])
-        steps = (["入力を集める"] if t.get("time_collect", True) else []) + [f"予想（{s}）" for s in strategies]
+        steps = (["予想用のデータを取り込む"] if t.get("time_collect", True) else []) + [f"予想（{s}）" for s in strategies]
         title = f"時刻トリガー {trigger_at}"
         self.monitor.job_start(title, trigger="time", kind="predict", date=d.isoformat(), steps=steps)
         codes: list[tuple[str, int]] = []
@@ -276,7 +276,7 @@ class Watcher:
             codes.append((steps[i], code))
             self.monitor.step_done(steps[i], code)
             i += 1
-            self.log(f"{d}: ① 入力を集めた（終了コード {code}）")
+            self.log(f"{d}: ① データを取り込んだ（終了コード {code}）")
             did.append(f"collect {d} {code}")
         raw = None
         try:

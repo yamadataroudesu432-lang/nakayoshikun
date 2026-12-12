@@ -44,7 +44,7 @@ class Task:
 
 TASKS = (
     Task("predict", "仲良し君 予想", "daily_predict", tuple(WEEKDAYS),
-         "抽出ロイド君の取得記録から入力を集めて翌営業日のストップ高安を予想する（collect → predict）"),
+         "抽出ロイド君の取得記録からデータを取り込んで翌営業日のストップ高安を予想する（collect → predict）"),
     Task("judge", "仲良し君 答え合わせ", "daily_judge", tuple(WEEKDAYS),
          "大引け後の4本値を集めて答え合わせする（collect --for judge → judge）"),
     Task("calibrate", "仲良し君 較正", "weekly_calibrate", ("Saturday",),

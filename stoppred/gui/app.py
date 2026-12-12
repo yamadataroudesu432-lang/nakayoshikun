@@ -583,11 +583,11 @@ class App:
             self.buttons.append(b)
 
         ttk.Label(lf, text="朝", font=self.fonts["bold"]).grid(row=0, column=0, sticky="w", padx=(0, 4))
-        btn(0, 1, "① 入力を集める", "collect")
+        btn(0, 1, "① 予想用のデータを取り込む", "collect")
         btn(0, 2, "② 予想する", "predict")
         btn(0, 3, "朝の処理をまとめて（①→②）", "morning", "Big.TButton")
         ttk.Label(lf, text="夜", font=self.fonts["bold"]).grid(row=1, column=0, sticky="w", padx=(0, 4))
-        btn(1, 1, "③ 答え合わせの入力を集める", "collect_judge")
+        btn(1, 1, "③ 答え合わせ用のデータを取り込む", "collect_judge")
         btn(1, 2, "④ 答え合わせ", "judge")
         btn(1, 3, "夜の処理をまとめて（③→④）", "evening", "Big.TButton")
         ttk.Label(lf, text="保守", font=self.fonts["bold"]).grid(row=2, column=0, sticky="w", padx=(0, 4))
@@ -1145,7 +1145,7 @@ class App:
         subst = bool(v["subs"]) or (not r.can_predict)
         if not r.exists:
             self.lv_conf.configure(text="信用度 －", fg=DIM_FG)
-            lines.append("入力フォルダがまだ無い。「① 入力を集める」か「朝の処理をまとめて」で作る")
+            lines.append("入力フォルダがまだ無い。「① 予想用のデータを取り込む」か「朝の処理をまとめて」で作る")
         elif v["actual"]:
             self.lv_conf.configure(text=f"この日の予想の信用度 {S.pct(conf)}" + ("（代用あり）" if v["subs"] else ""),
                                    fg=color)
@@ -1358,7 +1358,7 @@ class App:
     def _cards(self, raw: S.RawState, out: S.OutState) -> None:
         # 入力データ
         if not raw.exists:
-            self.card_raw.set("－ まだ無い", DIM_FG, "朝の「① 入力を集める」で抽出ロイド君の取得から作る。"
+            self.card_raw.set("－ まだ無い", DIM_FG, "朝の「① 予想用のデータを取り込む」で抽出ロイド君の取得から作る。"
                                                   "手で置くときは最後に _READY を置く")
         else:
             lines = [f"{raw.n_files} ファイル・最終更新 {S.mtime_str(raw.latest)}"]
@@ -1724,7 +1724,7 @@ class App:
         if not raw.exists:
             lines.append("  まだ無い")
         elif not raw.collect:
-            lines.append("  collect.json が無い（手で置いたフォルダか、まだ「① 入力を集める」を流していない）")
+            lines.append("  collect.json が無い（手で置いたフォルダか、まだ「① 予想用のデータを取り込む」を流していない）")
         for title, c in (("予想用（collect.json）", raw.collect), ("答え合わせ用（collect_judge.json）", raw.collect_judge)):
             if not c:
                 continue

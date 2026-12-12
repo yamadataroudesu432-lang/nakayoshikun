@@ -374,7 +374,7 @@ class Inspection:
         for w in self.warnings:
             out.append(f"⚠ {w}")
         if self.manifests:
-            out.append("→ 必須がそろっていれば「① 入力を集める」（collect）で data/raw/<日付>/ に取り込めます"
+            out.append("→ 必須がそろっていれば「① 予想用のデータを取り込む」（collect）で data/raw/<日付>/ に取り込めます"
                        if not self.missing_required else
                        "→ 必須の一部が直近の取得に無い: " + "・".join(self.missing_required))
         return out

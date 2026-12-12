@@ -181,7 +181,7 @@ def assess(raw_dir: str | Path, target_date: date, root: str | Path, *, cal=None
         rows = [InputRow(k, info[k].get("label", k), sources[k].required, "missing", info=info[k]) for k in shown]
         sc = score({r.logical: r.status for r in rows}, {k: sources[k].required for k in shown}, info, False)
         return Readiness(target_date, trade, raw, False, False, rows, sc["coverage"], 0.0, 0, LEVEL_TEXT[0],
-                         False, False, note="入力フォルダがまだ無い（① 入力を集める）")
+                         False, False, note="入力フォルダがまだ無い（① 予想用のデータを取り込む）")
     try:
         inv = discover(raw, root / "config" / "sources.toml", require_ready=False)
     except Exception as e:  # noqa: BLE001

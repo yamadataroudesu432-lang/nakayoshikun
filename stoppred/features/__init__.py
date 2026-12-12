@@ -61,7 +61,7 @@ def build(target_date: date | str, raw_dir: str | Path | None = None, *,
     tables, ctx = load_all(inv, t, calendar=cal, history=hist, config_dir=config_dir,
                            layout_dir=config_dir / "layouts", allow_missing=allow_missing)
     if no_ready:
-        ctx.warnings.append("_READY が無く書き終わりも確かめられない（入力を集め終わっていない）まま、今あるファイルで予想した")
+        ctx.warnings.append("_READY が無く書き終わりも確かめられない（データを取り込み終わっていない）まま、今あるファイルで予想した")
         ctx.gate("ready", "warn", "_READY なし・書き込み中（代用して予想）")
     cfg = ctx.cfg
     kw = load_toml("material_keywords.toml", config_dir)

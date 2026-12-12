@@ -428,10 +428,10 @@ dl.gl dt{border-bottom:0;padding-bottom:0}
 <span id="ms-buttons"></span><h2 id="gui-buttons">ボタンと流れるコマンド</h2>
 <p>T は画面で選んでいる日付です。「まとめて」は毎日の自動実行のスクリプト（<a href="#automation">自動実行を設定する</a>）と同じ並びで流します。</p>
 <div class="tw"><table class="stack"><thead><tr><th style="min-width:12em">ボタン</th><th>流れるコマンド</th></tr></thead><tbody>
-  <tr><td class="k">① 入力を集める</td><td><code>collect --date T</code></td></tr>
+  <tr><td class="k">① 予想用のデータを取り込む</td><td><code>collect --date T</code></td></tr>
   <tr><td class="k">② 予想する</td><td><code>predict --date T --strategy &lt;選んだパターン&gt;</code></td></tr>
   <tr><td class="k">朝の処理をまとめて</td><td><code>calendar --quiet</code> → <code>collect --date T</code> → 毎日のパターンごとに <code>predict</code></td></tr>
-  <tr><td class="k">③ 答え合わせの入力を集める</td><td><code>collect --date T --for judge</code></td></tr>
+  <tr><td class="k">③ 答え合わせ用のデータを取り込む</td><td><code>collect --date T --for judge</code></td></tr>
   <tr><td class="k">④ 答え合わせ</td><td><code>judge</code>。1週間保有は T の予想を5営業日目、長期目線は60営業日目の終値で答え合わせする</td></tr>
   <tr><td class="k">夜の処理をまとめて</td><td><code>collect --for judge</code> → 毎日のパターンごとに <code>judge --skip-missing</code></td></tr>
   <tr><td class="k">保守</td><td>運用チェック <code>doctor</code>（<a href="#doctor">運用チェック</a>）・較正 <code>calibrate</code>・休場日カレンダー更新 <code>calendar</code>・入力の検査 <code>check-layout</code>・セットアップ <code>setup --no-open</code>（「ツール」メニューには、カレンダーの作り直し・確認、直近20営業日のバックテスト <code>backtest</code>、自動実行を消す <code>setup --unschedule</code> もある）</td></tr>
@@ -500,7 +500,7 @@ python -m stoppred judge --date 2026-12-08</pre></div>
 </tbody></table></div>
 <div class="note"><b class="k">注:</b>信用度は当たる確率ではありません。「全部そろったときと同じ20銘柄がどれだけ残るか」の目安です。</div>
 <div class="cb" data-lab="shell"><pre>python -m stoppred readiness --date 2026-12-04
-2026-12-04 の入力（data/raw/2026-12-04）: レベル 2/5（代用あり・信用度 40〜70%）・集まり具合 76%・信用度 48%　※ _READY が無い（入力を集め終わっていない）
+2026-12-04 の入力（data/raw/2026-12-04）: レベル 2/5（代用あり・信用度 40〜70%）・集まり具合 76%・信用度 48%　※ _READY が無い（データを取り込み終わっていない）
   ✗ 夜間PTS（Japannext FSA四本値_夜）（必須）: 別の日のファイルしか無い — 相場日 12/03 の分が無い（あるのは 12/02）
       取得元: ジャパンネクスト証券（Japannext PTS）  https://www.japannext.co.jp/pub_data/fsa_daily_reports/jnx_daily_stock_quotation_NGHT_2026-12-03.csv
       ファイル名: pts_Japannext_2026-12-03_FSA四本値_夜.csv

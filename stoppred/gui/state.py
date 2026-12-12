@@ -575,7 +575,7 @@ def build_job(kind: str, d: date, strategy: str, opts: Options, *, root: Path,
         return Step(label, ("predict", "--date", ds, "--strategy", st, *strict, *allow, *dry))
 
     def collect(purpose: str) -> Step:
-        label = "入力を集める" if purpose == "predict" else "答え合わせの入力を集める"
+        label = "予想用のデータを取り込む" if purpose == "predict" else "答え合わせ用のデータを取り込む"
         extra = ("--for", "judge") if purpose == "judge" else ()
         return Step(label, ("collect", "--date", ds, *extra, *wait, *force, *dry))
 
@@ -640,9 +640,9 @@ def build_job(kind: str, d: date, strategy: str, opts: Options, *, root: Path,
 
 
 JOB_TITLES = {
-    "collect": "入力を集める",
+    "collect": "予想用のデータを取り込む",
     "predict": "予想する",
-    "collect_judge": "答え合わせの入力を集める",
+    "collect_judge": "答え合わせ用のデータを取り込む",
     "judge": "答え合わせ",
     "morning": "朝の処理をまとめて",
     "evening": "夜の処理をまとめて",
@@ -914,7 +914,7 @@ HELP: dict[str, str] = {
                        "結果は out/日付/urls.md。ファイルそのものは落とさない（軽い）。",
     "btn.url_extract": "取得できなかった URL の一括抽出: 取れなかった分のモードを抽出ロイド君にまとめて流させ、集め直す。"
                        "予想用は予想日の 8:30 まで、答え合わせ用は 15:30 以降だけ（答えが混ざるのを防ぐ）。",
-    "btn.extract": "抽出ロイド君の抽出: 抽出ロイド君の cli.py を1回流し、終わったら「① 入力を集める」。"
+    "btn.extract": "抽出ロイド君の抽出: 抽出ロイド君の cli.py を1回流し、終わったら「① 予想用のデータを取り込む」。"
                    "モードは「設定」→「オプション機能」（空なら 15:30 より後は batch_stop、前は batch_stop_pre）。",
     "btn.image_columns": "画像の列を選ぶ: 提供スペース（画像）に出す列を決まった一覧から選んで並べる（「設定」→「画像の列」）。"
                          "見本と predict.json・judge.json の image に入り、erume が画像を作るときに読む。",

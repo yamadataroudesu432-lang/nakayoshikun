@@ -56,7 +56,7 @@ def ready_state(raw_dir: str | Path, sources_path: str | Path | None = None, *,
     if not raw.is_dir():
         return False, "入力フォルダが無い"
     if str(cfg.get("ready_mode", "auto")).lower() == "marker":
-        return False, f"{marker} が無い（入力を集め終わっていない）"
+        return False, f"{marker} が無い（データを取り込み終わっていない）"
     if (raw / COLLECT_FILE).exists():
         return False, f"collect が集めている途中（{marker} がまだ無い）"
     files = input_files(raw, marker)

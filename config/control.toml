@@ -14,7 +14,7 @@ on_button = true
 # ③ 時間設定の時間になった時: times の時刻に予想する（自動読み込み watch が時計を見る。タスク スケジューラは増やさない）
 on_time = false
 times = ["08:00"]
-# 時刻トリガーで予想する前に「① 入力を集める」（collect）を流す
+# 時刻トリガーで予想する前に「① 予想用のデータを取り込む」（collect）を流す
 time_collect = true
 # 休場日は時刻トリガーを動かさない
 time_business_days_only = true
@@ -43,7 +43,7 @@ notify = false
 # 抽出ロイド君の抽出ボタンで流すモード（空なら時刻で決める: 15:30〜翌 8:30 は predict_mode、それ以外は judge_mode。
 # どちらも config/collect.toml の [auto_extract]）
 mode = ""
-# 抽出が終わったら「① 入力を集める」を流す
+# 抽出が終わったら「① 予想用のデータを取り込む」を流す
 collect_after = true
 
 [urls]

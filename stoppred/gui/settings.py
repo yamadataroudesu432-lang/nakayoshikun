@@ -62,7 +62,7 @@ class SettingsWindow:
         ttk.Button(bar, text="閉じる", command=self.close).pack(side="right")
         ttk.Button(bar, text="保存", command=self.save).pack(side="right", padx=4)
         if run_collect:
-            ttk.Button(bar, text="保存して今すぐ取り込む（① 入力を集める）",
+            ttk.Button(bar, text="保存して今すぐ取り込む（① 予想用のデータを取り込む）",
                        command=self.save_and_collect).pack(side="right", padx=4)
         self.status = ttk.Label(bar, text="", foreground="#6B6B6B")
         self.status.pack(side="left")
@@ -85,7 +85,7 @@ class SettingsWindow:
         self.use_var = tk.BooleanVar(value=True)
         self.auto_var = tk.BooleanVar(value=False)
         self.path_var = tk.StringVar()
-        ttk.Checkbutton(f, text="抽出ロイド君のデータを使う（① 入力を集める・毎朝夕の自動実行で取り込む）",
+        ttk.Checkbutton(f, text="抽出ロイド君のデータを使う（① 予想用のデータを取り込む・毎朝夕の自動実行で取り込む）",
                         variable=self.use_var, command=self._sync).grid(row=0, column=0, columnspan=4, sticky="w")
         ttk.Label(f, text="外すと collect は何もしません（data/raw/<日付>/ に手でファイルを置く運用）。",
                   foreground="#6B6B6B").grid(row=1, column=0, columnspan=4, sticky="w", padx=(22, 0))
@@ -159,7 +159,7 @@ class SettingsWindow:
         self.tr_times_entry = ttk.Entry(f, textvariable=self.tr_times, width=30)
         self.tr_times_entry.grid(row=6, column=1, sticky="w", padx=4)
         self.tr_sub = [
-            ttk.Checkbutton(f, text="予想の前に「① 入力を集める」を流す", variable=self.tr_collect),
+            ttk.Checkbutton(f, text="予想の前に「① 予想用のデータを取り込む」を流す", variable=self.tr_collect),
             ttk.Checkbutton(f, text="休場日は動かさない", variable=self.tr_bizday),
             ttk.Checkbutton(f, text="予想を出したら erume にすぐ伝える（config/outputs.toml の [notify] の送り先）",
                             variable=self.tr_notify),
@@ -234,7 +234,7 @@ class SettingsWindow:
         ttk.Combobox(f, textvariable=self.ext_mode, width=22,
                      values=["", "batch_stop_pre", "batch_stop"]).grid(row=r + 1, column=1, sticky="w", pady=(8, 0))
         self.ext_collect = tk.BooleanVar()
-        ttk.Checkbutton(f, text="抽出が終わったら「① 入力を集める」", variable=self.ext_collect).grid(
+        ttk.Checkbutton(f, text="抽出が終わったら「① 予想用のデータを取り込む」", variable=self.ext_collect).grid(
             row=r + 1, column=2, columnspan=2, sticky="w", pady=(8, 0))
         ttk.Label(f, text="いらないデータの削除（0 = 消さない。押すと先に一覧を出して確かめます）",
                   font=self.fonts.get("bold")).grid(row=r + 2, column=0, columnspan=4, sticky="w", pady=(14, 0))
