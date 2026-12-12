@@ -10,6 +10,12 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
+@pytest.fixture(autouse=True)
+def _no_store_in_repo(monkeypatch):
+    """予想のテストがこのリポジトリの data/store にデータベースを作らないように（tests/test_store.py は自分で戻す）。"""
+    monkeypatch.setenv("NAKAYOSHI_STORE", "0")
+
+
 @pytest.fixture
 def synth_raw(tmp_path):
     from synth import make_raw

@@ -234,6 +234,21 @@ pre{background:var(--well);padding:10px 14px;border-radius:8px;overflow:auto;fon
   <div class="note"><b>ヒント</b><code>.ods</code>（LibreOffice）は、パソコンに odfpy が入っていれば読みます。入っていないときは「Excel で .xlsx に保存し直す」と理由を書いて止まります。</div>
 </section>
 
+<section id="store-sql" data-title="読み込んだデータはデータベース（SQL）にしまう" data-new>
+  <h2>読み込んだデータはデータベース（SQL）にしまう</h2>
+  <p>予想のためにデータを読み込むたびに、仲良し君は読み込んだものを <code>data\store\nakayoshi.sqlite</code> という1つのファイル（SQLite のデータベース）にしまいます。サーバーやインストールは要りません。</p>
+  <ul>
+    <li><b>入力ファイルそのもの</b>を圧縮して入れます。CSV はだいたい数分の1の大きさになります。<code>data\raw</code> の日付フォルダを消してしまっても、予想するときにここから元に戻して読みます。</li>
+    <li><b>読み取った表</b>（株価・値幅・PTS・空売り規制など、それと予想に使った特徴量）を入れます。日付と銘柄コードですぐ引けます。</li>
+    <li>同じファイルを二度入れることはなく、同じ日の表は入れ替えるので、何度予想し直しても増え続けません。</li>
+  </ul>
+  <h3>今までのデータも入れる</h3>
+  <p>コマンドプロンプトで仲良し君のフォルダを開き、次を1回流すと、今ある <code>data\raw</code> の日付フォルダを全部入れます（日数が多いと数分かかります）。</p>
+  <pre>.venv\Scripts\python -m stoppred store import</pre>
+  <p>中身の確認は <code>python -m stoppred store stats</code>、1日分をフォルダに戻すのは <code>python -m stoppred store restore --date 2026-12-08</code> です。</p>
+  <div class="note"><b>ヒント</b>しまいたくないときは <code>config\store.toml</code> の <code>enabled = false</code>。</div>
+</section>
+
 <section id="auto-level" data-title="自動読み込みとレベル 1〜3" data-new>
   <h2>自動読み込みとレベル 1〜3</h2>
   <p>「自動読み込み」は、<code>data\raw</code> にデータが入ったのを見つけて、すぐに分析・予想するしくみです。6:00 の自動実行を待ちません。PC にサインインすると自動で動き始め、裏で静かに動くので PC は重くなりません。</p>
@@ -395,6 +410,7 @@ pre{background:var(--well);padding:10px 14px;border-radius:8px;overflow:auto;fon
     <tr><td>毎日の自動実行の時刻</td><td><code>setup.toml</code>（変えたら <code>setup.bat</code> をもう一度）</td></tr>
     <tr><td>メイン画面の初めの状態（代用の印・画像のフォルダ）</td><td><code>gui.toml</code></td></tr>
     <tr><td>_READY を待つか・書き終わりの待ち時間</td><td><code>sources.toml</code> の <code>ready_mode</code>・<code>settle_sec</code></td></tr>
+    <tr><td>読み込んだデータをデータベースにしまうか・場所・圧縮の強さ</td><td><code>store.toml</code>（<a href="#store-sql">データベース（SQL）</a>）</td></tr>
   </table>
   <div class="warn"><b>書き換えるときの注意</b>「<code>=</code>」の左側の名前や <code>[ ]</code> の行は消さないでください。文字は <code>"</code> で囲み、数字と true / false はそのまま書きます。保存はメモ帳の「上書き保存」で大丈夫です。</div>
 </section>

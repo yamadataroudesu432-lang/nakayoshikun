@@ -238,6 +238,15 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--model", default=None, help="使うモデル名（空なら最初のモデル）")
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
+    p = sub.add_parser("store", help="読み込んだデータの SQLite（data/store/nakayoshi.sqlite）: import=今あるデータを入れる"
+                                     "／stats=中身／restore=日付フォルダに戻す")
+    p.add_argument("action", choices=["import", "stats", "restore"])
+    p.add_argument("--from", dest="start", default=None, help="import の始めの日")
+    p.add_argument("--to", dest="end", default=None, help="import の終わりの日")
+    p.add_argument("--date", default=None, help="restore する日")
+    p.add_argument("--dest", default=None, help="restore 先（既定は data/raw/<日付>/）")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+
     p = sub.add_parser("check-layout", help="抽出roid君の新しい出力を本番の前に検査する")
     p.add_argument("--raw", required=True)
     p.add_argument("--date", default=None, help="予想する日（既定はフォルダ名）")
@@ -452,6 +461,31 @@ def cmd_extractor(args) -> int:
         return _extract_run(args)
     from stoppred.extractor import cli
     return cli(args, _root(args))
+
+
+def cmd_store(args) -> int:
+    from stoppred.core import store
+    from stoppred.core.calendar import to_date
+    root = _root(args)
+    if args.action == "import":
+        n = store.import_all(root, start=to_date(args.start) if args.start else None,
+                             end=to_date(args.end) if args.end else None)
+        print(f"{n} 日分を入れた")
+        for line in store.stats(root):
+            print(line)
+        return 0
+    if args.action == "stats":
+        for line in store.stats(root):
+            print(line)
+        return 0
+    if not args.date:
+        print("✗ restore には --date が要る", file=sys.stderr)
+        return 1
+    t = to_date(args.date)
+    dest = Path(args.dest) if args.dest else root / "data" / "raw" / t.isoformat()
+    got = store.restore_files(root, t, dest)
+    print(f"{len(got)} 本を {dest} に戻した" if got else f"{t} の分はデータベースに無い")
+    return 0 if got else 1
 
 
 def cmd_watch(args) -> int:
@@ -670,7 +704,7 @@ def cmd_export(args) -> int:
 COMMANDS = {"predict": cmd_predict, "readiness": cmd_readiness, "judge": cmd_judge, "backtest": cmd_backtest,
             "calibrate": cmd_calibrate, "check-layout": cmd_check_layout, "collect": cmd_collect,
             "calendar": cmd_calendar, "setup": cmd_setup, "gui": cmd_gui, "doctor": cmd_doctor,
-            "extractor": cmd_extractor, "watch": cmd_watch, "diagnose": cmd_diagnose, "export": cmd_export,
+            "extractor": cmd_extractor, "watch": cmd_watch, "store": cmd_store, "diagnose": cmd_diagnose, "export": cmd_export,
             "calendar-html": cmd_calendar_html, "stop": cmd_stop,
             "cleanup": cmd_cleanup, "urls": cmd_urls, "factcheck": cmd_factcheck,
             "image": cmd_image, "fonts": cmd_fonts, "scout": cmd_scout, "ai": cmd_ai}

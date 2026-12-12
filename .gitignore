@@ -5,6 +5,7 @@ __pycache__/
 /out/
 /data/raw/
 /data/history/
+/data/store/
 !/data/raw/.gitkeep
 !/data/history/.gitkeep
 /.venv/
@@ -20,3 +21,4 @@ __pycache__/
 /config/ai.local.toml
 /logs/*
 !/logs/README.txt
+/config/store.local.toml

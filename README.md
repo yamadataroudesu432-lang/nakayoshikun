@@ -120,6 +120,14 @@ setup（1章）が終わったときにも自動で開く。中身は `python -m
 
 読み込みは細部まで: タブ区切り・UTF-16 の CSV、`.ods`（odfpy があれば）を読み、0 バイトのファイル・どの入力にも当たらないファイル・無視リスト・zip で出せなかったものを `run.log` の入力一覧に1つずつ出す。
 
+### 読み込んだデータは SQLite にしまう（`python -m stoppred store`）
+
+predict が入力を読み終えるたびに、`data/store/nakayoshi.sqlite`（SQLite。標準の sqlite3 だけで、サーバー・インストール不要）に書き足す（`stoppred/core/store.py`、設定は `config/store.toml`）。
+- `files`: 入力ファイルそのもの（zlib 圧縮・md5 つき。同じものは二度入れない）。`data/raw` の日付フォルダが無ければ、読む前にここから戻す（md5 を確かめる）。
+- `t_<表>`: loaders の表と、予想に使った特徴量 `t_features`。`_date`・`code` に索引。日付ごとに入れ替えるので増え続けない。`loads` にどの日のどの表を何行入れたか。
+- 今あるデータを入れる `store import [--from --to]`・中身 `store stats`・フォルダに戻す `store restore --date D [--dest DIR]`。
+- 入れられなくても予想は止めない（警告に出る）。テストでは環境変数 `NAKAYOSHI_STORE=0` で止めている。
+
 ### 自動読み込み（`python -m stoppred watch`）
 
 `data/raw` を見張り、ファイルが入って書き終わったら、`config/watch.toml` の `level` まで自動で進める。setup.bat が「仲良し君 自動読み込み」をログオン時に起動するよう登録する（ログは `out/watch.log`、日付ごとの様子は `out/<日付>/watch.json`）。

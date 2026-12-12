@@ -166,4 +166,13 @@ def default_raw(root: str | Path, target: date) -> Path:
             unpack_root(rr)
     except OSError:
         pass
-    return raw_dir_for(rr, target)
+    found = raw_dir_for(rr, target)
+    if not found.is_dir():
+        # 日付フォルダが無くても、データベース（core/store.py）にしまってあれば戻す
+        try:
+            from stoppred.core.store import db_path, restore_files
+            if db_path(root).exists():
+                restore_files(root, target, found)
+        except Exception:  # noqa: BLE001
+            pass
+    return found
