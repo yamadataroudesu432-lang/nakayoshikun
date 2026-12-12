@@ -13,7 +13,8 @@ done_on_few_candidates = true
 min_confidence = 0
 
 [judge]
-formats = ["json", "xlsx", "log", "status"]
+# factcheck = 結果配信のファクトチェック（config/control.toml の [factcheck]）。status より前に置く
+formats = ["json", "xlsx", "log", "factcheck", "status"]
 
 [files]
 predict_json = "predict.json"

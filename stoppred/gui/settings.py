@@ -7,7 +7,14 @@
   - 出力を調べる（取得記録・データのフォルダ・予想に使う入力の揃い具合）
   - 保存（config/collect.local.toml。この PC だけの設定で、次に開いたときも同じ状態になる）
 
+タブ「トリガー」「オプション機能」「画像の列」「ファクトチェック」（config/control.local.toml に保存。stoppred/control.py）:
+  - 予想のトリガー: ファイルが入った時・メイン画面のボタン・時間設定の時間（時刻はいくつでも）
+  - オプション機能: メイン画面に出すボタン・強制予想の配信・抽出ボタンのモード・削除の決まり
+  - 画像の列: 提供スペース（画像）に出す列を決まった一覧から選び、並べ替える
+  - ファクトチェック: 答え合わせのたびに確かめるか・食い違いがあれば配信を止めるか
+
 ほかの設定を足すときは SettingsWindow.TABS にタブを作る関数を足す（Notebook のタブ1枚ずつ）。
+タブを作る関数は、読み込み（self.loaders）と保存（self.savers。False を返すと保存をやめる）を足す。
 """
 from __future__ import annotations
 
@@ -19,12 +26,16 @@ from typing import Any, Callable
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
+from stoppred import control as C
 from stoppred import extractor as X
+
+DIM = "#6B6B6B"
 
 
 class SettingsWindow:
     def __init__(self, parent: tk.Misc, root_dir: Path, *, fonts: dict[str, Any] | None = None,
-                 on_saved: Callable[[], None] | None = None, run_collect: Callable[[], None] | None = None):
+                 on_saved: Callable[[], None] | None = None, run_collect: Callable[[], None] | None = None,
+                 tab: str | None = None):
         self.root_dir = Path(root_dir)
         self.on_saved = on_saved
         self.run_collect = run_collect
@@ -32,6 +43,9 @@ class SettingsWindow:
         self.q: queue.Queue = queue.Queue()
         self.busy = False
         self.cands: list[X.Candidate] = []
+        self.loaders: list[Callable[[], None]] = []
+        self.savers: list[Callable[[], bool]] = []
+        self.ctl = C.load_control(self.root_dir)
 
         self.win = tk.Toplevel(parent)
         self.win.title("仲良し君 設定")
@@ -54,7 +68,15 @@ class SettingsWindow:
         self.status.pack(side="left")
         self.win.protocol("WM_DELETE_WINDOW", self.close)
         self.load()
+        if tab:
+            self.select(tab)
         self.win.after(100, self._poll)
+
+    def select(self, tab: str) -> None:
+        for t in self.nb.tabs():
+            if self.nb.tab(t, "text") == tab:
+                self.nb.select(t)
+                return
 
     # ---- タブ: 抽出ロイド君 --------------------------------------------------
     def _tab_extractor(self) -> None:
@@ -105,11 +127,293 @@ class SettingsWindow:
         sy.pack(side="right", fill="y")
         f.columnconfigure(1, weight=1)
         f.rowconfigure(9, weight=1)
+        self.loaders.append(self._load_extractor)
+        self.savers.append(self._save_extractor)
 
-    TABS: list[Callable[["SettingsWindow"], None]] = [_tab_extractor]
+    # ---- タブ: トリガー --------------------------------------------------------
+    def _tab_trigger(self) -> None:
+        f = ttk.Frame(self.nb, padding=10)
+        self.nb.add(f, text="トリガー")
+        ttk.Label(f, text="予想を始めるきっかけ（いくつでも同時に使えます）", font=self.fonts.get("bold")).grid(
+            row=0, column=0, columnspan=3, sticky="w")
+        self.tr_file = tk.BooleanVar()
+        self.tr_button = tk.BooleanVar()
+        self.tr_time = tk.BooleanVar()
+        self.tr_times = tk.StringVar()
+        self.tr_collect = tk.BooleanVar()
+        self.tr_bizday = tk.BooleanVar()
+        self.tr_notify = tk.BooleanVar()
+        ttk.Checkbutton(f, text="① ファイルが入った時（data/raw にファイルが入ったら自動で読む）",
+                        variable=self.tr_file).grid(row=1, column=0, columnspan=3, sticky="w", pady=(8, 0))
+        ttk.Label(f, text="どこまで進めるか（分析／予想／erume）は config/watch.toml の level。"
+                          "自動読み込み（ログオン時に起動）が動いている必要があります。",
+                  foreground=DIM, wraplength=780).grid(row=2, column=0, columnspan=3, sticky="w", padx=(22, 0))
+        ttk.Checkbutton(f, text="② メイン画面のボタンを押したとき（② 予想する・朝の処理をまとめて・強制的に予想を出す）",
+                        variable=self.tr_button).grid(row=3, column=0, columnspan=3, sticky="w", pady=(8, 0))
+        ttk.Label(f, text="外すとボタンを押せなくなります（うっかり押すのを防ぐ）。",
+                  foreground=DIM).grid(row=4, column=0, columnspan=3, sticky="w", padx=(22, 0))
+        ttk.Checkbutton(f, text="③ 時間設定の時間になった時", variable=self.tr_time,
+                        command=self._sync_trigger).grid(row=5, column=0, columnspan=3, sticky="w", pady=(8, 0))
+        ttk.Label(f, text="時刻（24時間・いくつでも、カンマ区切り。例 07:30, 08:15）:").grid(
+            row=6, column=0, sticky="w", padx=(22, 0))
+        self.tr_times_entry = ttk.Entry(f, textvariable=self.tr_times, width=30)
+        self.tr_times_entry.grid(row=6, column=1, sticky="w", padx=4)
+        self.tr_sub = [
+            ttk.Checkbutton(f, text="予想の前に「① 入力を集める」を流す", variable=self.tr_collect),
+            ttk.Checkbutton(f, text="休場日は動かさない", variable=self.tr_bizday),
+            ttk.Checkbutton(f, text="予想を出したら erume にすぐ伝える（config/outputs.toml の [notify] の送り先）",
+                            variable=self.tr_notify),
+        ]
+        for i, w in enumerate(self.tr_sub):
+            w.grid(row=7 + i, column=0, columnspan=3, sticky="w", padx=(22, 0))
+        ttk.Label(f, text="時刻は自動読み込みが見ます（タスク スケジューラは増やさない・時計を見るだけなので軽い）。"
+                          "予想は予想日の 8:30 までに。PC が寝ていて30分より遅れたときは、その回は飛ばします。",
+                  foreground=DIM, wraplength=780).grid(row=10, column=0, columnspan=3, sticky="w", padx=(22, 0), pady=(4, 0))
+        self.tr_state = ttk.Label(f, text="", foreground=DIM, wraplength=780)
+        self.tr_state.grid(row=11, column=0, columnspan=3, sticky="w", pady=(12, 0))
+        f.columnconfigure(2, weight=1)
+        self.loaders.append(self._load_trigger)
+        self.savers.append(self._save_trigger)
+
+    def _sync_trigger(self) -> None:
+        on = ["!disabled"] if self.tr_time.get() else ["disabled"]
+        self.tr_times_entry.state(on)
+        for w in self.tr_sub:
+            w.state(on)
+
+    def _load_trigger(self) -> None:
+        t = self.ctl["trigger"]
+        self.tr_file.set(bool(t.get("on_file", True)))
+        self.tr_button.set(bool(t.get("on_button", True)))
+        self.tr_time.set(bool(t.get("on_time", False)))
+        self.tr_times.set(", ".join(t.get("times") or []))
+        self.tr_collect.set(bool(t.get("time_collect", True)))
+        self.tr_bizday.set(bool(t.get("time_business_days_only", True)))
+        self.tr_notify.set(bool(t.get("time_notify", False)))
+        self._sync_trigger()
+        try:
+            import json
+            w = json.loads((self.root_dir / "out" / "monitor" / "watch.json").read_text(encoding="utf-8"))
+            tr = w.get("triggers") or {}
+            nxt = (tr.get("time") or {}).get("next_at")
+            self.tr_state.configure(text=f"自動読み込み: 動いている（最後の記録 {w.get('updated_at', '')}）"
+                                         + (f"・次の時刻トリガー {nxt}" if nxt else ""))
+        except (OSError, ValueError):
+            self.tr_state.configure(text="自動読み込みの記録がまだありません（① と ③ は自動読み込みが動いているときだけ働きます。"
+                                         "メニュー「ツール」→「セットアップ」で登録できます）")
+
+    def _save_trigger(self) -> bool:
+        times = C.normalize_times(self.tr_times.get())
+        if self.tr_time.get() and not times:
+            messagebox.showwarning("仲良し君", "時刻が読めません。07:30 のように 24 時間で書いてください。", parent=self.win)
+            return False
+        self.tr_times.set(", ".join(times))
+        C.save_control(self.root_dir, {"trigger": {
+            "on_file": self.tr_file.get(), "on_button": self.tr_button.get(), "on_time": self.tr_time.get(),
+            "times": times or ["08:00"], "time_collect": self.tr_collect.get(),
+            "time_business_days_only": self.tr_bizday.get(), "time_notify": self.tr_notify.get()}})
+        return True
+
+    # ---- タブ: オプション機能 ----------------------------------------------------
+    def _tab_options(self) -> None:
+        f = ttk.Frame(self.nb, padding=10)
+        self.nb.add(f, text="オプション機能")
+        ttk.Label(f, text="メイン画面に出すボタン", font=self.fonts.get("bold")).grid(row=0, column=0, columnspan=4, sticky="w")
+        self.opt_vars: dict[str, tk.BooleanVar] = {}
+        for i, (k, label) in enumerate(C.OPTION_LABELS.items()):
+            v = tk.BooleanVar()
+            self.opt_vars[k] = v
+            ttk.Checkbutton(f, text=label, variable=v).grid(row=1 + i // 2, column=(i % 2) * 2, columnspan=2,
+                                                            sticky="w", padx=(0, 16))
+        r = 2 + len(C.OPTION_LABELS) // 2
+        self.force_notify = tk.BooleanVar()
+        ttk.Checkbutton(f, text="「強制的に予想を出す」でも erume にすぐ伝える", variable=self.force_notify).grid(
+            row=r, column=0, columnspan=4, sticky="w", pady=(12, 0))
+        ttk.Label(f, text="抽出ボタンで流すモード（空なら時刻で決める）:").grid(row=r + 1, column=0, sticky="w", pady=(8, 0))
+        self.ext_mode = tk.StringVar()
+        ttk.Combobox(f, textvariable=self.ext_mode, width=22,
+                     values=["", "batch_stop_pre", "batch_stop"]).grid(row=r + 1, column=1, sticky="w", pady=(8, 0))
+        self.ext_collect = tk.BooleanVar()
+        ttk.Checkbutton(f, text="抽出が終わったら「① 入力を集める」", variable=self.ext_collect).grid(
+            row=r + 1, column=2, columnspan=2, sticky="w", pady=(8, 0))
+        ttk.Label(f, text="いらないデータの削除（0 = 消さない。押すと先に一覧を出して確かめます）",
+                  font=self.fonts.get("bold")).grid(row=r + 2, column=0, columnspan=4, sticky="w", pady=(14, 0))
+        self.cl_vars: dict[str, tk.StringVar] = {}
+        for i, (k, label) in enumerate((("raw_keep_days", "入力（data/raw）を残す日数"),
+                                        ("out_keep_days", "予想・答え合わせ（out）を残す日数"),
+                                        ("errors_keep_days", "修復プロンプト（out/errors）を残す日数"),
+                                        ("log_max_mb", "ログの上限（MB）"))):
+            v = tk.StringVar()
+            self.cl_vars[k] = v
+            ttk.Label(f, text=label + ":").grid(row=r + 3 + i, column=0, sticky="w", padx=(22, 0))
+            ttk.Spinbox(f, from_=0, to=3650, textvariable=v, width=7).grid(row=r + 3 + i, column=1, sticky="w")
+        self.cl_temp = tk.BooleanVar()
+        ttk.Checkbutton(f, text="書きかけ・一時ファイル（.tmp・.crdownload・~$*.xlsx）も消す", variable=self.cl_temp).grid(
+            row=r + 7, column=0, columnspan=4, sticky="w", padx=(22, 0))
+        self.loaders.append(self._load_options)
+        self.savers.append(self._save_options)
+
+    def _load_options(self) -> None:
+        for k, v in self.opt_vars.items():
+            v.set(bool(self.ctl["options"].get(k, True)))
+        self.force_notify.set(bool(self.ctl["force"].get("notify", False)))
+        self.ext_mode.set(str(self.ctl["extract"].get("mode", "") or ""))
+        self.ext_collect.set(bool(self.ctl["extract"].get("collect_after", True)))
+        for k, v in self.cl_vars.items():
+            v.set(str(self.ctl["cleanup"].get(k, 0)))
+        self.cl_temp.set(bool(self.ctl["cleanup"].get("temp_files", True)))
+
+    def _save_options(self) -> bool:
+        cl: dict[str, Any] = {}
+        for k, v in self.cl_vars.items():
+            try:
+                cl[k] = max(0, int(float(v.get() or 0)))
+            except ValueError:
+                messagebox.showwarning("仲良し君", f"数字を入れてください: {v.get()}", parent=self.win)
+                return False
+        cl["temp_files"] = self.cl_temp.get()
+        C.save_control(self.root_dir, {
+            "options": {k: v.get() for k, v in self.opt_vars.items()},
+            "force": {"notify": self.force_notify.get()},
+            "extract": {"mode": self.ext_mode.get().strip(), "collect_after": self.ext_collect.get()},
+            "cleanup": cl})
+        return True
+
+    # ---- タブ: 画像の列 ----------------------------------------------------------
+    def _tab_image(self) -> None:
+        f = ttk.Frame(self.nb, padding=10)
+        self.nb.add(f, text="画像の列")
+        ttk.Label(f, text="提供スペース（画像）に出す列を、決まった一覧から選んで並べます。日付と予想（上昇／下落）の列は"
+                          "いつも左端に付きます。メイン画面の見本と、predict.json・judge.json の \"image\"（erume が読む）に入ります。",
+                  foreground=DIM, wraplength=800).grid(row=0, column=0, columnspan=5, sticky="w")
+        self.img_lists: dict[str, tuple[tk.Listbox, tk.Listbox]] = {}
+        for col, (key, title) in enumerate((("predict_columns", "予想の画像"), ("judge_columns", "的中記録（答え合わせ）の画像"))):
+            box = ttk.Labelframe(f, text=title, padding=6)
+            box.grid(row=1, column=col, sticky="nsew", padx=(0, 8), pady=(8, 0))
+            ttk.Label(box, text="選べる列").grid(row=0, column=0, sticky="w")
+            ttk.Label(box, text="出す列（上から左→右）").grid(row=0, column=2, sticky="w")
+            avail = tk.Listbox(box, height=12, exportselection=False)
+            chosen = tk.Listbox(box, height=12, exportselection=False)
+            avail.grid(row=1, column=0, sticky="nsew")
+            chosen.grid(row=1, column=2, sticky="nsew")
+            mid = ttk.Frame(box)
+            mid.grid(row=1, column=1, padx=4)
+            ttk.Button(mid, text="追加 →", command=lambda k=key: self._img_add(k)).pack(fill="x", pady=2)
+            ttk.Button(mid, text="← 外す", command=lambda k=key: self._img_remove(k)).pack(fill="x", pady=2)
+            ttk.Button(mid, text="↑ 上へ", command=lambda k=key: self._img_move(k, -1)).pack(fill="x", pady=(10, 2))
+            ttk.Button(mid, text="↓ 下へ", command=lambda k=key: self._img_move(k, 1)).pack(fill="x", pady=2)
+            ttk.Button(mid, text="既定に戻す", command=lambda k=key: self._img_fill(k, C.DEFAULTS["image"][k])).pack(
+                fill="x", pady=(10, 2))
+            avail.bind("<Double-Button-1>", lambda _e, k=key: self._img_add(k))
+            chosen.bind("<Double-Button-1>", lambda _e, k=key: self._img_remove(k))
+            box.columnconfigure(0, weight=1)
+            box.columnconfigure(2, weight=1)
+            self.img_lists[key] = (avail, chosen)
+        f.columnconfigure(0, weight=1)
+        f.columnconfigure(1, weight=1)
+        self.img_keys: dict[str, list[str]] = {}
+        self.loaders.append(self._load_image)
+        self.savers.append(self._save_image)
+
+    def _img_fill(self, key: str, keys: list[str]) -> None:
+        judge = key == "judge_columns"
+        self.img_keys[key] = list(keys)
+        avail, chosen = self.img_lists[key]
+        avail.delete(0, "end")
+        chosen.delete(0, "end")
+        self._img_avail = getattr(self, "_img_avail", {})
+        self._img_avail[key] = [k for k, v in C.IMAGE_COLUMNS.items() if (judge or not v[3]) and k not in keys]
+        for k in self._img_avail[key]:
+            avail.insert("end", f"{C.IMAGE_COLUMNS[k][0]}（{k}）")
+        for k in keys:
+            chosen.insert("end", f"{C.IMAGE_COLUMNS[k][0]}（{k}）")
+
+    def _img_add(self, key: str) -> None:
+        avail, _ = self.img_lists[key]
+        sel = avail.curselection()
+        if sel:
+            self._img_fill(key, self.img_keys[key] + [self._img_avail[key][sel[0]]])
+
+    def _img_remove(self, key: str) -> None:
+        _, chosen = self.img_lists[key]
+        sel = chosen.curselection()
+        if sel and len(self.img_keys[key]) > 1:
+            keys = list(self.img_keys[key])
+            keys.pop(sel[0])
+            self._img_fill(key, keys)
+
+    def _img_move(self, key: str, d: int) -> None:
+        _, chosen = self.img_lists[key]
+        sel = chosen.curselection()
+        if not sel:
+            return
+        i, keys = sel[0], list(self.img_keys[key])
+        j = i + d
+        if 0 <= j < len(keys):
+            keys[i], keys[j] = keys[j], keys[i]
+            self._img_fill(key, keys)
+            chosen.selection_set(j)
+
+    def _load_image(self) -> None:
+        for key in self.img_lists:
+            self._img_fill(key, self.ctl["image"][key])
+
+    def _save_image(self) -> bool:
+        C.save_control(self.root_dir, {"image": {k: list(v) for k, v in self.img_keys.items()}})
+        return True
+
+    # ---- タブ: ファクトチェック ----------------------------------------------------
+    def _tab_factcheck(self) -> None:
+        f = ttk.Frame(self.nb, padding=10)
+        self.nb.add(f, text="ファクトチェック")
+        ttk.Label(f, text="結果配信のファクトチェック: 答え合わせの ◎☆〇×・騰落率・100株損益・集計を数字から計算し直し、"
+                          "予想と銘柄が合っているかを確かめます（out/<日付>/<パターン>/factcheck.json）。",
+                  foreground=DIM, wraplength=800).grid(row=0, column=0, sticky="w")
+        self.fc_auto = tk.BooleanVar()
+        self.fc_gate = tk.BooleanVar()
+        self.fc_cross = tk.BooleanVar()
+        ttk.Checkbutton(f, text="答え合わせのたびに自動で確かめる（軽い。入力は読み直さない）",
+                        variable=self.fc_auto).grid(row=1, column=0, sticky="w", pady=(10, 0))
+        ttk.Checkbutton(f, text="食い違いがあれば結果を配信しない（_JUDGED を置かない・erume に送らない）",
+                        variable=self.fc_gate).grid(row=2, column=0, sticky="w", pady=(4, 0))
+        ttk.Checkbutton(f, text="ボタンで確かめるときは、入力の4本値（data/raw）とも照らす",
+                        variable=self.fc_cross).grid(row=3, column=0, sticky="w", pady=(4, 0))
+        self.loaders.append(self._load_factcheck)
+        self.savers.append(self._save_factcheck)
+
+    def _load_factcheck(self) -> None:
+        fc = self.ctl["factcheck"]
+        self.fc_auto.set(bool(fc.get("auto", True)))
+        self.fc_gate.set(bool(fc.get("gate", False)))
+        self.fc_cross.set(bool(fc.get("cross_check", True)))
+
+    def _save_factcheck(self) -> bool:
+        C.save_control(self.root_dir, {"factcheck": {"auto": self.fc_auto.get(), "gate": self.fc_gate.get(),
+                                                     "cross_check": self.fc_cross.get()}})
+        return True
+
+    TABS: list[Callable[["SettingsWindow"], None]] = [_tab_extractor, _tab_trigger, _tab_options, _tab_image,
+                                                       _tab_factcheck]
 
     # ---- 読み書き ----------------------------------------------------------
     def load(self) -> None:
+        self.ctl = C.load_control(self.root_dir)
+        for f in self.loaders:
+            f()
+        self.status.configure(text=f"設定ファイル: {self.root_dir / 'config' / X.LOCAL_CONFIG}・"
+                                   f"{self.root_dir / 'config' / C.LOCAL}")
+
+    def save(self) -> bool:
+        for f in self.savers:
+            if not f():
+                return False
+        self.ctl = C.load_control(self.root_dir)
+        self.status.configure(text=f"保存しました → config/{X.LOCAL_CONFIG}・config/{C.LOCAL}")
+        if self.on_saved:
+            self.on_saved()
+        return True
+
+    def _load_extractor(self) -> None:
         st = X.load_settings(self.root_dir)
         self.use_var.set(st.use_extractor)
         self.auto_var.set(st.auto_extract)
@@ -120,12 +424,11 @@ class SettingsWindow:
         except Exception:  # noqa: BLE001
             self.path_var.set(st.extractor_out)
         self._sync()
-        self.status.configure(text=f"設定ファイル: {self.root_dir / 'config' / X.LOCAL_CONFIG}")
 
     def _sync(self) -> None:
         self.auto_chk.state(["!disabled"] if self.use_var.get() else ["disabled"])
 
-    def save(self) -> bool:
+    def _save_extractor(self) -> bool:
         raw = self.path_var.get().strip()
         out = X.normalize(Path(raw)) if raw else None
         if out is not None and self.use_var.get() and not out.is_dir():
@@ -136,10 +439,7 @@ class SettingsWindow:
                             extractor_out=out if out is not None else None)
         if out is not None:
             self.path_var.set(str(out))
-        self.status.configure(text=f"保存しました → {p}")
-        if self.on_saved:
-            self.on_saved()
-        return True
+        return p is not None
 
     def save_and_collect(self) -> None:
         if not self.save():

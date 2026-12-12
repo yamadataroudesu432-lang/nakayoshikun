@@ -1,0 +1,249 @@
+"""トリガー（予想をいつ始めるか）とオプション機能の設定（config/control.toml ＋ config/control.local.toml）。
+
+仕様は docs/トリガーとオプション機能.md。ここは読む・書く・決まった形に直すだけで、重いものは読まない
+（pandas を読まないので、自動読み込み watch やメイン画面から何度呼んでも軽い）。
+
+  load_control(root)                 設定（control.toml に control.local.toml を重ねたもの。足りない項目は既定値）
+  save_control(root, {"trigger": {...}})   渡した節・項目だけ control.local.toml に書く（ほかは残す）
+  request_stop(root) / stop_requested(root) / clear_stop(root)   分析の中断（out/monitor/stop.request）
+  IMAGE_COLUMNS                      画像（提供スペース）に出せる列の一覧
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import time
+import tomllib
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+JST = timezone(timedelta(hours=9))
+CONFIG = "control.toml"
+LOCAL = "control.local.toml"
+
+DEFAULTS: dict[str, dict[str, Any]] = {
+    "trigger": {"on_file": True, "on_button": True, "on_time": False, "times": ["08:00"], "time_collect": True,
+                "time_business_days_only": True, "time_notify": False},
+    "options": {"force_predict": True, "stop_analysis": True, "cleanup": True, "url_analyze": True,
+                "url_extract": True, "extract_button": True, "image_columns": True, "factcheck": True},
+    "force": {"notify": False},
+    "extract": {"mode": "", "collect_after": True},
+    "urls": {"timeout_sec": 8, "workers": 4},
+    "cleanup": {"raw_keep_days": 60, "out_keep_days": 0, "errors_keep_days": 30, "temp_files": True,
+                "log_max_mb": 5},
+    "image": {"predict_columns": ["code", "name", "base"],
+              "judge_columns": ["code", "name", "base", "mark", "return", "remark"]},
+    "factcheck": {"auto": True, "gate": False, "cross_check": True},
+    "monitor": {"enabled": True, "events_max_kb": 1024},
+}
+
+# 画像（提供スペース）に出せる列: 名前 → (見出し, 幅の比, 寄せ c/w/e, 答え合わせだけか)
+# 日付・予想（上昇／下落）の2列はいつも左端に付くので、ここには入れない。
+IMAGE_COLUMNS: dict[str, tuple[str, float, str, bool]] = {
+    "code": ("コード", 1.5, "c", False),
+    "name": ("銘柄名", 3.85, "w", False),
+    "base": ("前日終値", 2.05, "e", False),
+    "stop": ("ストップ値段", 2.05, "e", False),
+    "pts": ("PTS値段", 1.9, "e", False),
+    "pts_value": ("PTS売買代金", 2.2, "e", False),
+    "r": ("r", 1.2, "e", False),
+    "conditions": ("条件", 1.6, "c", False),
+    "confidence": ("確度", 1.1, "c", False),
+    "hit_rate": ("到達率見積り", 1.9, "e", False),
+    "material": ("材料", 3.6, "w", False),
+    "sector": ("業種", 2.2, "w", False),
+    "mark": ("的中", 1.18, "c", True),
+    "return": ("騰落率", 1.67, "e", True),
+    "pnl_100": ("100株損益", 2.0, "e", True),
+    "close": ("当日終値", 2.05, "e", True),
+    "high": ("高値", 2.05, "e", True),
+    "low": ("安値", 2.05, "e", True),
+    "remark": ("備考", 3.6, "w", True),
+}
+FIXED_IMAGE_COLUMNS = [("date", "日付"), ("direction", "予想")]
+
+OPTION_LABELS = {
+    "force_predict": "強制的に予想を出す",
+    "stop_analysis": "分析の中断",
+    "cleanup": "いらないデータの削除",
+    "url_analyze": "取得できなかったURLの一括解析",
+    "url_extract": "取得できなかったURLの一括抽出",
+    "extract_button": "抽出ロイド君で抽出",
+    "image_columns": "画像の列を選ぶ",
+    "factcheck": "結果配信のファクトチェック",
+}
+
+_HHMM = re.compile(r"^\s*(\d{1,2})[:：](\d{2})\s*$")
+
+
+# ---------------------------------------------------------------------------
+# 読む・書く
+# ---------------------------------------------------------------------------
+def _read(p: Path) -> dict[str, Any]:
+    try:
+        with open(p, "rb") as f:
+            return tomllib.load(f)
+    except (OSError, tomllib.TOMLDecodeError):
+        return {}
+
+
+def config_mtime(root: str | Path) -> tuple:
+    """設定が変わったかどうかの印（watch が毎回読み直さずに済むよう、ファイルの時刻だけ見る）。"""
+    out = []
+    for name in (CONFIG, LOCAL):
+        try:
+            out.append(os.stat(Path(root) / "config" / name).st_mtime_ns)
+        except OSError:
+            out.append(0)
+    return tuple(out)
+
+
+def load_control(root: str | Path) -> dict[str, dict[str, Any]]:
+    cfg = {k: dict(v) for k, v in DEFAULTS.items()}
+    for name in (CONFIG, LOCAL):
+        for sec, body in _read(Path(root) / "config" / name).items():
+            if isinstance(body, dict):
+                cfg.setdefault(sec, {}).update(body)
+    t = cfg["trigger"]
+    t["times"] = normalize_times(t.get("times"))
+    for key in ("predict_columns", "judge_columns"):
+        cfg["image"][key] = normalize_columns(cfg["image"].get(key), judge=key == "judge_columns")
+    return cfg
+
+
+def normalize_times(v: Any) -> list[str]:
+    """["8:00", "08：15", "25:00"] → ["08:00", "08:15"]（読めない・ありえない時刻は捨てる。並べて重複を除く）。"""
+    if isinstance(v, str):
+        v = re.split(r"[,、\s]+", v)
+    out: set[str] = set()
+    for s in v or []:
+        m = _HHMM.match(str(s))
+        if m and int(m.group(1)) < 24 and int(m.group(2)) < 60:
+            out.add(f"{int(m.group(1)):02d}:{int(m.group(2)):02d}")
+    return sorted(out)
+
+
+def normalize_columns(v: Any, *, judge: bool) -> list[str]:
+    """一覧に無い名前・答え合わせだけの列（予想のとき）を除き、重複を除く。空になったら既定。"""
+    out: list[str] = []
+    for k in v or []:
+        k = str(k)
+        if k in IMAGE_COLUMNS and k not in out and (judge or not IMAGE_COLUMNS[k][3]):
+            out.append(k)
+    if not out:
+        out = list(DEFAULTS["image"]["judge_columns" if judge else "predict_columns"])
+    return out
+
+
+def image_spec(cfg: dict[str, Any], judged: bool) -> list[tuple[str, str, float, str]]:
+    """画像の列の並び: [(名前, 見出し, 幅の比, 寄せ)]。左端の日付・予想を含む。"""
+    head = [("date", "日付", 1.55 if not judged else 1.8, "c"), ("direction", "予想", 1.0 if not judged else 1.17, "c")]
+    keys = cfg["image"]["judge_columns" if judged else "predict_columns"]
+    return head + [(k, IMAGE_COLUMNS[k][0], IMAGE_COLUMNS[k][1], IMAGE_COLUMNS[k][2]) for k in keys]
+
+
+def _value(v: Any) -> str:
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, (int, float)):
+        return repr(v)
+    if isinstance(v, (list, tuple)):
+        return "[" + ", ".join(_value(x) for x in v) + "]"
+    s = str(v)
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
+
+
+def save_control(root: str | Path, changes: dict[str, dict[str, Any]]) -> Path:
+    """config/control.local.toml に、渡した節・項目だけ書く（手で足したほかの項目は残す）。"""
+    path = Path(root) / "config" / LOCAL
+    data = _read(path)
+    for sec, body in changes.items():
+        cur = data.get(sec) if isinstance(data.get(sec), dict) else {}
+        data[sec] = {**cur, **body}
+    lines = ["# この PC だけの設定（メイン画面の「設定」が書く。git には入れない）。",
+             "# config/control.toml の同じ名前の項目を上書きする。中身の説明は control.toml を見る。", ""]
+    for sec, body in data.items():
+        if not isinstance(body, dict):
+            continue
+        lines.append(f"[{sec}]")
+        for k, v in body.items():
+            if not isinstance(v, dict):
+                lines.append(f"{k} = {_value(v)}")
+        lines.append("")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text("\n".join(lines), encoding="utf-8")
+    os.replace(tmp, path)
+    return path
+
+
+# ---------------------------------------------------------------------------
+# 時刻トリガー
+# ---------------------------------------------------------------------------
+def due_times(times: list[str], now: datetime, fired: set[str], *, grace_min: int = 30) -> list[str]:
+    """今の時刻に動かす時刻（もう動かしたもの・grace_min 分より前に過ぎたものは除く。PC が寝ていて
+    大きく過ぎたときに後から何度も動かないように）。"""
+    out = []
+    for t in times:
+        h, m = (int(x) for x in t.split(":"))
+        at = now.replace(hour=h, minute=m, second=0, microsecond=0)
+        if t not in fired and at <= now <= at + timedelta(minutes=grace_min):
+            out.append(t)
+    return out
+
+
+def next_time(times: list[str], now: datetime) -> datetime | None:
+    """次に時刻トリガーが動く時刻（休場日は見ない。画面とモニターの目安）。"""
+    best = None
+    for t in times:
+        h, m = (int(x) for x in t.split(":"))
+        at = now.replace(hour=h, minute=m, second=0, microsecond=0)
+        if at <= now:
+            at += timedelta(days=1)
+        best = at if best is None or at < best else best
+    return best
+
+
+# ---------------------------------------------------------------------------
+# 分析の中断（メイン画面の「分析の中断」→ 自動読み込み watch が流している予想・分析も止める）
+# ---------------------------------------------------------------------------
+STOP_MAX_AGE_SEC = 600
+
+
+def stop_path(root: str | Path) -> Path:
+    return Path(root) / "out" / "monitor" / "stop.request"
+
+
+def request_stop(root: str | Path, by: str = "gui") -> Path:
+    p = stop_path(root)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps({"at": datetime.now(JST).isoformat(timespec="seconds"), "by": by}) + "\n",
+                 encoding="utf-8")
+    return p
+
+
+def stop_requested(root: str | Path) -> bool:
+    """中断の頼みがあるか（古すぎるもの＝10分より前は捨てる）。見るのはファイルがあるかだけなので軽い。"""
+    p = stop_path(root)
+    try:
+        age = time.time() - p.stat().st_mtime
+    except OSError:
+        return False
+    if age > STOP_MAX_AGE_SEC:
+        clear_stop(root)
+        return False
+    return True
+
+
+def clear_stop(root: str | Path) -> None:
+    try:
+        stop_path(root).unlink()
+    except OSError:
+        pass
+
+
+__all__ = ["DEFAULTS", "FIXED_IMAGE_COLUMNS", "IMAGE_COLUMNS", "OPTION_LABELS", "clear_stop", "config_mtime",
+           "due_times", "image_spec", "load_control", "next_time", "normalize_columns", "normalize_times",
+           "request_stop", "save_control", "stop_path", "stop_requested"]

@@ -152,7 +152,21 @@ def payload(ctx) -> dict[str, Any]:
         d["data_quality"] = ctx.meta["data_quality"]
     if ctx.kind == "judge":
         d["summary"] = summary(pred) if len(pred) and "mark" in pred.columns else {}
+    img = image_columns(ctx)
+    if img:
+        d["image"] = img
     return d
+
+
+def image_columns(ctx) -> dict[str, Any] | None:
+    """画像（提供スペース）に出す列（config/control.toml の [image]・メイン画面の「設定」→「画像の列」）。
+    erume が画像を作るときに読む。項目の追加は契約上自由。"""
+    try:
+        from stoppred.control import image_spec, load_control
+        spec = image_spec(load_control(ctx.root), ctx.kind == "judge")
+    except Exception:  # noqa: BLE001  設定が読めなくても予想は出す
+        return None
+    return {"columns": [{"key": k, "label": label} for k, label, _, _ in spec]}
 
 
 def summary(pred: pd.DataFrame) -> dict[str, Any]:

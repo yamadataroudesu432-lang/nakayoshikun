@@ -614,6 +614,24 @@ def build_job(kind: str, d: date, strategy: str, opts: Options, *, root: Path,
         return [Step("セットアップ", ("setup", "--no-open"))]   # この画面から流すので、もう1枚は開かない
     if kind == "unschedule":
         return [Step("自動実行を消す", ("setup", "--unschedule"))]
+    # ---- 予想のトリガー（ボタン）とオプション機能（config/control.toml。docs/トリガーとオプション機能.md）
+    if kind == "force_predict":
+        from stoppred.control import load_control
+        notify = "on" if load_control(root)["force"].get("notify") else "off"
+        return [Step(f"強制的に予想を出す（{strategy}）",
+                     ("predict", "--date", ds, "--strategy", strategy, "--force", "--notify", notify, *dry))]
+    if kind == "factcheck":
+        return [Step(f"結果配信のファクトチェック（{strategy}）", ("factcheck", "--date", ds, "--strategy", strategy))]
+    if kind in ("url_analyze", "url_extract"):
+        purpose = url_purpose(d)
+        act = "analyze" if kind == "url_analyze" else "extract"
+        label = ("取得できなかったURLの一括解析" if act == "analyze" else "取得できなかったURLの一括抽出") + \
+            f"（{'予想用' if purpose == 'predict' else '答え合わせ用'}）"
+        return [Step(label, ("urls", act, "--date", ds, "--for", purpose))]
+    if kind == "extract":
+        return [Step("抽出ロイド君で抽出", ("extractor", "run", "--date", ds))]
+    if kind == "cleanup":
+        return [Step("いらないデータの削除", ("cleanup", "--yes"))]
     if kind == "backtest":
         start = shift_business_day(cal, d, -20)
         return [Step(f"バックテスト（{strategy}）",
@@ -637,7 +655,29 @@ JOB_TITLES = {
     "doctor": "運用チェック",
     "unschedule": "自動実行を消す",
     "backtest": "バックテスト（直近20営業日）",
+    "force_predict": "強制的に予想を出す",
+    "factcheck": "結果配信のファクトチェック",
+    "url_analyze": "取得できなかったURLの一括解析",
+    "url_extract": "取得できなかったURLの一括抽出",
+    "extract": "抽出ロイド君で抽出",
+    "cleanup": "いらないデータの削除",
 }
+
+# ボタンのトリガー（config/control.toml の [trigger] on_button）で止める操作
+BUTTON_TRIGGER_KINDS = {"predict", "morning", "force_predict"}
+
+
+def url_purpose(d: date, now: datetime | None = None) -> str:
+    """表示中の日 d の「取得できなかった URL」を、予想用・答え合わせ用のどちらで見るか。
+    d の 15:30 を過ぎていれば答え合わせ用、それより前は予想用。"""
+    n = now or jst_now()
+    n = n.replace(tzinfo=None) if n.tzinfo else n
+    return "judge" if n >= datetime(d.year, d.month, d.day, 15, 30) else "predict"
+
+
+def control_config(root: Path) -> dict[str, Any]:
+    from stoppred.control import load_control
+    return load_control(root)
 
 
 def child_python() -> str:
@@ -861,6 +901,25 @@ HELP: dict[str, str] = {
                   "抽出ロイド君の「大引け後」「予想直前」が何時に動いたか・夜間PTSと4本値が待ち時間に間に合ったか・"
                   "予想と答え合わせが自動実行で出たか・erume への知らせが届いたか。何も書き換えない。結果は out/doctor.log。",
     "btn.stop": "流している処理を止める。",
+    # 予想のトリガー・オプション機能（config/control.toml。メニュー「設定」で切り替え）
+    "btn.force_predict": "強制的に予想を出す: 必須のデータが足りなくても代わりのもので済ませ、_READY が無くても読み、"
+                         "予想信頼度の基準（outputs.toml の min_confidence）でも止めずに _DONE を置く（predict --force）。"
+                         "status.json に forced が残る。erume に送るかは「設定」→「オプション機能」。",
+    "btn.stop_analysis": "分析の中断: この画面で流している処理と、自動読み込み（ファイルが入った時・時刻トリガー）が流している"
+                         "分析・予想を止める。自動読み込みは同じファイルの組では流し直さない（ファイルが変われば、また動く）。",
+    "btn.cleanup": "いらないデータの削除: 古い入力（data/raw）・修復プロンプト・書きかけの一時ファイル・大きくなったログ。"
+                   "先に消すものの一覧と大きさを出し、確かめてから消す。何日残すかは「設定」→「オプション機能」。",
+    "btn.url_analyze": "取得できなかった URL の一括解析: この日の足りない入力と抽出ロイド君の失敗した取得の URL に、"
+                       "今つながるか・なぜ取れないか（まだ公開前・URL が変わった・アクセス制限・ネットワーク）を調べる。"
+                       "結果は out/日付/urls.md。ファイルそのものは落とさない（軽い）。",
+    "btn.url_extract": "取得できなかった URL の一括抽出: 取れなかった分のモードを抽出ロイド君にまとめて流させ、集め直す。"
+                       "予想用は予想日の 8:30 まで、答え合わせ用は 15:30 以降だけ（答えが混ざるのを防ぐ）。",
+    "btn.extract": "抽出ロイド君の抽出: 抽出ロイド君の cli.py を1回流し、終わったら「① 入力を集める」。"
+                   "モードは「設定」→「オプション機能」（空なら 15:30 より後は batch_stop、前は batch_stop_pre）。",
+    "btn.image_columns": "画像の列を選ぶ: 提供スペース（画像）に出す列を決まった一覧から選んで並べる（「設定」→「画像の列」）。"
+                         "見本と predict.json・judge.json の image に入り、erume が画像を作るときに読む。",
+    "btn.factcheck": "結果配信のファクトチェック: 答え合わせの ◎☆〇×・騰落率・100株損益・集計を数字から計算し直し、"
+                     "予想と銘柄が合っているか・入力の4本値と同じかを確かめる。食い違いは実行ログと factcheck.json。",
     "btn.open_out": "この日の予想の出力フォルダ（out/日付/パターン/）を開く。",
     "btn.open_raw": "この日の入力フォルダ（data/raw/日付/）を開く。",
     "btn.open_xlsx": "この日の予想（または答え合わせ）の Excel を開く。見たら閉じる（開いたままだと次の予想が書けない）。",

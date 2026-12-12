@@ -11,6 +11,13 @@ core/datefmt.py）を interval_sec ごとに見て、ファイルが書き終わ
 同じ日・同じパターンで _DONE がもうあれば予想し直さない（repredict = true なら、ファイルが変わったときだけ予想し直す）。
 対象日の predict_until（既定 08:30）を過ぎたら自動では予想しない（場中・大引け後のデータが混ざるのを防ぐ）。
 ログは out/watch.log、日付ごとの最後の様子は out/<日付>/watch.json。
+
+トリガー（config/control.toml の [trigger]。メイン画面の「設定」→「トリガー」で切り替え、保存すると次の見回りで読み直す）:
+  on_file   ファイルが入った時（上の流れ）。false ならフォルダを見ない
+  on_time   時間設定の時間になった時。times の時刻に（time_collect なら ① 入力を集めてから）今日の予想を出す。
+            動いた時刻は out/<日付>/trigger.json に残し、見張り役を起動し直しても同じ時刻で二度動かない
+分析の中断: out/monitor/stop.request が置かれたら、流している子のプロセスを止め、その日のこのファイルの組では流し直さない。
+状況モニター: out/monitor/watch.json（今の状態）と events.jsonl（stoppred/monitor.py）。
 """
 from __future__ import annotations
 
@@ -23,8 +30,10 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
+from stoppred import control as C
 from stoppred.core.datefmt import JST, pick_dir, scan_date_dirs
 from stoppred.core.ready import input_files, ready_state
+from stoppred.monitor import Monitor
 
 LEVEL_TEXT = {1: "ステップ1 分析まで", 2: "ステップ2 予想銘柄を出すまで", 3: "ステップ3 erume に伝えるまで"}
 DEFAULTS: dict[str, Any] = {
@@ -79,15 +88,25 @@ class Watcher:
     def __init__(self, root: str | Path, *, cfg: dict[str, Any] | None = None,
                  now: Callable[[], datetime] | None = None, log: Callable[[str], None] | None = None,
                  predict: Callable[..., Any] | None = None,
-                 analyze: Callable[..., Any] | None = None) -> None:
+                 analyze: Callable[..., Any] | None = None, control: dict[str, Any] | None = None,
+                 collect: Callable[..., Any] | None = None, monitor: Monitor | None = None) -> None:
         self.root = Path(root)
         self.cfg = cfg or load_watch_config(self.root)
         self.now = now or (lambda: datetime.now(JST))
         self._log = log
         self._predict = predict
         self._analyze = analyze
+        self._collect = collect
         self.days: dict[date, DayState] = {}
         self.sources = self.root / "config" / "sources.toml"
+        self._fixed_control = control is not None            # テストで渡したときは読み直さない
+        self.control = control or C.load_control(self.root)
+        self._control_sig = C.config_mtime(self.root)
+        self.monitor = monitor or Monitor(self.root, "watch", enabled=bool(self.control["monitor"].get("enabled")),
+                                          events_max_kb=int(self.control["monitor"].get("events_max_kb", 1024)))
+        self.stopped = False                                 # 中断の頼みで止めた（この回の残りは流さない）
+        self._fired: dict[date, set[str]] = {}
+        self._publish_triggers(write=False)
 
     # ------------------------------------------------------------------ ログ
     def log(self, msg: str) -> None:
@@ -122,6 +141,11 @@ class Watcher:
     def poll(self, *, once: bool = False) -> list[str]:
         """日付フォルダを1回見て、進められるところまで進める。やったことを返す（テスト用）。"""
         did: list[str] = []
+        self.reload_control()
+        self.stopped = False
+        did += self.check_time()
+        if not self.control["trigger"].get("on_file", True):
+            return did
         today = self.now().date()
         first = today - timedelta(days=int(self.cfg.get("days_back", 0)))
         for d, paths in sorted(scan_date_dirs(self.root / "data" / "raw", ref=today).items()):
@@ -150,7 +174,137 @@ class Watcher:
                 continue
             did += self.advance(d, st)
             st.handled = st.sig
+            if self.stopped:
+                break
         return did
+
+    # ------------------------------------------------------------------ 設定・トリガー
+    def reload_control(self) -> None:
+        """メイン画面で設定を保存したら読み直す（ファイルの時刻だけ見るので軽い）。"""
+        if self._fixed_control:
+            return
+        sig = C.config_mtime(self.root)
+        if sig == self._control_sig:
+            return
+        self._control_sig = sig
+        old = self.control["trigger"]
+        self.control = C.load_control(self.root)
+        new = self.control["trigger"]
+        if (old.get("on_file"), old.get("on_time"), old.get("times")) != \
+                (new.get("on_file"), new.get("on_time"), new.get("times")):
+            self.log("トリガーの設定が変わった: ファイルが入った時 " + ("入" if new.get("on_file") else "切")
+                     + "・時間設定 " + (("入（" + "・".join(new.get("times") or []) + "）") if new.get("on_time") else "切"))
+        self._publish_triggers()
+
+    def _publish_triggers(self, write: bool = True) -> None:
+        t = self.control["trigger"]
+        nxt = C.next_time(t.get("times") or [], self.now()) if t.get("on_time") else None
+        prev = self.monitor.state.get("triggers") or {}
+        self.monitor.set("triggers", {
+            "file": {"enabled": bool(t.get("on_file", True)), "level": int(self.cfg.get("level", 2)),
+                     "last_at": (prev.get("file") or {}).get("last_at")},
+            "time": {"enabled": bool(t.get("on_time")), "times": list(t.get("times") or []),
+                     "next_at": nxt.isoformat(timespec="minutes") if nxt else None,
+                     "last_at": (prev.get("time") or {}).get("last_at")},
+        }, write=write)
+
+    def _mark_fired(self, kind: str) -> None:
+        tr = self.monitor.state.setdefault("triggers", {})
+        tr.setdefault(kind, {})["last_at"] = self.now().isoformat(timespec="seconds")
+
+    def _fired_times(self, d: date) -> set[str]:
+        if d not in self._fired:
+            try:
+                body = json.loads((self.root / "out" / d.isoformat() / "trigger.json").read_text(encoding="utf-8"))
+                self._fired[d] = set(body.get("time_fired") or [])
+            except (OSError, ValueError):
+                self._fired[d] = set()
+        return self._fired[d]
+
+    def _save_fired(self, d: date) -> None:
+        try:
+            p = self.root / "out" / d.isoformat()
+            p.mkdir(parents=True, exist_ok=True)
+            (p / "trigger.json").write_text(json.dumps({"date": d.isoformat(), "time_fired": sorted(self._fired[d])},
+                                                       ensure_ascii=False) + "\n", encoding="utf-8")
+        except OSError:
+            pass
+
+    def _business_day(self, d: date) -> bool:
+        try:
+            from stoppred.core.calendar import Calendar
+            cal = Calendar.load(self.root / "config" / "holidays.csv")
+            return bool(cal.is_business_day(d))
+        except Exception:  # noqa: BLE001  カレンダーが無ければ土日だけ見る
+            return d.weekday() < 5
+
+    def check_time(self) -> list[str]:
+        """③ 時間設定の時間になった時。今日の予想を出す（予想の流れそのものは predict と同じ）。"""
+        t = self.control["trigger"]
+        if not t.get("on_time") or not t.get("times"):
+            return []
+        now = self.now()
+        d = now.date()
+        fired = self._fired_times(d)
+        due = C.due_times(t["times"], now, fired)
+        if not due:
+            return []
+        fired.update(due)
+        self._save_fired(d)
+        at = "・".join(due)
+        if t.get("time_business_days_only", True) and not self._business_day(d):
+            self.log(f"{d}: 時刻トリガー {at} — 休場日なので予想しない")
+            return []
+        self.log(f"{d}: 時刻トリガー {at} で予想を始める")
+        self._mark_fired("time")
+        self._publish_triggers(write=False)
+        return self.run_timed(d, trigger_at=at)
+
+    def run_timed(self, d: date, *, trigger_at: str = "") -> list[str]:
+        t = self.control["trigger"]
+        send = bool(t.get("time_notify"))
+        strategies = list(self.cfg.get("strategies") or ["stop_next_day"])
+        steps = (["入力を集める"] if t.get("time_collect", True) else []) + [f"予想（{s}）" for s in strategies]
+        title = f"時刻トリガー {trigger_at}"
+        self.monitor.job_start(title, trigger="time", kind="predict", date=d.isoformat(), steps=steps)
+        codes: list[tuple[str, int]] = []
+        did: list[str] = []
+        i = 0
+        if t.get("time_collect", True):
+            self.monitor.step(i, steps[i])
+            code = self.run_collect(d)
+            codes.append((steps[i], code))
+            self.monitor.step_done(steps[i], code)
+            i += 1
+            self.log(f"{d}: ① 入力を集めた（終了コード {code}）")
+            did.append(f"collect {d} {code}")
+        raw = None
+        try:
+            from stoppred.core.datefmt import default_raw
+            raw = default_raw(self.root, d)
+        except Exception:  # noqa: BLE001
+            raw = self.root / "data" / "raw" / d.isoformat()
+        for s in strategies:
+            if self.stopped:
+                break
+            self.monitor.step(i, steps[i])
+            code = self.run_predict(d, s, raw, send)
+            codes.append((steps[i], code))
+            self.monitor.step_done(steps[i], code)
+            i += 1
+            self.log(f"{d} {s}: 時刻トリガーで予想（終了コード {code}）")
+            did.append(f"timed {d} {s} {code}")
+        self.monitor.job_done(title, codes, cancelled=self.stopped)
+        return did
+
+    def run_collect(self, d: date) -> int:
+        if self._collect:
+            return int(self._collect(d))
+        code, out = self._child(["collect", "--date", d.isoformat()], 3600)
+        for line in out.splitlines():
+            if line.startswith(("⚠", "✗")):
+                self.log(f"  {line}")
+        return code
 
     def advance(self, d: date, st: DayState) -> list[str]:
         did: list[str] = []
@@ -195,7 +349,11 @@ class Watcher:
         if send:
             self._check_notify(st)
         results = {}
+        started = False
+        codes: list[tuple[str, int]] = []
         for strategy in self.cfg.get("strategies") or ["stop_next_day"]:
+            if self.stopped:
+                break
             done = (self.root / "out" / d.isoformat() / strategy / "_DONE").exists()
             last = st.predicted.get(strategy)
             if last == st.sig:
@@ -205,8 +363,19 @@ class Watcher:
                 self.say_once(st, f"done-{strategy}", f"{d} {strategy}: もう予想がある（_DONE）ので流さない")
                 continue
             st.predicted[strategy] = st.sig
+            if not started:
+                started = True
+                self._mark_fired("file")
+                self.monitor.job_start(f"ファイルが入った（{st.path.name}）", trigger="file", kind="predict",
+                                       date=d.isoformat())
+            self.monitor.step(len(codes), f"予想（{strategy}）")
             code = self.run_predict(d, strategy, st.path, send)
+            codes.append((f"予想（{strategy}）", code))
+            self.monitor.step_done(f"予想（{strategy}）", code)
             results[strategy] = code
+            if code == -1:
+                self.log(f"{d} {strategy}: 中断した（このファイルの組では流し直さない）")
+                break
             held = self._held(d, strategy)
             step = "ステップ3 予想して erume に伝えた" if send else "ステップ2 予想銘柄を出した"
             if held:
@@ -215,6 +384,8 @@ class Watcher:
                 step = "休場日なので予想しない"
             self.log(f"{d} {strategy}: {step if code in (0, 3, 4) else '予想が止まった'}（終了コード {code}）")
             did.append(f"predict {d} {strategy} {code}")
+        if started:
+            self.monitor.job_done(f"ファイルが入った（{st.path.name}）", codes, cancelled=self.stopped)
         if results:
             status["predict"] = results
         self._write_status(d, status)
@@ -247,20 +418,48 @@ class Watcher:
         exe = sys.executable
         if os.name == "nt" and exe.lower().endswith("pythonw.exe"):
             exe = exe[:-len("pythonw.exe")] + "python.exe"        # 出力を受け取るため（画面は CREATE_NO_WINDOW で出さない）
+        pkg = str(Path(__file__).resolve().parents[1])                # stoppred を入れずに動かしているときも子が読めるように
+        pp = os.environ.get("PYTHONPATH", "")
         kw: dict[str, Any] = {"cwd": str(self.root), "capture_output": True, "timeout": timeout,
-                              "env": {**os.environ, "PYTHONUTF8": "1"}}
+                              "env": {**os.environ, "PYTHONUTF8": "1",
+                                      "PYTHONPATH": pkg + (os.pathsep + pp if pp else "")}}
         if os.name == "nt":
             kw["creationflags"] = 0x00004000 | 0x08000000           # BELOW_NORMAL_PRIORITY_CLASS | CREATE_NO_WINDOW
         else:
             kw["preexec_fn"] = lambda: os.nice(10)
-        try:
-            cp = subprocess.run([exe, "-m", "stoppred", *args, "--root", str(self.root)], **kw)
-        except subprocess.TimeoutExpired:
-            return 1, f"時間切れ（{timeout:.0f} 秒）"
-        except OSError as e:
-            return 1, f"起動できない: {e}"
+        kw.pop("capture_output")
+        kw.pop("timeout")
+        import tempfile
+        # 出力は一時ファイルへ（パイプだと読み続ける手間が要る）。待つ間は 1 秒ごとに中断の頼みのファイルがあるかだけ見る
+        with tempfile.TemporaryFile() as fo, tempfile.TemporaryFile() as fe:
+            try:
+                p = subprocess.Popen([exe, "-m", "stoppred", *args, "--root", str(self.root)],
+                                     stdout=fo, stderr=fe, stdin=subprocess.DEVNULL, **kw)
+            except OSError as e:
+                return 1, f"起動できない: {e}"
+            t0 = time.monotonic()
+            code: int | None = None
+            while code is None:
+                try:
+                    code = p.wait(timeout=1.0)
+                except subprocess.TimeoutExpired:
+                    if C.stop_requested(self.root):
+                        p.kill()
+                        p.wait()
+                        C.clear_stop(self.root)
+                        self.stopped = True
+                        self.monitor.event("stopped", by="stop.request", command=args[0])
+                        self.log(f"■ 分析の中断を受けた: {args[0]} を止めた")
+                        return -1, "中断"
+                    if time.monotonic() - t0 > timeout:
+                        p.kill()
+                        p.wait()
+                        return 1, f"時間切れ（{timeout:.0f} 秒）"
+            fo.seek(0)
+            fe.seek(0)
+            out, err = fo.read(), fe.read()
         dec = lambda b: (b or b"").decode("utf-8", errors="replace")   # noqa: E731
-        return cp.returncode, dec(cp.stdout) + ("\n" + dec(cp.stderr) if cp.stderr else "")
+        return code, dec(out) + ("\n" + dec(err) if err else "")
 
     def analyze(self, d: date, raw: Path) -> dict[str, Any] | None:
         if self._analyze:
@@ -288,8 +487,12 @@ class Watcher:
     # ------------------------------------------------------------------ 回し続ける
     def run(self, *, once: bool = False) -> int:
         lv = int(self.cfg["level"])
+        t = self.control["trigger"]
         self.log(f"自動読み込みを始めた（{LEVEL_TEXT[lv]}・{self.root / 'data' / 'raw'} を "
-                 f"{self.cfg['interval_sec']} 秒ごとに見る）")
+                 f"{self.cfg['interval_sec']} 秒ごとに見る・ファイルが入った時 {'入' if t.get('on_file') else '切'}"
+                 f"・時間設定 {('入（' + '・'.join(t.get('times') or []) + '）') if t.get('on_time') else '切'}）")
+        self.monitor.event("watch_start", level=lv)
+        self.monitor.write()
         while True:
             try:
                 self.poll(once=once)

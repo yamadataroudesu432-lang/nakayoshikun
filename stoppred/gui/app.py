@@ -29,7 +29,9 @@ import tkinter as tk
 from tkinter import font as tkfont
 from tkinter import messagebox, ttk
 
+from stoppred import control as C
 from stoppred.gui import state as S
+from stoppred.monitor import Monitor
 
 NAVY = "#203864"
 RED = "#FF0000"
@@ -48,10 +50,7 @@ UI_FONTS = ["Yu Gothic UI", "Meiryo UI", "Meiryo", "Hiragino Sans", "Hiragino Ka
 MONO_FONTS = ["BIZ UDGothic", "MS Gothic", "Osaka", "Noto Sans Mono CJK JP", "IPAGothic", "Menlo",
               "Consolas", "DejaVu Sans Mono"]
 
-PREVIEW_PREDICT = [("日付", 1.55, "c"), ("予想", 1.0, "c"), ("コード", 1.5, "c"), ("銘柄名", 3.85, "w"),
-                   ("前日終値", 2.05, "e")]
-PREVIEW_JUDGE = [("日付", 1.8, "c"), ("予想", 1.17, "c"), ("コード", 1.72, "c"), ("銘柄名", 4.43, "w"),
-                 ("前日終値", 2.38, "e"), ("的中", 1.18, "c"), ("騰落率", 1.67, "e"), ("備考", 3.6, "w")]
+# 提供スペースの見本の列は config/control.toml の [image]（「設定」→「画像の列」）。stoppred/control.py の image_spec
 FOOTNOTE = ["＊〇は予想が的中した場合を指します。◎は大引けの時点でストップ高、ストップ安になっていた銘柄に適用されます"
             "（場中に制限が解除されていても◎）。",
             "☆は場中に一時的にストップ高、ストップ安になり、制限が解除されたまま引けた銘柄です。"]
@@ -354,6 +353,10 @@ class App:
         self.cfg = S.gui_config(root_dir)
         self.day = self._parse(start_date) or S.default_target(self.cal)
         self.runner = Runner(root_dir)
+        self.ctl = S.control_config(root_dir)
+        self.monitor = Monitor(root_dir, "gui", enabled=bool(self.ctl["monitor"].get("enabled", True)),
+                               events_max_kb=int(self.ctl["monitor"].get("events_max_kb", 1024)))
+        self.job_step = 0
         self.job_title = ""
         self.job_started: datetime | None = None
         self.job_kinds: set[str] = set()
@@ -435,7 +438,13 @@ class App:
         f.add_command(label="閉じる", command=self.on_close)
         m.add_cascade(label="ファイル", menu=f)
         c = tk.Menu(m, tearoff=False)
-        c.add_command(label="抽出ロイド君（探す・使う／使わない・足りない分の自動抽出）…", command=self.open_settings)
+        c.add_command(label="抽出ロイド君（探す・使う／使わない・足りない分の自動抽出）…",
+                      command=lambda: self.open_settings("抽出ロイド君"))
+        c.add_command(label="トリガー（ファイルが入った時・ボタン・時刻）…", command=lambda: self.open_settings("トリガー"))
+        c.add_command(label="オプション機能（メイン画面のボタン・削除の決まり）…",
+                      command=lambda: self.open_settings("オプション機能"))
+        c.add_command(label="画像の列…", command=lambda: self.open_settings("画像の列"))
+        c.add_command(label="ファクトチェック…", command=lambda: self.open_settings("ファクトチェック"))
         m.add_cascade(label="設定", menu=c)
         t = tk.Menu(m, tearoff=False)
         t.add_command(label="セットアップ（自動実行の登録し直しなど）", command=lambda: self.run_job("setup"))
@@ -591,10 +600,20 @@ class App:
             self.tip(b, f"btn.{kind}")
             self.buttons.append(b)
 
+        # オプション機能・結果予想用のボタン（config/control.toml の [options]。「設定」→「オプション機能」で出す・出さない）
+        ttk.Label(lf, text="オプション", font=self.fonts["bold"]).grid(row=3, column=0, sticky="w", padx=(0, 4))
+        self.opt_frame = ttk.Frame(lf)
+        self.opt_frame.grid(row=3, column=1, columnspan=3, sticky="ew")
+        ttk.Label(lf, text="結果", font=self.fonts["bold"]).grid(row=4, column=0, sticky="w", padx=(0, 4))
+        self.res_frame = ttk.Frame(lf)
+        self.res_frame.grid(row=4, column=1, columnspan=3, sticky="ew")
+        self.opt_buttons: list[ttk.Button] = []
+        self._option_buttons()
+
         opt = ttk.Frame(lf)
-        opt.grid(row=3, column=0, columnspan=4, sticky="w", pady=(4, 0))
+        opt.grid(row=5, column=0, columnspan=4, sticky="w", pady=(4, 0))
         opt2 = ttk.Frame(lf)
-        opt2.grid(row=4, column=0, columnspan=4, sticky="w", pady=(2, 0))
+        opt2.grid(row=6, column=0, columnspan=4, sticky="w", pady=(2, 0))
         self.allow_var = tk.BooleanVar(value=bool(self.cfg.get("allow_missing", True)))
         self.dry_var = tk.BooleanVar(value=False)
         self.strict_var = tk.BooleanVar(value=False)
@@ -615,7 +634,7 @@ class App:
         self.tip(ttk.Label(opt2, text="分待つ"), "opt.wait").pack(side="left", padx=(2, 0))
 
         side = ttk.Frame(lf)
-        side.grid(row=0, column=4, rowspan=5, sticky="nsew", padx=(14, 0))
+        side.grid(row=0, column=4, rowspan=7, sticky="nsew", padx=(14, 0))
         self.stop_btn = ttk.Button(side, text="■ 中止", style="Stop.TButton", command=self.stop_job, state="disabled")
         self.stop_btn.pack(fill="x", pady=(3, 8))
         self.tip(self.stop_btn, "btn.stop")
@@ -624,6 +643,49 @@ class App:
         self.tip(ttk.Button(side, text="Excel で開く", command=self.open_xlsx), "btn.open_xlsx").pack(fill="x", pady=2)
         for c in (1, 2, 3):
             lf.columnconfigure(c, weight=1, uniform="op")
+        self._sync_button_trigger()
+
+    def _option_buttons(self) -> None:
+        """オプション・結果の行のボタンを設定どおりに並べ直す（設定を保存したときも呼ぶ）。"""
+        for b in self.opt_buttons:
+            if b in self.buttons:
+                self.buttons.remove(b)
+        for fr in (self.opt_frame, self.res_frame):
+            for w in fr.winfo_children():
+                w.destroy()
+        self.opt_buttons = []
+        on = self.ctl["options"]
+        rows = ((self.opt_frame, (("force_predict", "強制的に予想を出す", lambda: self.run_job("force_predict")),
+                                  ("stop_analysis", "分析の中断", self.stop_analysis),
+                                  ("cleanup", "いらないデータの削除", self.cleanup),
+                                  ("url_analyze", "取得できなかったURLの一括解析", lambda: self.run_job("url_analyze")),
+                                  ("url_extract", "取得できなかったURLの一括抽出", lambda: self.run_job("url_extract")),
+                                  ("extract_button", "抽出ロイド君で抽出", lambda: self.run_job("extract")))),
+                (self.res_frame, (("image_columns", "画像の列を選ぶ", lambda: self.open_settings("画像の列")),
+                                  ("factcheck", "結果配信のファクトチェック", lambda: self.run_job("factcheck")))))
+        tips = {"extract_button": "btn.extract"}
+        for fr, items in rows:
+            shown = 0
+            for key, text, cmd in items:
+                if not on.get(key, True):
+                    continue
+                b = ttk.Button(fr, text=text, style="Op.TButton", command=cmd)
+                b.grid(row=shown // 3, column=shown % 3, sticky="ew", padx=3, pady=2)
+                fr.columnconfigure(shown % 3, weight=1, uniform="o")
+                self.tip(b, tips.get(key, f"btn.{key}"))
+                if key != "stop_analysis":              # 中断は処理中も押せる
+                    self.buttons.append(b)
+                self.opt_buttons.append(b)
+                shown += 1
+            if not shown:
+                ttk.Label(fr, text="（「設定」→「オプション機能」で出せます）", foreground=DIM_FG).grid(row=0, column=0, sticky="w")
+
+    def _sync_button_trigger(self) -> None:
+        """② メイン画面のボタンのトリガーが切なら、予想のボタンを押せなくする。"""
+        allowed = bool(self.ctl["trigger"].get("on_button", True))
+        for b in self.buttons:
+            if b.cget("text") in ("② 予想する", "朝の処理をまとめて（①→②）", "強制的に予想を出す"):
+                b.state(["!disabled"] if allowed and not self.runner.running else ["disabled"])
 
     def _tabs(self, parent: ttk.Frame) -> None:
         nb = ttk.Notebook(parent)
@@ -1501,14 +1563,16 @@ class App:
                  "配信する画像そのものは erume が作ります。" + warn,
             foreground=WARN_FG if warn else DIM_FG)
 
-        cols = PREVIEW_JUDGE if judged else PREVIEW_PREDICT
+        spec = C.image_spec(self.ctl, judged)
+        keys = [k for k, _, _, _ in spec]
+        cols = [(label, w, anchor) for _, label, w, anchor in spec]
         W = max(cw - 2 * pad, 560)
         total = sum(w for _, w, _ in cols)
         xs = [pad]
         for _, w, _ in cols:
             xs.append(xs[-1] + W * w / total)
         # 文字の大きさ（画素）は幅に合わせる。高 DPI の画面でも同じ見え方になるよう、論理の幅で決めて倍率を掛ける
-        fs = int(max(11, min(22, W / self.scale / (78 if judged else 52))) * self.scale)
+        fs = int(max(11, min(22, W / self.scale / max(40.0, total * 6.0))) * self.scale)
         f_cell = tkfont.Font(c, family=self.ui_family, size=-fs)
         f_head = tkfont.Font(c, family=self.ui_family, size=-int(fs * 1.25), weight="bold")
         f_block = tkfont.Font(c, family=self.ui_family, size=-int(fs * 1.5), weight="bold")
@@ -1528,7 +1592,7 @@ class App:
             y += head_h
             top = y
             for r in g:
-                vals = self._preview_values(r, judged)
+                vals = self._preview_values(r, judged, keys)
                 for i, (_, _, anchor) in enumerate(cols):
                     if i < 2:
                         continue
@@ -1557,22 +1621,54 @@ class App:
             y += h
         c.configure(scrollregion=(0, 0, cw, y + pad))
 
-    def _preview_values(self, r: dict[str, Any], judged: bool) -> list[tuple[str, str]]:
-        prev = r.get("prev_close") if judged and r.get("prev_close") is not None else r.get("base")
-        name_fg = DIM_FG if r.get("reference") else "black"
-        vals = [("", "black"), ("", "black"), (str(r.get("code", "")), "black"), (S.display_name(r), name_fg),
-                (S.fmt_price(prev), "black")]
-        if judged:
-            mark = str(r.get("mark") or "")
-            ret = r.get("return")
+    def _preview_values(self, r: dict[str, Any], judged: bool, keys: list[str] | None = None) -> list[tuple[str, str]]:
+        """見本の1行の (文字, 色)。keys は列の名前（stoppred/control.py の IMAGE_COLUMNS。左端の日付・予想を含む）。"""
+        keys = keys or [k for k, _, _, _ in C.image_spec(self.ctl, judged)]
+
+        def signed(v: Any) -> str:
             try:
-                fret = float(ret)
+                f = float(v)
             except (TypeError, ValueError):
-                fret = 0.0
-            vals += [(mark, MARK_FG.get(mark, "black")),
-                     (S.fmt_pct(ret), "#C00000" if fret > 0 else ("#0070C0" if fret < 0 else "black")),
-                     (S.remark(r), "black")]
-        return vals
+                return "black"
+            return "#C00000" if f > 0 else ("#0070C0" if f < 0 else "black")
+
+        out: list[tuple[str, str]] = []
+        for k in keys:
+            if k in ("date", "direction"):
+                out.append(("", "black"))
+            elif k == "code":
+                out.append((str(r.get("code", "")), "black"))
+            elif k == "name":
+                out.append((S.display_name(r), DIM_FG if r.get("reference") else "black"))
+            elif k == "base":
+                prev = r.get("prev_close") if judged and r.get("prev_close") is not None else r.get("base")
+                out.append((S.fmt_price(prev), "black"))
+            elif k in ("stop", "pts", "close", "high", "low"):
+                out.append((S.fmt_price(r.get(k)), "black"))
+            elif k == "pts_value":
+                out.append((S.fmt_man(r.get(k)), "black"))
+            elif k == "r":
+                out.append((S.fmt_num(r.get(k)), "black"))
+            elif k == "hit_rate":
+                out.append((S.fmt_pct(r.get(k), 0), "black"))
+            elif k == "mark":
+                mark = str(r.get("mark") or "")
+                out.append((mark, MARK_FG.get(mark, "black")))
+            elif k == "return":
+                out.append((S.fmt_pct(r.get("return")), signed(r.get("return"))))
+            elif k == "pnl_100":
+                v = r.get("pnl_100")
+                try:
+                    txt = f"{float(v):+,.0f}"
+                except (TypeError, ValueError):
+                    txt = ""
+                out.append((txt, signed(v)))
+            elif k == "remark":
+                out.append((S.remark(r), "black"))
+            else:
+                v = r.get(k)
+                out.append(("" if v is None else str(v), "black"))
+        return out
 
     @staticmethod
     def _fit(f: tkfont.Font, text: str, width: float) -> str:
@@ -1720,12 +1816,21 @@ class App:
             messagebox.showinfo("仲良し君", "いま別の処理が動いています。終わってから押してください。", parent=self.tk)
             return
         self.set_day_from_entry()
+        if kind in S.BUTTON_TRIGGER_KINDS and not self.ctl["trigger"].get("on_button", True):
+            messagebox.showinfo("仲良し君", "「メイン画面のボタン」のトリガーが切になっています（「設定」→「トリガー」）。",
+                                parent=self.tk)
+            return
         title = S.JOB_TITLES.get(kind, kind)
         confirm = {
             "setup": "セットアップを流します（フォルダ・休場日カレンダー・抽出ロイド君の場所・毎日の自動実行の登録し直し・"
                      "動作確認）。\nライブラリの入れ直しが要るときは、この画面を閉じて setup.bat をダブルクリックしてください。\n\n続けますか？",
             "unschedule": "毎日の自動実行（予想・答え合わせ・較正）の登録を消します。\n\n続けますか？",
             "calendar_refresh": "今年と来年の休場日を作り直します（手で足した臨時休場は消えます）。\n\n続けますか？",
+            "force_predict": f"{self.day.isoformat()} の予想（{self.strategy}）を強制的に出します。\n"
+                             "足りないデータは代わりのもので済ませ、信頼度の基準でも止めずに _DONE を置きます"
+                             + ("（erume にもすぐ伝えます）" if self.ctl["force"].get("notify") else "") + "。\n\n続けますか？",
+            "url_extract": "取得できなかった分を抽出ロイド君にまとめて取り直させ、集め直します（数十分かかることがあります）。"
+                           "\n\n続けますか？",
         }.get(kind)
         if confirm and not messagebox.askyesno("仲良し君", confirm, parent=self.tk):
             return
@@ -1740,6 +1845,9 @@ class App:
             return
         self.job_title = f"{title}（{self.day.isoformat()}）"
         self.job_kinds = {kind}
+        self.job_step = 0
+        self.monitor.job_start(self.job_title, trigger="button", kind=kind, date=self.day.isoformat(),
+                               strategy=self.strategy, steps=[st.label for st in steps])
         self.job_started = datetime.now()
         self.append_log("")
         self.append_log(f"===== {S.jst_now():%Y-%m-%d %H:%M:%S}　{self.job_title} =====", "head")
@@ -1755,6 +1863,44 @@ class App:
             self.append_log("■ 中止しました（いま流れているコマンドを止め、残りは流しません）", "warn")
             self.runner.stop()
 
+    def stop_analysis(self) -> None:
+        """分析の中断: この画面の処理と、自動読み込みが流している分析・予想を止める（out/monitor/stop.request）。"""
+        self.stop_job()
+        C.request_stop(self.root_dir, by="gui")
+        self.monitor.event("stop_request", by="gui")
+        self.append_log("■ 分析の中断を頼みました（自動読み込みが流している分析・予想も1秒以内に止まります）", "warn")
+        self.status.configure(text="分析の中断を頼みました")
+
+    def cleanup(self) -> None:
+        """いらないデータの削除: 先に一覧を（別スレッドで）作り、確かめてから消す。"""
+        if self.runner.running:
+            messagebox.showinfo("仲良し君", "いま別の処理が動いています。終わってから押してください。", parent=self.tk)
+            return
+        self.status.configure(text="消すものを数えています …")
+
+        def work():
+            try:
+                from stoppred.cleanup import plan_cleanup
+                plan = plan_cleanup(self.root_dir)
+                self.runner.q.put(("cleanup_plan", plan, None))
+            except Exception as e:  # noqa: BLE001
+                self.runner.q.put(("cleanup_plan", None, str(e)))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _confirm_cleanup(self, plan: Any, err: str | None) -> None:
+        if err or plan is None:
+            messagebox.showerror("仲良し君", f"消すものを数えられませんでした:\n{err}", parent=self.tk)
+            return
+        lines = plan.lines(self.root_dir, limit=25)
+        if not plan.items:
+            self.status.configure(text="消すものはありません")
+            messagebox.showinfo("仲良し君", "消すものはありません。", parent=self.tk)
+            return
+        if messagebox.askyesno("仲良し君", "\n".join(lines) + "\n\n消しますか？（元に戻せません）", parent=self.tk):
+            self.run_job("cleanup")
+        else:
+            self.status.configure(text="削除をやめました")
+
     def _poll_queue(self) -> None:
         try:
             for _ in range(500):
@@ -1765,11 +1911,17 @@ class App:
                 elif kind == "step":
                     st: S.Step = msg[1]
                     self.append_log(f"▶ {st.label}: {S.shown_command(st)}", "head")
+                    self.monitor.step(self.job_step, st.label)
+                    self.job_step += 1
                 elif kind == "step_done":
                     st, code = msg[1], msg[2]
+                    self.monitor.step_done(st.label, code)
                     self._step_done(st, code)
                 elif kind == "job_done":
+                    self.monitor.job_done(msg[1], msg[2], cancelled=msg[3])
                     self._job_done(msg[1], msg[2], msg[3])
+                elif kind == "cleanup_plan":
+                    self._confirm_cleanup(msg[1], msg[2])
                 elif kind == "schedule":
                     self.sched_lines = msg[1]
                     self.sig.pop("auto", None)
@@ -1802,6 +1954,7 @@ class App:
         for b in self.buttons:
             b.state(["!disabled"])
         self.stop_btn.state(["disabled"])
+        self._sync_button_trigger()
         worst = max((c for _, c in codes), default=0)
         if cancelled:
             self.status.configure(text=f"中止: {title}")
@@ -1850,19 +2003,33 @@ class App:
                 return
         messagebox.showinfo("仲良し君", "この日の予想の Excel はまだありません。", parent=self.tk)
 
-    def open_settings(self) -> None:
+    def open_settings(self, tab: str | None = None) -> None:
         """「設定」ウィンドウ（stoppred/gui/settings.py）。保存すると次に開いたときも同じ状態になる。"""
         from stoppred.gui.settings import open_settings
         w = getattr(self, "settings_win", None)
         try:
             if w is not None and w.win.winfo_exists():
                 w.win.lift()
+                if tab:
+                    w.select(tab)
                 return
         except tk.TclError:
             pass
         self.settings_win = open_settings(self.tk, self.root_dir, fonts=self.fonts,
-                                          on_saved=lambda: self.refresh(force=True),
-                                          run_collect=lambda: self.run_job("collect"))
+                                          on_saved=self._settings_saved,
+                                          run_collect=lambda: self.run_job("collect"), tab=tab)
+
+    def _settings_saved(self) -> None:
+        self.ctl = S.control_config(self.root_dir)
+        self.monitor.enabled = bool(self.ctl["monitor"].get("enabled", True))
+        self._option_buttons()
+        if self.runner.running:
+            for b in self.opt_buttons:
+                if b.cget("text") != "分析の中断":
+                    b.state(["disabled"])
+        self._sync_button_trigger()
+        self.draw_preview()
+        self.refresh(force=True)
 
     def show_exit_codes(self) -> None:
         text = "\n".join(f"{k}: {v}" + (f"\n    → {S.EXIT_TODO[k]}" if k in S.EXIT_TODO else "")
