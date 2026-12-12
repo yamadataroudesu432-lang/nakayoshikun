@@ -9,6 +9,7 @@
   python -m stoppred collect  --date 2026-12-08 [--for predict|judge] [--extractor-out DIR] [--wait-min N]
   python -m stoppred calendar [--years 2026 2027] [--refresh] [--check] [--source auto|cao|rules]
   python -m stoppred setup    [--extractor-out DIR] [--no-schedule] [--test]（初回の準備を全部やる）
+  python -m stoppred export   --date 2026-12-08 [--items prediction,features | --all] [--format xlsx,csv] [--list]
   python -m stoppred gui      [--date YYYY-MM-DD]（メイン画面。Windows は main.bat をダブルクリック）
   共通: --strategy stop_next_day（予想パターン）
 
@@ -117,6 +118,17 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true", help="機械向けに JSON で出す")
     p.add_argument("--no-schedule", action="store_true", help="自動実行の登録状況（schtasks / crontab）を調べない")
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+
+    p = sub.add_parser("export", help="予想で使ったデータを Excel / CSV でダウンロードする（項目別・一括）")
+    p.add_argument("--date", required=True, help="予想する日 YYYY-MM-DD")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--items", default=None, help="項目をカンマ区切りで（--list で一覧）。省略すると config/export.toml の items")
+    g.add_argument("--all", action="store_true", help="一括（全部の項目）")
+    p.add_argument("--format", default=None, help="xlsx / csv / xlsx,csv（省略すると config/export.toml の formats）")
+    p.add_argument("--raw", default=None, help="入力フォルダ（既定は data/raw/<date>/）")
+    p.add_argument("--dest", default=None, help="書き出し先のフォルダ（既定は out/<date>/<パターン>/export/）")
+    p.add_argument("--list", action="store_true", help="選べる項目と、いま作れるかを出すだけ")
+    _common(p)
 
     p = sub.add_parser("check-layout", help="抽出roid君の新しい出力を本番の前に検査する")
     p.add_argument("--raw", required=True)
@@ -290,9 +302,35 @@ def cmd_gui(args) -> int:
     return gui_main(_root(args), args.date)
 
 
+def cmd_export(args) -> int:
+    from stoppred import export as ex
+    root = _root(args)
+    if args.list:
+        for it, ok, why in ex.available(args.date, strategy=args.strategy, root=root, out_root=args.out,
+                                        raw_dir=args.raw):
+            print(f"{'✓' if ok else '-'} {it.key:<20} {it.label}" + (f"（{why}）" if why else "") + f"  … {it.desc}")
+        return 0
+    cfg = ex.load_settings(root)
+    items = None if args.all else ([s.strip() for s in args.items.split(",") if s.strip()] if args.items
+                                   else cfg["items"] or None)
+    fmts = [s.strip().lower().replace("excel", "xlsx") for s in (args.format or ",".join(cfg["formats"])).split(",")]
+    dest = args.dest or cfg.get("dest") or None
+    what = "一括（全部）" if items is None else "項目別: " + "・".join(ex.BY_KEY[k].label for k in items if k in ex.BY_KEY)
+    print(f"予想データのダウンロード {args.date} {args.strategy}　{what}　形式: {'・'.join(fmts)}")
+    res = ex.export(args.date, items, fmts, strategy=args.strategy, root=root, out_root=args.out,
+                    raw_dir=args.raw, dest=dest)
+    for p in res.written:
+        print(f"→ {p}")
+    if not res.done:
+        print("✗ 書き出せる項目がありませんでした", file=sys.stderr)
+        return EXIT_MISSING_INPUT
+    return 0
+
+
 COMMANDS = {"predict": cmd_predict, "readiness": cmd_readiness, "judge": cmd_judge, "backtest": cmd_backtest,
             "calibrate": cmd_calibrate, "check-layout": cmd_check_layout, "collect": cmd_collect,
-            "calendar": cmd_calendar, "setup": cmd_setup, "gui": cmd_gui, "doctor": cmd_doctor}
+            "calendar": cmd_calendar, "setup": cmd_setup, "gui": cmd_gui, "doctor": cmd_doctor,
+            "export": cmd_export}
 
 
 def _utf8_stdio() -> None:

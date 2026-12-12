@@ -1070,6 +1070,13 @@ r_min = <span class="c-n">0.5</span></pre></div>
   <li>止まったときは <code>_DONE</code> を置かず（前回の合図も消す）、終了コードを status.json に書きます。終了コード 4（候補不足）だけは参考で補った20銘柄を出して <code>_DONE</code> も置きます。</li>
   <li><code>--allow-missing</code> で代用したときも <code>_DONE</code> を置きます。代用したことは predict.json と status.json の <code>data_quality</code> で分かります。</li>
 </ul>
+<h3 id="ct-export">予想で使ったデータのダウンロード</h3>
+<p>メイン画面の「予想データのダウンロード…」（メニューの「ファイル」にもあります）で、予想に使ったデータを Excel（.xlsx）か CSV（UTF-8 BOM付き）で書き出します。項目に印を付けて「選んだ項目をダウンロード」（項目別）、または「一括ダウンロード（全部）」を押します。コマンドなら <code>python -m stoppred export --date 2026-12-08 --all --format xlsx,csv</code>（項目の一覧は <code>--list</code>）。</p>
+<ul>
+  <li>項目: 予想結果・答え合わせ・予想の概要・警告・データの集まり具合（predict.json / judge.json を読むだけ）と、使った入力ファイル・ゲート・特徴量（全銘柄）・入力の表10個（data/raw/&lt;日付&gt;/ を予想と同じ読み方で1回だけ読み直す）。</li>
+  <li>書き出し先は <code>out/&lt;日付&gt;/&lt;パターン&gt;/export/</code>。Excel は1項目1シート、CSV は1項目1ファイル。無い項目はとばし、理由を残します。</li>
+  <li>押したときだけ別のプロセスで動き、普段の動作は重くなりません。既定は <code>config/export.toml</code>、画面で選んだものは <code>config/export.local.toml</code> に残ります。</li>
+</ul>
 <h3 id="ct-encoding">文字コード</h3>
 <p>仲良し君が書く CSV（records.csv・backtest・calibrate・holidays.csv）は UTF-8（BOM付き）で、Excel でダブルクリックしても漢字が化けません。run.log・<code>out/daily.log</code>・<code>out/setup.log</code>・<code>out/gui.log</code> も UTF-8 です。<code>data/raw/</code> の入力ファイルは抽出ロイド君が置いたまま変えません。<code>tdnet_*.csv</code> と一部の <code>pts_*.csv</code> は BOM なしの UTF-8 なので、Excel で開くと漢字が化けます（読み込みには影響しません）。</p>
 <div class="cb" data-lab="出力フォルダの例"><pre>out/2026-12-08/stop_next_day/

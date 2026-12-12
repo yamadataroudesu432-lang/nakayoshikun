@@ -1,0 +1,16 @@
+# 予想データのダウンロード（python -m stoppred export / メイン画面の「予想データのダウンロード」）の既定。無くても動く。
+# メイン画面で選んだものは config/export.local.toml（この PC だけ。git に入れない）に残り、こちらより優先する。
+
+# 形式: "xlsx"（Excel。1項目1シート）と "csv"（UTF-8 BOM つき。1項目1ファイル）。両方なら ["xlsx", "csv"]
+formats = ["xlsx"]
+
+# 項目別のときに最初から選んでおく項目（一覧は python -m stoppred export --date 日付 --list）
+#   prediction 予想結果 / judge 答え合わせ / overview 予想の概要 / warnings 警告 / data_quality データの集まり具合
+#   files 使った入力ファイル / gates ゲート / features 特徴量（全銘柄）/ input_quote_today などの入力の表
+items = ["prediction", "overview", "features"]
+
+# 書き出し先のフォルダ。空なら out/<日付>/<パターン>/export/（例 "C:/Users/User/Desktop/予想データ"。\ ではなく / で書く）
+dest = ""
+
+# 書き出したあとフォルダを開くか（メイン画面から流したとき）
+open_after = true
