@@ -379,6 +379,9 @@ def test_app_opens_and_shows_state(repo):
         # カーソルを合わせたときの説明
         from stoppred.gui.app import Tooltip
         t = Tooltip(app.stop_btn, "説明")
+        state = {"focus": True, "inside": True}
+        t._focused = lambda: state["focus"]               # 画面を使っているか（テストでは手で決める）
+        t._inside = lambda: state["inside"]               # カーソルが部品の上か
         t.cur = "説明"
         t.show()
         assert t.tip is not None
@@ -391,9 +394,35 @@ def test_app_opens_and_shows_state(repo):
         # 別のアプリに切り替えた・最小化したときは消える
         Tooltip.hide_all()
         assert t.tip is None and Tooltip.active is None
-        # カーソルが部品の上にないなら、見張りがすぐ消す
+        # 別のアプリを使っている間は出さない（カーソルが部品の上に残っていても）
         t.cur = "説明"
+        state["focus"] = False
         t.show()
+        assert t.tip is None
+        # 出ている途中で別のアプリに切り替わったら、見張りが消す（カーソルがそのままでも）
+        state["focus"] = True
+        t.show()
+        assert t.tip is not None
+        state["focus"] = False
+        t._watch()
+        assert t.tip is None
+        # カーソルが部品から外れたら、見張りが消す
+        state["focus"] = True
+        t.quiet = False
+        t.show()
+        state["inside"] = False
+        t._watch()
+        assert t.tip is None and t.cur == ""
+        # クリックした後は（ブラウザが開くなど）、一度外に出るまで出し直さない
+        state["inside"] = True
+        t.cur = "説明"
+        t._quiet()
+        t.show()
+        assert t.tip is None
+        t.quiet = False
+        # 長く出しっぱなしにはしない
+        t.show()
+        t.shown_at -= Tooltip.MAX_SHOW + 1
         t._watch()
         assert t.tip is None
         # 予想データのダウンロード（項目を選ぶ窓）
