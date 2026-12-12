@@ -941,7 +941,7 @@ class App:
             box.pack(side="left", padx=(0, 8))
             cells: dict[str, tk.Label] = {}
             tk.Label(box, text=label, bg=bg, fg=NAVY, font=self.fonts["bold"]).pack(side="left")
-            for key, fg in [("n", DIM_FG), ("profit", "#1F1F1F")] + [(m, MARK_FG[m]) for m in T.MARKS] + [("tri", WARN_FG)]:
+            for key, fg in [("n", DIM_FG), ("profit", "#1F1F1F")] + [(m, MARK_FG.get(m, WARN_FG)) for m in T.MARKS]:
                 cells[key] = tk.Label(box, text="", bg=bg, fg=fg, font=self.fonts["small"])
                 cells[key].pack(side="left", padx=(6, 0))
             self.stats_cells.append(cells)
@@ -981,7 +981,6 @@ class App:
                                       fg=RED if (pc or 0) > 0 else BLUE if (pc or 0) < 0 else "#1F1F1F")
             for m in T.MARKS:
                 cells[m].configure(text=f"{m}{T.fmt_rate(p.rates.get(m))}")
-            cells["tri"].configure(text=f"△{T.fmt_rate(p.tri_rate)}")
         self.stats_note.configure(text="" if recs else f"まだ答え合わせの記録がありません（{self.strategy}）")
 
     def open_calendar(self) -> None:

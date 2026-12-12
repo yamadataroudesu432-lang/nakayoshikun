@@ -455,8 +455,7 @@ dl.gl dt{border-bottom:0;padding-bottom:0}
 <div class="tw"><table class="stack"><thead><tr><th>項目</th><th>意味</th></tr></thead><tbody>
   <tr><td>件数</td><td>期間内に予想した日の、結果の出た予想の数（－ 結果なしは数えない）。期間は今日から数えた 7日・30日・365日</td></tr>
   <tr><td>利益</td><td>予想した方向に前日終値で建て、当日終値で決済したときの騰落率の平均（S安予想は下がれば +）</td></tr>
-  <tr><td>◎ ☆ 〇 ×</td><td>結果の記号の割合（◎ 終値ストップ・☆ ザラ場でタッチ・〇 方向は当たり・× 外れ）</td></tr>
-  <tr><td>△</td><td>確度△で出した予想のうち、方向が当たった（◎☆〇）割合。△ は結果の記号ではなく予想の確度</td></tr>
+  <tr><td>◎ ☆ 〇 △ ×</td><td>的中列の記号の割合（◎ 終値ストップ・☆ ザラ場でタッチ・〇 方向は当たり・△・× 外れ）</td></tr>
 </tbody></table></div>
 <p>材料は答え合わせのたびに追記される <code>data/history/&lt;パターン&gt;/records.csv</code> だけで、ファイルが変わったときだけ数え直します（<code>stoppred/gui/stats.py</code>）。</p>
 <p>メニュー「表示 → カレンダー（予想と結果の画像）をブラウザで開く」で <code>out/calendar/index.html</code> を作って開きます。月のマス目に日ごとの ◎☆〇× の数と利益が出て、日を押すと予想の画像と結果の画像が左右に並び、その下に予想の銘柄と結果が出ます。ネットにつながなくても開けます。画像は <code>out/&lt;日付&gt;/</code> の下と <code>image_dirs</code> の中の、ファイル名に日付が入ったものを名前で分けます（「的中」「結果」→ 結果、「予想」→ 予想）。材料が前と同じなら作り直しません。コマンドなら <code>python -m stoppred calendar-html [--open] [--force]</code>。</p>

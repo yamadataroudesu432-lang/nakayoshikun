@@ -38,7 +38,7 @@ def _history(root: Path, rows: list[str], strategy="stop_next_day") -> Path:
 def test_period_stats_marks_profit_and_triangle(repo):
     _history(repo, [
         "2026-12-10,2026-12-09,up,1,7001,A,①,◎,1,0.5,,False,◎,0.20,100,True",
-        "2026-12-10,2026-12-09,up,2,7002,B,④,△,0.1,0.1,,False,×,-0.05,-50,False",
+        "2026-12-10,2026-12-09,up,2,7002,B,④,△,0.1,0.1,,False,△,-0.05,-50,False",   # 的中列の△
         "2026-12-10,2026-12-09,down,1,7003,C,②,△,0.3,0.2,,False,〇,-0.04,40,False",   # S安で下げ → +4%
         "2026-12-01,2026-11-30,up,1,7004,D,①,○,1,0.5,,False,☆,0.10,100,True",
         "2026-12-10,2026-12-09,up,3,7005,E,④,△,0.1,0.1,,False,－,,,False",           # 結果なしは数えない
@@ -48,9 +48,8 @@ def test_period_stats_marks_profit_and_triangle(repo):
     assert len(recs) == 5
     week, month, year = T.period_stats(recs, date(2026, 12, 12))
     assert (week.label, week.n, month.n, year.n) == ("1週間", 3, 4, 5)
-    assert week.rates == {"◎": 1 / 3, "☆": 0, "〇": 1 / 3, "×": 1 / 3}
+    assert week.rates == {"◎": 1 / 3, "☆": 0, "〇": 1 / 3, "△": 1 / 3, "×": 0}   # 確度の△は関係ない
     assert week.profit_pct == pytest.approx((20 - 5 + 4) / 3)
-    assert (week.tri_n, week.tri_rate) == (2, 0.5)                 # △ 2件のうち 〇 が1件
     assert month.rates["☆"] == 0.25
     assert T.fmt_rate(week.rates["◎"]) == "33%" and T.fmt_profit(week.profit_pct) == "+6.33%"
     empty = T.period_stats([], date(2026, 12, 12))[0]
@@ -150,7 +149,7 @@ def test_app_stats_bar_and_toggle(repo):
         week = app.stats_cells[0]
         assert week["n"].cget("text") == "2件"
         assert week["profit"].cget("text") == "利益 +5.00%"
-        assert week["◎"].cget("text") == "◎50%" and week["tri"].cget("text") == "△0%"
+        assert week["◎"].cget("text") == "◎50%" and week["△"].cget("text") == "△0%"
         assert app.stats_frame.winfo_manager() == "pack"
         app.show_stats_var.set(False)
         app._stats_toggled()

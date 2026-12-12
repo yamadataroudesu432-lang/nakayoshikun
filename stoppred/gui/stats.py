@@ -6,9 +6,8 @@
 
   件数   結果の出た予想の数（－ 結果なし は数えない）
   利益%  予想した方向に前日終値で建て、当日終値で決済したときの騰落率の平均（S安予想は下がれば +）
-  ◎☆〇× 結果の記号の割合（◎ 終値ストップ ／ ☆ ザラ場でタッチ ／ 〇 方向は当たり ／ × 外れ）
-  △     確度△で出した予想のうち、方向が当たった（◎☆〇）割合。△ は結果の記号ではなく予想の確度なので、
-         「△の予想がどれだけ当たったか」として出す
+  ◎☆〇△× 的中列の記号の割合（◎ 終値ストップ ／ ☆ ザラ場でタッチ ／ 〇 方向は当たり ／ △ ／ × 外れ）。
+         △ は records.csv の mark が △ の行を数える（確度の △ ではない）
 """
 from __future__ import annotations
 
@@ -19,9 +18,8 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-MARKS = ("◎", "☆", "〇", "×")
+MARKS = ("◎", "☆", "〇", "△", "×")
 PERIODS = (("1週間", 7), ("1カ月", 30), ("1年", 365))
-HIT = {"◎", "☆", "〇"}
 
 
 @dataclass(frozen=True)
@@ -40,12 +38,10 @@ class PeriodStat:
     n: int = 0
     profit_pct: float | None = None                    # 平均の利益%
     rates: dict[str, float | None] = field(default_factory=dict)   # 記号 → 割合（0〜1）
-    tri_n: int = 0
-    tri_rate: float | None = None                       # 確度△の予想の当たり率
 
     def as_dict(self) -> dict[str, Any]:
         return {"label": self.label, "days": self.days, "n": self.n, "profit_pct": self.profit_pct,
-                "rates": self.rates, "tri_n": self.tri_n, "tri_rate": self.tri_rate}
+                "rates": self.rates}
 
 
 def history_csv(root: Path, strategy: str) -> Path:
@@ -109,9 +105,6 @@ def summarize(recs: list[Rec], label: str = "", days: int = 0) -> PeriodStat:
         s.profit_pct = (sum(prof) / len(prof) * 100) if prof else None
     else:
         s.rates = {m: None for m in MARKS}
-    tri = [r for r in recs if r.confidence == "△"]
-    s.tri_n = len(tri)
-    s.tri_rate = (sum(r.mark in HIT for r in tri) / len(tri)) if tri else None
     return s
 
 

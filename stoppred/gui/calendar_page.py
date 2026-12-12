@@ -221,7 +221,7 @@ TEMPLATE = r"""<!DOCTYPE html>
   .cell .marks { font-size:12px; margin-top:4px; line-height:1.5; }
   .cell .pf { font-size:12px; font-weight:600; }
   .cell .ic { position:absolute; right:6px; top:4px; font-size:11px; color:var(--dim); }
-  .m-◎ { color:#c00000; } .m-☆ { color:#c07000; } .m-〇 { color:#00873c; } .m-× { color:#7f7f7f; }
+  .m-◎ { color:#c00000; } .m-☆ { color:#c07000; } .m-〇 { color:#00873c; } .m-× { color:#7f7f7f; } .m-△ { color:#b06000; }
   #detail { margin-top:16px; background:#fff; border:1px solid var(--line); border-radius:8px; padding:12px 14px; }
   #detail h3 { margin:0 0 8px; font-size:17px; }
   .pair { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
@@ -254,14 +254,14 @@ TEMPLATE = r"""<!DOCTYPE html>
   </div>
   <div class="cal" id="cal"></div>
   <div id="detail" hidden></div>
-  <p class="note">◎ 終値ストップ ／ ☆ ザラ場でタッチ ／ 〇 方向は当たり ／ × 外れ。利益% は予想した方向に前日終値で建て、当日終値で決済したときの騰落率の平均（S安予想は下がれば +）。
-  △ は予想の確度が△だったもののうち方向が当たった（◎☆〇）割合。画像は押すと大きく出ます。</p>
+  <p class="note">◎ 終値ストップ ／ ☆ ザラ場でタッチ ／ 〇 方向は当たり ／ △ ／ × 外れ（的中列の記号の割合）。利益% は予想した方向に前日終値で建て、当日終値で決済したときの騰落率の平均（S安予想は下がれば +）。
+  画像は押すと大きく出ます。</p>
 </main>
 <div id="zoom"><img alt=""></div>
 <script>
 const DATA = /*DATA*/null;
 const $ = (id) => document.getElementById(id);
-const MARKS = ["◎", "☆", "〇", "×"];
+const MARKS = ["◎", "☆", "〇", "△", "×"];
 const pct = (v) => v == null ? "－" : Math.round(v * 100) + "%";
 const pf = (v) => v == null ? "－" : (v >= 0 ? "+" : "") + v.toFixed(2) + "%";
 const cls = (v) => v == null ? "" : (v > 0 ? "pos" : v < 0 ? "neg" : "");
@@ -274,11 +274,10 @@ let cur = (() => { const d = days.length ? days[days.length - 1] : DATA.today; r
 function drawStats() {
   const ps = DATA.periods[strat] || [];
   let h = '<table class="stats"><tr><th>期間</th><th>件数</th><th>利益%</th>' +
-    MARKS.map((m) => `<th class="m-${m}">${m}</th>`).join("") + '<th title="確度△の予想のうち当たった割合">△</th></tr>';
+    MARKS.map((m) => `<th class="m-${m}">${m}</th>`).join("") + '</tr>';
   for (const p of ps) {
     h += `<tr><td class="l">${p.label}</td><td>${p.n}</td><td class="${cls(p.profit_pct)}">${pf(p.profit_pct)}</td>` +
-      MARKS.map((m) => `<td>${pct(p.rates[m])}</td>`).join("") +
-      `<td title="${p.tri_n}件">${pct(p.tri_rate)}</td></tr>`;
+      MARKS.map((m) => `<td>${pct(p.rates[m])}</td>`).join("") + "</tr>";
   }
   $("stats").innerHTML = h + "</table>";
 }
