@@ -1,4 +1,4 @@
-"""入力フォルダの探索: _READY 確認、論理名ごとのファイル選択、md5 重複排除（E09）。"""
+"""入力フォルダの探索: 読んでよいかの確認（_READY か、書き終わったかの自動判定）、論理名ごとのファイル選択、md5 重複排除（E09）。"""
 from __future__ import annotations
 
 import fnmatch
@@ -10,14 +10,20 @@ from typing import Any
 
 from stoppred.contracts import MissingInputError
 from stoppred.core.io_utils import md5_of
+# 読んでよいかの判定は pandas を使わない別のファイル（自動読み込みを軽くするため）。
+# collect.json（python -m stoppred collect が置く記録）の pins で論理名ごとに使うファイルを固定できる
+from stoppred.core.ready import (  # noqa: F401
+    _NOT_INPUT,
+    COLLECT_FILE,
+    COLLECT_JUDGE_FILE,
+    _is_partial,
+    input_files,
+    is_ready,
+    ready_state,
+)
 
 DEFAULT_SOURCES = Path(__file__).resolve().parents[2] / "config" / "sources.toml"
-_RESERVED = {"ready_marker", "default_encodings", "ignore"}
-# python -m stoppred collect が置く記録（入力ファイルではない）。collect.json の pins で
-# 論理名ごとに使うファイルを固定できる（例: 翌営業日のマスターに JAX 全銘柄_ナイト）
-COLLECT_FILE = "collect.json"
-COLLECT_JUDGE_FILE = "collect_judge.json"
-_NOT_INPUT = {COLLECT_FILE, COLLECT_JUDGE_FILE}
+_RESERVED = {"ready_marker", "default_encodings", "ignore", "ready_mode", "settle_sec"}
 
 
 def read_pins(raw_dir: str | Path) -> dict[str, str]:
@@ -126,10 +132,6 @@ def _match(name: str, pattern: str) -> bool:
     return fnmatch.fnmatchcase(_nfc(name), _nfc(pattern))
 
 
-def is_ready(raw_dir: str | Path, marker: str = "_READY") -> bool:
-    return (Path(raw_dir) / marker).exists()
-
-
 def discover(raw_dir: str | Path, sources_path: str | Path = DEFAULT_SOURCES, *,
              require_ready: bool = True, pins: dict[str, str] | None = None) -> Inventory:
     """pins（論理名 → ファイル名）を渡すか、フォルダに collect.json があれば、その論理名は
@@ -139,13 +141,15 @@ def discover(raw_dir: str | Path, sources_path: str | Path = DEFAULT_SOURCES, *,
     marker = cfg.get("ready_marker", "_READY")
     if not raw.is_dir():
         raise MissingInputError(f"入力フォルダがありません: {raw}")
-    if require_ready and not is_ready(raw, marker):
-        raise MissingInputError(f"{marker} がありません（抽出roid君1号の書き込みが終わっていない）: {raw}")
+    if require_ready:
+        ok, why = ready_state(raw, sources_path)
+        if not ok:
+            raise MissingInputError(f"まだ読めません（{why}）: {raw}")
 
     ignore_patterns = list(cfg.get("ignore", {}).get("patterns", []))
     all_files = sorted(p for p in raw.iterdir() if p.is_file() and p.name != marker
                        and not p.name.startswith(".") and p.name not in _NOT_INPUT
-                       and not p.name.endswith(".tmp"))
+                       and not _is_partial(p.name))
     infos = [FileInfo(p, md5_of(p), p.stat().st_size, p.stat().st_mtime) for p in all_files]
 
     # md5 重複排除：同じ中身は1本だけ（名前の短い方を残す＝決定的）。

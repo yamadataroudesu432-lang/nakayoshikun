@@ -20,6 +20,8 @@ from pathlib import Path
 from typing import Any
 
 from stoppred.core.calendar import Calendar
+from stoppred.core.datefmt import default_raw, pick_dir, scan_date_dirs
+from stoppred.core.discover import is_ready
 
 JST = timezone(timedelta(hours=9))
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -274,7 +276,7 @@ class RawState:
 
 
 def raw_state(root: Path, d: date) -> RawState:
-    p = Path(root) / "data" / "raw" / d.isoformat()
+    p = default_raw(root, d)
     rs = RawState(path=p, exists=p.is_dir())
     if not rs.exists:
         return rs
@@ -286,7 +288,7 @@ def raw_state(root: Path, d: date) -> RawState:
     except OSError:
         pass
     rs.files.sort(key=lambda f: f.name)
-    rs.ready = (p / "_READY").exists()
+    rs.ready = is_ready(p, sources_path=Path(root) / "config" / "sources.toml")
     rs.collect = read_json(p / "collect.json")
     rs.collect_judge = read_json(p / "collect_judge.json")
     return rs
@@ -396,11 +398,13 @@ def judge_mark(o: OutState) -> str:
 
 def list_dates(root: Path, strategy: str, extra: tuple[date, ...] = (), limit: int = 200) -> list[DateRow]:
     root = Path(root)
-    days = _dated_dirs(root / "data" / "raw") | _dated_dirs(root / "out") | set(extra)
+    raw_dirs = {d: pick_dir(ps, d) for d, ps in scan_date_dirs(root / "data" / "raw").items()}
+    days = set(raw_dirs) | _dated_dirs(root / "out") | set(extra)
+    srcs = root / "config" / "sources.toml"
     rows = []
     for d in sorted(days, reverse=True)[:limit]:
-        rp = root / "data" / "raw" / d.isoformat()
-        raw = "✓" if (rp / "_READY").exists() else ("…" if rp.is_dir() else "")
+        rp = raw_dirs.get(d, root / "data" / "raw" / d.isoformat())
+        raw = "✓" if rp.is_dir() and is_ready(rp, sources_path=srcs) else ("…" if rp.is_dir() else "")
         o = out_state(root, d, strategy)
         rows.append(DateRow(d, raw, predict_mark(o), judge_mark(o)))
     return rows
@@ -602,7 +606,7 @@ def build_job(kind: str, d: date, strategy: str, opts: Options, *, root: Path,
     if kind == "calendar_check":
         return [Step("休場日カレンダーの確認", ("calendar", "--check"))]
     if kind == "check_layout":
-        return [Step("入力の検査", ("check-layout", "--raw", str(Path(root) / "data" / "raw" / ds),
+        return [Step("入力の検査", ("check-layout", "--raw", str(default_raw(root, d)),
                                    "--date", ds, "--strategy", strategy))]
     if kind == "doctor":
         return [Step("運用チェック", ("doctor", "--date", ds))]
@@ -725,7 +729,7 @@ _READINESS: dict[str, tuple[tuple, Any]] = {}
 
 
 def raw_signature(root: Path, d: date) -> tuple:
-    p = Path(root) / "data" / "raw" / d.isoformat()
+    p = default_raw(root, d)
     try:
         st = p.stat()
         names = os.listdir(p)
@@ -741,7 +745,7 @@ def readiness(root: Path, d: date, cal: Calendar | None):
     hit = _READINESS.get(sig[0])
     if hit and hit[0] == sig:
         return hit[1]
-    r = assess(Path(root) / "data" / "raw" / d.isoformat(), d, Path(root), cal=cal)
+    r = assess(default_raw(root, d), d, Path(root), cal=cal)
     _READINESS[sig[0]] = (sig, r)
     return r
 
