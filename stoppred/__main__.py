@@ -14,6 +14,7 @@
   python -m stoppred export   --date 2026-12-08 [--items prediction,features | --all] [--format xlsx,csv] [--list]
   python -m stoppred gui      [--date YYYY-MM-DD]（メイン画面。Windows は main.bat をダブルクリック）
   python -m stoppred watch    [--level 1|2|3] [--once]（data/raw を見張り、_READY なしで分析→予想→erume）
+  python -m stoppred calendar-html [--force] [--open]（予想と結果をカレンダーで見る out/calendar/index.html）
   共通: --strategy stop_next_day（予想パターン）
 
 終了コード: 0 正常 / 1 必須ファイル欠落・破損 / 2 日付照合失敗 / 3 休場日 / 4 候補不足（出力はされる）/
@@ -135,6 +136,11 @@ def parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("gui", help="メイン画面を開く（ボタンで予想・答え合わせなどを流し、状態と結果を目で見る）")
     p.add_argument("--date", default=None, help="開いたときの日付（既定は今日。休場日なら次の営業日）")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+
+    p = sub.add_parser("calendar-html", help="予想と結果の画像をカレンダーで見る HTML（out/calendar/index.html）を作る")
+    p.add_argument("--force", action="store_true", help="材料が前と同じでも作り直す")
+    p.add_argument("--open", action="store_true", help="作ったあとブラウザで開く")
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
     p = sub.add_parser("doctor", help="運用チェック（抽出ロイド君の取得時刻・自動実行・予想と答え合わせの結果・erume への受け渡しを確かめる）")
@@ -380,6 +386,16 @@ def cmd_watch(args) -> int:
     return run_watch(_root(args), level=args.level, once=args.once, interval=args.interval)
 
 
+def cmd_calendar_html(args) -> int:
+    from stoppred.gui import calendar_page as C
+    page, wrote = C.build(_root(args), force=args.force)
+    print(("作りました: " if wrote else "材料が前と同じなので作り直していません: ") + str(page))
+    if args.open:
+        import webbrowser
+        webbrowser.open(page.resolve().as_uri())
+    return 0
+
+
 def cmd_gui(args) -> int:
     from stoppred.gui import main as gui_main
     return gui_main(_root(args), args.date)
@@ -413,7 +429,7 @@ def cmd_export(args) -> int:
 COMMANDS = {"predict": cmd_predict, "readiness": cmd_readiness, "judge": cmd_judge, "backtest": cmd_backtest,
             "calibrate": cmd_calibrate, "check-layout": cmd_check_layout, "collect": cmd_collect,
             "calendar": cmd_calendar, "setup": cmd_setup, "gui": cmd_gui, "doctor": cmd_doctor,
-            "extractor": cmd_extractor, "watch": cmd_watch, "diagnose": cmd_diagnose, "export": cmd_export}
+            "extractor": cmd_extractor, "watch": cmd_watch, "diagnose": cmd_diagnose, "export": cmd_export, "calendar-html": cmd_calendar_html}
 
 
 def _utf8_stdio() -> None:

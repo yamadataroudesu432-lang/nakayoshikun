@@ -30,6 +30,7 @@ from tkinter import font as tkfont
 from tkinter import messagebox, ttk
 
 from stoppred.gui import state as S
+from stoppred.gui import stats as T
 
 NAVY = "#203864"
 RED = "#FF0000"
@@ -374,9 +375,12 @@ class App:
         self._menu()
         self._header()
         self._toolbar()
+        self._stats_bar()
         self._statusbar()                                # 先に下へ置く（窓が小さくても消えないように）
         body = ttk.Panedwindow(self.tk, orient="horizontal")
         body.pack(fill="both", expand=True, padx=8, pady=(0, 4))
+        self.body = body
+        self._apply_stats_visible()
         self._left(body)
         self._right(body)
 
@@ -456,6 +460,14 @@ class App:
             t.add_separator()
             t.add_command(label="デスクトップにメイン画面のショートカットを作る", command=self.make_shortcut)
         m.add_cascade(label="ツール", menu=t)
+        v = tk.Menu(m, tearoff=False)
+        self.show_stats_var = tk.BooleanVar(value=bool(self.cfg.get("show_stats", True)))
+        v.add_checkbutton(label="期間別の成績を上に出す（1週間・1カ月・1年）", variable=self.show_stats_var,
+                          command=self._stats_toggled)
+        v.add_command(label="的中記号の設定（オリジナルの記号と式）…", command=self.open_marks)
+        v.add_separator()
+        v.add_command(label="カレンダー（予想と結果の画像）をブラウザで開く", command=self.open_calendar)
+        m.add_cascade(label="表示", menu=v)
         h = tk.Menu(m, tearoff=False)
         h.add_command(label="操作ガイド（はじめての方へ）", command=lambda: self.open(self.root_dir / "docs" / "guide" / "index.html"))
         h.add_command(label="取扱説明書（ブラウザ）", command=lambda: self.open(self.root_dir / "docs" / "manual" / "index.html"))
@@ -982,6 +994,93 @@ class App:
     def _horizon(self) -> int:
         return next((s.horizon_days for s in self.strats if s.name == self.strategy), 1)
 
+    # ---- 期間別の成績（上の帯）-------------------------------------------
+    def _stats_bar(self) -> None:
+        """直近1週間・1カ月・1年の 件数・利益%・的中記号の割合（stats.py）。records.csv が変わったときだけ数え直す。"""
+        self.stats_frame = ttk.Frame(self.tk, padding=(10, 0, 10, 6))
+        self.stats_boxes = ttk.Frame(self.stats_frame)
+        self.stats_boxes.pack(side="left")
+        self.stats_note = ttk.Label(self.stats_frame, text="", foreground=DIM_FG)
+        self.stats_note.pack(side="left")
+        self._build_stats_boxes()
+
+    def _build_stats_boxes(self) -> None:
+        """記号の並び（決まった記号＋オリジナルの記号）で帯を作り直す。記号の設定を保存したときにも呼ぶ。"""
+        from stoppred.core import marks as MK
+        self.stats_symbols = MK.symbols(self.root_dir)
+        for w in self.stats_boxes.winfo_children():
+            w.destroy()
+        self.stats_cells: list[dict[str, tk.Label]] = []
+        bg = "white"
+        for label, _days in T.PERIODS:
+            box = tk.Frame(self.stats_boxes, bg=bg, highlightthickness=1, highlightbackground="#D6D9E0",
+                           padx=8, pady=3)
+            box.pack(side="left", padx=(0, 8))
+            cells: dict[str, tk.Label] = {}
+            tk.Label(box, text=label, bg=bg, fg=NAVY, font=self.fonts["bold"]).pack(side="left")
+            for key, fg in [("n", DIM_FG), ("profit", "#1F1F1F")] + [(m, MARK_FG.get(m, WARN_FG)) for m in self.stats_symbols]:
+                cells[key] = tk.Label(box, text="", bg=bg, fg=fg, font=self.fonts["small"])
+                cells[key].pack(side="left", padx=(6, 0))
+            self.stats_cells.append(cells)
+            self.tip(box, "stats.bar", recursive=True)
+        self.sig.pop("stats", None)
+
+    def _apply_stats_visible(self) -> None:
+        if self.show_stats_var.get():
+            self.stats_frame.pack(fill="x", before=self.body)
+            self.sig.pop("stats", None)
+            self._update_stats()
+        else:
+            self.stats_frame.pack_forget()
+
+    def _stats_toggled(self) -> None:
+        try:
+            T.save_local(self.root_dir, show_stats=bool(self.show_stats_var.get()))
+        except OSError as e:
+            messagebox.showwarning("仲良し君", f"設定を保存できませんでした（今回だけ切り替えます）:\n{e}", parent=self.tk)
+        self._apply_stats_visible()
+
+    def _update_stats(self) -> None:
+        if not self.show_stats_var.get():
+            return
+        today = S.jst_now().date()
+        sig, recs = T.records(self.root_dir, self.strategy)
+        key = (self.strategy, sig, today)
+        if self.sig.get("stats") == key:
+            return
+        self.sig["stats"] = key
+        ps = T.period_stats(recs, today, self.stats_symbols)
+        for cells, p in zip(self.stats_cells, ps):
+            cells["n"].configure(text=f"{p.n}件")
+            pc = p.profit_pct
+            cells["profit"].configure(text=f"利益 {T.fmt_profit(pc)}",
+                                      fg=RED if (pc or 0) > 0 else BLUE if (pc or 0) < 0 else "#1F1F1F")
+            for m in self.stats_symbols:
+                cells[m].configure(text=f"{m}{T.fmt_rate(p.rates.get(m))}")
+        self.stats_note.configure(text="" if recs else f"まだ答え合わせの記録がありません（{self.strategy}）")
+
+    def open_marks(self) -> None:
+        from stoppred.gui.marks_dialog import MarksDialog
+        MarksDialog(self.tk, self.root_dir, fonts=self.fonts, on_saved=self._marks_saved, strategy=self.strategy)
+
+    def _marks_saved(self) -> None:
+        self._build_stats_boxes()
+        self._update_stats()
+
+    def open_calendar(self) -> None:
+        """カレンダーの HTML を（材料が変わっていれば）作り直してブラウザで開く。作るのは別スレッド。"""
+        from stoppred.gui import calendar_page as C
+        self.status.configure(text="カレンダーを作っています…")
+
+        def work():
+            try:
+                p, _ = C.build(self.root_dir)
+                self.tk.after(0, lambda: (self.status.configure(text=f"カレンダー: {p}"), self.open(p)))
+            except Exception as e:  # noqa: BLE001
+                msg = f"カレンダーを作れませんでした:\n{e}"
+                self.tk.after(0, lambda: messagebox.showerror("仲良し君", msg, parent=self.tk))
+        threading.Thread(target=work, daemon=True).start()
+
     # ---- 読み直し --------------------------------------------------------
     def _tick(self) -> None:
         try:
@@ -1029,6 +1128,7 @@ class App:
             self._fill_images()
         self._fill_runlog(out)
         self._fill_auto()
+        self._update_stats()
         self._update_readiness()
 
     # ---- データの集まり具合 ----------------------------------------------

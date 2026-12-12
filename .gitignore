@@ -13,3 +13,5 @@ __pycache__/
 /config/outputs.local.toml
 /config/watch.local.toml
 /config/export.local.toml
+/config/gui.local.toml
+/config/marks.local.toml

@@ -451,6 +451,17 @@ dl.gl dt{border-bottom:0;padding-bottom:0}
   <li>開いているあいだも数秒ごとに読み直すので、6:00・19:00 の自動実行の結果もそのまま映ります。画面を閉じていても自動実行は動きます。</li>
   <li>配信する画像そのものは erume が作ります。erume の画像も「画像」タブで見るなら、<code>config/gui.toml</code> の <code>image_dirs</code> にそのフォルダを書きます。</li>
 </ul>
+<h2 id="gui-stats">期間別の成績とカレンダー</h2>
+<p>画面の上（日付の下）に、選んでいる予想パターンの直近 <b>1週間・1カ月・1年</b> の成績が出ます。出す・出さないはメニュー「表示 → 期間別の成績を上に出す」で切り替え、<code>config/gui.local.toml</code> の <code>show_stats</code> に残るので次に開いたときも同じです（既定は <code>config/gui.toml</code> の <code>show_stats = true</code>）。</p>
+<div class="tw"><table class="stack"><thead><tr><th>項目</th><th>意味</th></tr></thead><tbody>
+  <tr><td>件数</td><td>期間内に予想した日の、結果の出た予想の数（－ 結果なしは数えない）。期間は今日から数えた 7日・30日・365日</td></tr>
+  <tr><td>利益</td><td>予想した方向に前日終値で建て、当日終値で決済したときの騰落率の平均（S安予想は下がれば +）</td></tr>
+  <tr><td>◎ ☆ 〇 × ＋ オリジナルの記号</td><td>的中列の記号の割合（◎ 終値ストップ・☆ ザラ場でタッチ・〇 方向は当たり・× 外れ、と下の「的中記号の設定」で足した記号）</td></tr>
+</tbody></table></div>
+<h3 id="gui-marks">オリジナルの的中記号</h3>
+<p>メニュー「表示 → 的中記号の設定」で、好きな記号（△ ● ◆ ◇ □ ■ ！ ⁉ φ γ β など）と、その記号を付ける式を決められます。答え合わせのあと上から順に式を確かめ、最初に当てはまった記号を「的中」に出します（judge.json・records.csv の <code>custom_mark</code>）。決まった記号（<code>mark</code>）は書き換えないので、到達率・較正・erume への受け渡しは変わりません。式の欄の下の「関数を入れる」「項目を入れる」で、AND・OR・NOT・IF・ABS・MIN・MAX・ROUND と、騰落率・利益率・高値率・安値率・始値率（％）、前日終値・始値・高値・安値・終値・ストップ値段（円）、終値ストップ・ストップ到達・S高・S安（真か偽）、順位・確度・既定記号・損益 を入れられます。Excel と同じく <code>=</code> は等しい、<code>&lt;&gt;</code> は等しくない、文字は <code>"◎"</code>。「式を試す」で直近の答え合わせに当てた件数が出ます。保存先は <code>config/marks.local.toml</code>（見本は <code>config/marks.toml</code>）。「保存して過去の答え合わせにも当て直す」で、これまでの judge.json と records.csv も付け直せます。</p>
+<p>材料は答え合わせのたびに追記される <code>data/history/&lt;パターン&gt;/records.csv</code> だけで、ファイルが変わったときだけ数え直します（<code>stoppred/gui/stats.py</code>）。</p>
+<p>メニュー「表示 → カレンダー（予想と結果の画像）をブラウザで開く」で <code>out/calendar/index.html</code> を作って開きます。月のマス目に日ごとの ◎☆〇× の数と利益が出て、日を押すと予想の画像と結果の画像が左右に並び、その下に予想の銘柄と結果が出ます。ネットにつながなくても開けます。画像は <code>out/&lt;日付&gt;/</code> の下と <code>image_dirs</code> の中の、ファイル名に日付が入ったものを名前で分けます（「的中」「結果」→ 結果、「予想」→ 予想）。材料が前と同じなら作り直しません。コマンドなら <code>python -m stoppred calendar-html [--open] [--force]</code>。</p>
 <div class="caution"><b class="k">注意:</b><code>predict.xlsx</code> や入力ファイルを Excel で開いたままにすると、次の予想や collect が書き換えられず「アクセスが拒否されました」で止まります。見たら閉じてください。メイン画面が開けないときの原因は <code>out/gui_error.log</code> に残ります。デスクトップの「仲良し君」を消してしまったら「ツール」メニューから作り直せます（Windows だけ）。</div>
 </article>
 
