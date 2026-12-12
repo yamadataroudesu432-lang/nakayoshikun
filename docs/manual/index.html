@@ -3,552 +3,1203 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>仲良し君 リファレンス</title>
-<meta name="claude:search" content="ストップ高・ストップ安予想ツール「仲良し君（stoppred）」の取扱説明書。APIドキュメント風のリファレンスで、左のナビからCLIコマンド（collect・predict・judge など）、Python API、入出力ファイル、predict.json のスキーマ、計算の定義、設定ファイル、終了コードを引ける。コード例にはコピーボタンが付く。">
+<title>仲良し君 ドキュメント</title>
+<meta name="claude:search" content="ストップ高・ストップ安予想ツール「仲良し君（stoppred）」の説明書・リファレンス・仕様書をまとめた開発者ドキュメント風のページ。上部のタブと左のナビでガイド、CLI と Python API、入出力の契約と JSON の形、計算の定義、終了コードを行き来でき、右に目次、コードにはコピーボタンがある。デベロッパー向けドキュメントサイトや API リファレンスのような見た目。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@400;500&display=swap">
 <style>
-/* VOICE work: 開発者向けリファレンス。静かで密、表は正確に
-   IDEA Google / Anthropic の API リファレンス。左ナビ、本文、シグネチャ、パラメータ表、コード例
-   PICTURE 冒頭のデータの流れ図（抽出roid君1号 → 仲良し君 → erume）を本文幅いっぱいに
-   COLOUR 白地と墨、株価板の朱（S高）と緑（S安）、コード面は深いグラファイト
-   TYPE IBM Plex Sans JP + IBM Plex Mono
-   LAYOUT 上にヘッダ、左に固定ナビ（900px以上）、本文820px。狭い幅ではナビが横スクロールの1行になる */
-:root{color-scheme:light dark;
---bg:light-dark(#ffffff,#111315);--ink:light-dark(#16181d,#e8e9ec);--mute:light-dark(#5b616e,#9aa0ab);
---line:light-dark(#e3e5e9,#2a2e34);--soft:light-dark(#f5f6f8,#181b1f);--side:light-dark(#fafbfc,#14171a);
---up:light-dark(#d1341c,#ff6a50);--down:light-dark(#16803c,#4cc777);--accent:light-dark(#d1341c,#ff6a50);
---code:#16191d;--codeink:#e6e8eb;--ck:#ff8f73;--cs:#9fd9a8;--cc:#7f8794;--cn:#f2c66d;
---warn:light-dark(#fff6dc,#2a2414);--warnline:light-dark(#e8c45a,#7a6120)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+/* VOICE work: a developer reference that people scan, look up and copy from
+   IDEA a developer-documentation site: product bar with tabs, left book nav, article, right "このページの内容"
+   PICTURE the daily route on the overview: two lanes (朝の予想・夜の答え合わせ) of stations coloured by tool, times hanging above
+   COLOUR white ground, near-black ink, one working blue for links and the active place, grey code wells, tinted notice boxes
+   TYPE Noto Sans JP 500 headings, Roboto + Noto Sans JP body, Roboto Mono code
+   LAYOUT laptop: two header rows, 264px nav | article up to 800px | 220px toc; 720px: nav becomes a drawer, toc hides; phone: one column */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1c1d20);--ink:light-dark(#1f2328,#e4e5e8);--mute:light-dark(#5b6168,#a4a9b0);--line:light-dark(#dfe2e6,#383a3f);--blue:light-dark(#1858c9,#8db6ff);--bluebg:light-dark(#e7effd,#22314d);--well:light-dark(#f2f4f6,#27292d);--head:light-dark(#fff,#212226);--rt:light-dark(#fafbfc,#202125);--nb:light-dark(#e4f1fd,#1b2b3d);--ni:light-dark(#0b4f9c,#9ccbff);--cb:light-dark(#fff3df,#382b15);--ci:light-dark(#8a4a00,#ffc677);--wb:light-dark(#fde9e9,#3b1f20);--wi:light-dark(#a3191b,#ff9e9e);--ob:light-dark(#e5f4ea,#1a3223);--oi:light-dark(#11612f,#90dcab);--cex:light-dark(#727a84,#9aa1ab);--cme:light-dark(#1858c9,#8db6ff);--cer:light-dark(#7a3fe0,#bd9cff);--hf:"Noto Sans JP","Roboto",system-ui,sans-serif;--bf:"Roboto","Noto Sans JP",system-ui,sans-serif;--mf:"Roboto Mono",ui-monospace,Menlo,Consolas,monospace}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-html{scroll-padding-top:72px;scroll-behavior:smooth}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "IBM Plex Sans JP","Hiragino Sans","Noto Sans JP",sans-serif;overflow-x:clip}
-a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
-code,pre,kbd{font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace}
-code{font-size:.88em;background:var(--soft);border:1px solid var(--line);border-radius:4px;padding:.05em .35em;overflow-wrap:anywhere}
-header.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:16px;height:56px;padding:0 max(16px,2vw);background:var(--bg);border-bottom:1px solid var(--line)}
-.brand{display:flex;align-items:center;gap:10px;font-weight:700;color:var(--ink);white-space:nowrap}
-.brand svg{flex:none}
-.brand small{font-weight:500;color:var(--mute);font-size:13px}
-.search{margin-left:auto;width:min(320px,45vw)}
-.search input{width:100%;height:36px;font:inherit;font-size:16px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--soft);color:var(--ink)}
-.search input:focus{outline:2px solid var(--accent);outline-offset:1px}
-.wrap{display:grid;grid-template-columns:minmax(0,1fr)}
-nav.side{border-bottom:1px solid var(--line);background:var(--side);overflow-x:auto;white-space:nowrap;padding:8px max(16px,2vw)}
-nav.side .grp{display:inline}
-nav.side h4{display:none}
-nav.side a{display:inline-block;padding:8px 10px;color:var(--mute);font-size:14px;border-radius:6px}
-nav.side a.on{color:var(--ink);background:var(--soft);font-weight:500}
-nav.side a.hide{display:none}
-@media(min-width:900px){
-.wrap{grid-template-columns:260px minmax(0,1fr)}
-nav.side{position:sticky;top:56px;height:calc(100vh - 56px);overflow-y:auto;white-space:normal;border-bottom:0;border-right:1px solid var(--line);padding:20px 12px 40px}
-nav.side .grp{display:block;margin-bottom:18px}
-nav.side h4{display:block;margin:0 10px 4px;font-size:13px;font-weight:700;color:var(--ink)}
-nav.side a{display:block;padding:5px 10px;border-left:2px solid transparent;border-radius:0 6px 6px 0}
-nav.side a.on{border-left-color:var(--accent)}
+html{scroll-padding-top:124px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 var(--bf);overflow-x:clip}
+a{color:var(--blue);text-decoration:none}
+a:hover{text-decoration:underline}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+code{font-family:var(--mf);font-size:.88em;background:var(--well);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.top{position:sticky;top:0;z-index:30;background:var(--head);border-bottom:1px solid var(--line)}
+.r1{display:flex;align-items:center;gap:12px;height:56px;padding:0 16px}
+.r2{display:flex;align-items:flex-end;gap:28px;height:48px;padding:0 24px;overflow-x:auto;scrollbar-width:none}
+.menu{display:none;width:44px;height:44px;border:0;background:none;color:var(--ink);border-radius:50%;cursor:pointer;align-items:center;justify-content:center}
+.menu:hover{background:var(--well)}
+.logo{display:flex;align-items:center;gap:10px;color:var(--ink);font:500 17px/1 var(--hf);white-space:nowrap}
+.logo:hover{text-decoration:none}
+.logo em{font-style:normal;color:var(--mute);font-weight:400}
+.sch{position:relative;flex:1;max-width:560px;margin-left:auto;display:flex;align-items:center;background:var(--well);border-radius:8px;height:40px;padding:0 10px 0 12px;gap:8px}
+.sch svg{flex:none;color:var(--mute)}
+.sch input{flex:1;border:0;background:none;color:var(--ink);font:16px var(--bf);height:40px;outline:none}
+.sch kbd{font:12px var(--mf);color:var(--mute);border:1px solid var(--line);border-radius:4px;padding:0 6px}
+.res{position:absolute;left:0;right:0;top:46px;background:var(--head);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.14);padding:6px;max-height:70vh;overflow:auto}
+.res a{display:block;padding:8px 10px;border-radius:6px;color:var(--ink)}
+.res a:hover,.res a.on{background:var(--bluebg);text-decoration:none}
+.res a span{display:block;font-size:13px;color:var(--mute)}
+.res p{margin:8px 10px;color:var(--mute);font-size:14px}
+.gh{white-space:nowrap;font-size:14px;font-weight:500;padding:8px 12px;border-radius:6px}
+.prod{font:500 20px/48px var(--hf);white-space:nowrap}
+.tabs{display:flex;gap:24px}
+.tabs a{display:block;padding:12px 2px 10px;border-bottom:3px solid transparent;color:var(--mute);font-size:14px;font-weight:500;white-space:nowrap}
+.tabs a:hover{color:var(--ink);text-decoration:none}
+.tabs a.on{color:var(--blue);border-color:var(--blue)}
+.shell{display:grid;grid-template-columns:264px minmax(0,1fr)}
+.side{position:sticky;top:105px;height:calc(100vh - 105px);overflow:auto;border-right:1px solid var(--line);padding:16px 12px 40px 0;background:var(--bg)}
+.side h4{margin:18px 0 4px 24px;font:500 13px/1.4 var(--hf);color:var(--mute)}
+.side a{display:block;padding:6px 16px 6px 24px;font-size:14px;line-height:1.45;color:var(--ink);border-radius:0 20px 20px 0}
+.side a:hover{background:var(--well);text-decoration:none}
+.side a.on{background:var(--bluebg);color:var(--blue);font-weight:500}
+.mtabs{display:none}
+.scrim{display:none}
+main{display:grid;grid-template-columns:minmax(0,800px) 220px;gap:48px;padding:20px 40px 0;justify-content:start}
+.crumb{font-size:14px;color:var(--mute);display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}
+.crumb a{color:var(--mute)}
+.crumb a:hover{color:var(--blue)}
+.page h1{font:500 32px/1.3 var(--hf);margin:4px 0 16px;letter-spacing:-.01em;text-wrap:balance}
+.page h2{font:500 24px/1.35 var(--hf);margin:48px 0 12px}
+.page h3{font:500 19px/1.4 var(--hf);margin:32px 0 8px}
+.page p,.page li{max-width:72ch}
+.lead{font-size:17px}
+.page ul,.page ol{padding-left:1.4em}
+.page li{margin:4px 0}
+.toc{position:sticky;top:129px;align-self:start;max-height:calc(100vh - 150px);overflow:auto;font-size:13px;padding-bottom:24px}
+.toc b{display:block;font:500 14px var(--hf);margin:6px 0 8px}
+.toc a{display:block;padding:4px 0 4px 14px;border-left:2px solid var(--line);color:var(--mute);line-height:1.45}
+.toc a.l3{padding-left:28px}
+.toc a.on{border-color:var(--blue);color:var(--blue)}
+.cb{position:relative;background:var(--well);border-radius:8px;margin:14px 0 18px}
+.cb pre{margin:0;padding:14px 56px 14px 20px;font:14px/1.65 var(--mf);overflow-x:auto;white-space:pre}
+.cb .lab{display:block;padding:10px 20px 0;font-size:12px;color:var(--mute)}
+.cp{position:absolute;top:4px;right:4px;width:40px;height:40px;border:0;border-radius:50%;background:none;color:var(--mute);cursor:pointer;display:flex;align-items:center;justify-content:center}
+.cp:hover{background:var(--line);color:var(--ink)}
+.cp.ok{color:var(--oi)}
+.c-c{color:light-dark(#6b7178,#8f959c)}
+.c-s{color:light-dark(#0f7b45,#86d9a4)}
+.c-k{color:light-dark(#9c2b8e,#e59ad9)}
+.c-n{color:light-dark(#b04a00,#ffb072)}
+.ctabs{margin:14px 0 18px}
+.ctabs [role=tablist]{display:flex;gap:4px;border-bottom:1px solid var(--line);overflow-x:auto}
+.ctabs button{border:0;background:none;color:var(--mute);font:500 14px var(--bf);padding:10px 14px;border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap;min-height:44px}
+.ctabs button[aria-selected=true]{color:var(--blue);border-color:var(--blue)}
+.ctabs .cb{margin-top:0;border-top-left-radius:0;border-top-right-radius:0}
+.note,.caution,.warning,.ok{border-radius:8px;padding:14px 20px;margin:20px 0;font-size:15px;max-width:72ch}
+.note b.k,.caution b.k,.warning b.k,.ok b.k{display:inline-flex;align-items:center;gap:6px;margin-right:6px}
+.note{background:var(--nb)}
+.note b.k{color:var(--ni)}
+.caution{background:var(--cb)}
+.caution b.k{color:var(--ci)}
+.warning{background:var(--wb)}
+.warning b.k{color:var(--wi)}
+.ok{background:var(--ob)}
+.ok b.k{color:var(--oi)}
+.tw{overflow-x:auto;margin:14px 0 20px}
+table{border-collapse:collapse;width:100%;font-size:14px;line-height:1.55}
+th{background:var(--well);text-align:left;font-weight:500;padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+td.k{font-family:var(--mf);font-size:13px}
+.ty{display:block;color:var(--mute);font:12px var(--mf)}
+.rq{display:inline-block;margin-left:6px;font:500 11px var(--bf);color:var(--wi)}
+.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.t{white-space:nowrap;font-variant-numeric:tabular-nums}
+.sig{font:14px/1.6 var(--mf);background:var(--well);border-radius:8px;padding:12px 16px;margin:12px 0 18px;overflow-x:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.badge{display:inline-block;font:500 11px var(--bf);padding:2px 8px;border-radius:10px;background:var(--bluebg);color:var(--blue);margin-right:10px;vertical-align:1px}
+.ex{display:inline-block;min-width:24px;text-align:center;font:500 13px var(--mf);padding:1px 6px;border-radius:5px;margin-right:2px}
+.ex.g{background:var(--ob);color:var(--oi)}
+.ex.y{background:var(--cb);color:var(--ci)}
+.ex.r{background:var(--wb);color:var(--wi)}
+.formula{font:500 17px/1.6 var(--mf);background:var(--well);border-radius:8px;padding:16px 20px;margin:12px 0 18px;overflow-x:auto}
+.bar{height:10px;background:var(--well);border-radius:5px;overflow:hidden;min-width:60px}
+.bar i{display:block;height:100%;background:var(--blue);border-radius:5px}
+.route{margin:24px 0 8px;border:1px solid var(--line);border-radius:12px;padding:8px 22px 16px;background:var(--rt)}
+.lane{padding:14px 0 6px}
+.lane+.lane{border-top:1px dashed var(--line)}
+.lh{font:500 15px var(--hf);margin-bottom:6px}
+.lh span{font:400 13px var(--bf);color:var(--mute);margin-left:8px}
+.stn{list-style:none;margin:0;padding:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+.stn li{position:relative;padding:0 10px 4px 0;margin:0;max-width:none}
+.stn li::before{content:"";position:absolute;left:0;right:0;top:36px;height:6px;background:color-mix(in srgb,var(--c) 30%,transparent)}
+.stn li:last-child::before{right:auto;width:18px;border-radius:0 3px 3px 0}
+.stn li:first-child::before{border-radius:3px 0 0 3px}
+.stn time{display:block;font:500 clamp(17px,2vw,22px)/30px var(--hf);white-space:nowrap;font-variant-numeric:tabular-nums}
+.stn i{position:relative;display:block;width:18px;height:18px;border-radius:50%;margin:0 0 8px;background:var(--c);box-shadow:0 0 0 4px var(--rt)}
+.stn b{display:block;font-size:14px;line-height:1.4}
+.stn span{display:block;font-size:13px;color:var(--mute);line-height:1.45}
+.ex-c{--c:var(--cex)}
+.me-c{--c:var(--cme)}
+.er-c{--c:var(--cer)}
+.route figcaption{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;font-size:13px;color:var(--mute);border-top:1px solid var(--line);padding-top:12px;margin-top:8px}
+.lg::before{content:"";display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--c);margin-right:6px;vertical-align:-1px}
+.lg{color:var(--ink)}
+.lv{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;margin:18px 0 6px}
+.lv span{display:block;padding:8px 8px 10px;border-radius:6px;font:500 20px/1.2 var(--hf);color:#fff}
+.lv small{display:block;font:400 12px/1.35 var(--bf);margin-top:4px}
+.lv .l0{background:light-dark(#9b1c1f,#7d2224)}
+.lv .l1{background:light-dark(#c2410c,#9a3b12)}
+.lv .l2{background:light-dark(#a16207,#86570f)}
+.lv .l3{background:light-dark(#4d7c0f,#456b16)}
+.lv .l4{background:light-dark(#15803d,#1c6b3a)}
+.lv .l5{background:light-dark(#1858c9,#2d5fb4)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:14px;margin:16px 0}
+.cards a{display:block;border:1px solid var(--line);border-radius:10px;padding:16px 18px;color:var(--ink)}
+.cards a:hover{border-color:var(--blue);text-decoration:none}
+.cards b{display:block;font:500 16px var(--hf);color:var(--blue);margin-bottom:4px}
+.cards span{font-size:14px;color:var(--mute)}
+.steps>li{margin-bottom:14px}
+.feat li{margin:8px 0}
+dl.gl{display:grid;grid-template-columns:minmax(8em,13em) minmax(0,1fr);gap:0;margin:16px 0;border-top:1px solid var(--line)}
+dl.gl dt,dl.gl dd{margin:0;padding:10px 12px 10px 0;border-bottom:1px solid var(--line);font-size:15px}
+dl.gl dt{font-weight:500}
+.pager{display:flex;justify-content:space-between;gap:16px;margin:56px 0 0;padding-top:18px;border-top:1px solid var(--line);flex-wrap:wrap}
+.pager a{display:block;font-size:14px;padding:6px 0}
+.pager a span{display:block;color:var(--mute);font-size:12px}
+.pager .nx{text-align:right;margin-left:auto}
+.upd{font-size:13px;color:var(--mute);margin:20px 0 48px}
+.ft{background:light-dark(#2b2d31,#141518);color:#d6d8dc;padding:36px max(5vw,16px) 0;font-size:14px}
+.fcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(13em,1fr));gap:24px;max-width:1180px}
+.fcols h5{margin:0 0 10px;font:500 15px var(--hf);color:#fff}
+.fcols a,.fcols span{display:block;color:#c4c8cf;padding:3px 0}
+.fbar{display:flex;flex-wrap:wrap;gap:8px 28px;border-top:1px solid #45484e;margin-top:28px;padding:16px 0 24px;color:#a9adb4;font-size:13px}
+@media(max-width:1180px){main{grid-template-columns:minmax(0,800px)}.toc{display:none}}
+@media(max-width:900px){
+.shell{grid-template-columns:minmax(0,1fr)}
+.menu{display:inline-flex}
+.side{position:fixed;z-index:40;top:0;left:0;bottom:0;height:auto;width:min(310px,86vw);transform:translateX(-102%);transition:transform .2s;box-shadow:0 0 32px rgba(0,0,0,.25);padding-top:12px}
+body.navopen .side{transform:none}
+body.navopen .scrim{display:block;position:fixed;inset:0;z-index:35;background:rgba(0,0,0,.35)}
+.mtabs{display:block;border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:6px}
+.mtabs a{font-weight:500}
+main{padding:16px max(4vw,16px) 0}
+.gh{display:none}
 }
-main{padding:32px max(16px,4vw) 96px;max-width:900px}
-section{padding-top:8px;margin-bottom:56px}
-h1{font-size:clamp(32px,4vw,44px);line-height:1.1;letter-spacing:-.02em;margin:0 0 12px;text-wrap:balance}
-h2{font-size:28px;line-height:1.2;letter-spacing:-.01em;margin:0 0 12px;padding-top:24px;border-top:1px solid var(--line)}
-h3{font-size:19px;margin:32px 0 8px}
-p{margin:0 0 14px}
-.lead{font-size:18px;color:var(--mute);max-width:46em}
-.flow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;margin:28px 0 12px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--soft)}
-.st{padding:18px 16px;position:relative;border-right:1px solid var(--line)}
-.st:last-child{border-right:0}
-.st b{display:block;font-size:15px}
-.st span{display:block;font-size:13px;color:var(--mute);line-height:1.5;margin-top:4px}
-.st code{font-size:12px}
-.st.me{background:var(--bg)}
-.st.me b{color:var(--accent)}
-.st:not(:last-child)::after{content:"";position:absolute;right:-7px;top:26px;width:12px;height:12px;background:inherit;border-top:1px solid var(--line);border-right:1px solid var(--line);transform:rotate(45deg);z-index:1}
-.tri{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:8px 0 20px}
-.tri div{border:1px solid var(--line);border-radius:10px;padding:14px 16px}
-.tri b{display:block;font-family:"IBM Plex Mono",monospace;font-size:15px}
-.tri span{font-size:14px;color:var(--mute)}
-@media(max-width:760px){.flow{grid-template-columns:minmax(0,1fr)}.st{border-right:0;border-bottom:1px solid var(--line)}.st:last-child{border-bottom:0}.st:not(:last-child)::after{right:24px;top:auto;bottom:-7px;transform:rotate(135deg)}.tri{grid-template-columns:minmax(0,1fr)}}
-.sig{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:8px 0 14px;padding:10px 14px;border:1px solid var(--line);border-radius:8px;background:var(--soft);font-family:"IBM Plex Mono",monospace;font-size:14px;overflow-wrap:anywhere}
-.badge{flex:none;font:500 12px/1 "IBM Plex Mono",monospace;padding:5px 7px;border-radius:5px;color:#fff;background:var(--accent)}
-.badge.py{background:#3c4452}
-.badge.file{background:#6b5aa8}
-.tw{overflow-x:auto;margin:10px 0 18px;border:1px solid var(--line);border-radius:8px}
-table{border-collapse:collapse;width:100%;font-size:14.5px}
-th,td{text-align:left;vertical-align:top;padding:9px 12px;border-bottom:1px solid var(--line)}
-th{font-weight:700;background:var(--soft);white-space:nowrap}
-tr:last-child td{border-bottom:0}
-td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-td .ty{display:block;font:12px "IBM Plex Mono",monospace;color:var(--mute)}
-td .rq{font-size:12px;color:var(--accent);font-weight:500;white-space:nowrap}
-.k{font-family:"IBM Plex Mono",monospace;font-size:13.5px;white-space:nowrap}
-.cb{position:relative;margin:10px 0 18px}
-.cb pre{margin:0;background:var(--code);color:var(--codeink);border-radius:10px;padding:16px 18px;padding-top:36px;font-size:13.5px;line-height:1.6;overflow-x:auto}
-.cb .lab{position:absolute;left:14px;top:10px;font:12px "IBM Plex Mono",monospace;color:var(--cc)}
-.cb button{position:absolute;right:8px;top:6px;min-height:28px;font:12px "IBM Plex Sans JP",sans-serif;color:var(--codeink);background:#2a2f36;border:1px solid #3a4049;border-radius:6px;padding:2px 10px;cursor:pointer}
-.cb button:hover{background:#353b44}.cb button:focus-visible{outline:2px solid var(--ck)}
-.c-k{color:var(--ck)}.c-s{color:var(--cs)}.c-c{color:var(--cc)}.c-n{color:var(--cn)}
-.note{border:1px solid var(--warnline);background:var(--warn);border-radius:8px;padding:12px 14px;margin:12px 0 18px;font-size:15px}
-.note b{margin-right:6px}
-.ex{display:inline-block;min-width:1.8em;text-align:center;font:500 13px "IBM Plex Mono",monospace;padding:2px 6px;border-radius:5px;background:var(--soft);border:1px solid var(--line)}
-.ex.ok{color:var(--down);border-color:currentColor}.ex.ng{color:var(--up);border-color:currentColor}.ex.w{color:#b07a00;border-color:currentColor}
-.up{color:var(--up);font-weight:700}.dn{color:var(--down);font-weight:700}
-.bar{display:flex;align-items:center;gap:8px}
-.bar i{display:block;height:8px;border-radius:4px;background:var(--up)}
-ol,ul{padding-left:1.4em;margin:0 0 14px}li{margin:3px 0}
-.foot{color:var(--mute);font-size:13px;border-top:1px solid var(--line);padding-top:16px}
-.empty{display:none;padding:8px 10px;font-size:13px;color:var(--mute)}
-@media(max-width:600px){table{font-size:13px}th,td{padding:7px 8px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 10px}.stack td::before{content:attr(data-l);font-weight:700;color:var(--mute);flex:none}.stack td>*{text-align:right}.search{width:44vw}.brand small{display:none}}
+@media(max-width:600px){
+.lv{grid-template-columns:repeat(3,minmax(0,1fr))}
+.r2{gap:18px;padding:0 16px}
+.prod{display:none}
+.sch kbd{display:none}
+.logo em{display:none}
+.page h1{font-size:27px}
+.page h2{font-size:21px}
+table{font-size:13px}
+th,td{padding:7px 6px}
+.stack thead{display:none}
+.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}
+.stack td{display:block;border:0;padding:3px 0 3px 6.5em;text-align:left}
+.stack td::before{content:attr(data-l);float:left;width:6em;margin-left:-6.5em;color:var(--mute);font:500 12px/1.9 var(--bf)}
+.stack td:empty{display:none}
+.stn{grid-auto-flow:row;grid-auto-columns:auto}
+.stn li{padding:0 0 14px 34px}
+.stn li::before,.stn li:first-child::before,.stn li:last-child::before{left:6px;right:auto;top:0;bottom:0;width:6px;height:auto;border-radius:0}
+.stn li:first-child::before{top:10px}
+.stn li:last-child::before{bottom:auto;height:14px}
+.stn i{position:absolute;left:0;top:6px}
+.stn time{line-height:1.3}
+dl.gl{grid-template-columns:minmax(0,1fr)}
+dl.gl dt{border-bottom:0;padding-bottom:0}
+}
+@media(prefers-reduced-motion:reduce){.side{transition:none}}
 </style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
 <header class="top">
-  <a class="brand" href="#overview" aria-label="仲良し君 リファレンスの先頭へ">
-    <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="6" fill="#16191d"/><path d="M5 17 L10 11 L14 14 L21 6" stroke="#ff6a50" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 21 H21" stroke="#4cc777" stroke-width="2" stroke-linecap="round"/></svg>
-    仲良し君 <small>stoppred 0.1.0 · ルール v4</small>
-  </a>
-  <div class="search"><input id="q" type="search" placeholder="検索（例: judge、終了コード）" aria-label="ナビの項目を絞り込む"></div>
+  <div class="r1">
+    <button class="menu" id="menu" type="button" aria-label="ページ一覧を開く" aria-controls="nav" aria-expanded="false"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    <a class="logo" href="#overview"><svg width="28" height="28" viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="6" fill="#16191d"/><path d="M5 17 L10 11 L14 14 L21 6" stroke="#ff6a50" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 21 H21" stroke="#4cc777" stroke-width="2" stroke-linecap="round"/></svg><span>仲良し君 <em>ドキュメント</em></span></a>
+    <div class="sch" role="search">
+      <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" stroke-width="2" fill="none"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <input id="q" type="search" placeholder="検索（例: 終了コード、r 値、collect）" autocomplete="off" aria-label="ドキュメントを検索" aria-controls="res">
+      <kbd>/</kbd>
+      <div class="res" id="res" hidden></div>
+    </div>
+    <a class="gh" href="https://github.com/yamadataroudesu432-lang/nakayoshikun">リポジトリ</a>
+  </div>
+  <div class="r2">
+    <span class="prod">仲良し君</span>
+    <nav class="tabs" id="tabs" aria-label="セクション">
+      <a href="#overview" data-tab="overview">概要</a><a href="#quickstart" data-tab="guide">ガイド</a><a href="#cli" data-tab="ref">リファレンス</a><a href="#contract" data-tab="spec">仕様</a><a href="#troubleshoot" data-tab="support">サポート</a>
+    </nav>
+  </div>
 </header>
 
-<div class="wrap">
-<nav class="side" id="nav" aria-label="目次">
-  <div class="grp"><h4>はじめに</h4>
-    <a href="#overview">概要</a><a href="#quickstart">クイックスタート（一括セットアップ）</a><a href="#gui">メイン画面（main.bat）</a><a href="#readiness">データの集まり具合と信用度</a><a href="#daily">毎日の運用</a></div>
-  <div class="grp"><h4>CLI リファレンス</h4>
-    <a href="#cli">共通オプション</a><a href="#cli-collect">collect</a><a href="#cli-predict">predict</a><a href="#cli-readiness">readiness</a><a href="#cli-judge">judge</a><a href="#cli-backtest">backtest</a><a href="#cli-calibrate">calibrate</a><a href="#cli-check-layout">check-layout</a><a href="#cli-calendar">calendar</a><a href="#cli-setup">setup</a><a href="#cli-gui">gui</a></div>
-  <div class="grp"><h4>Python API</h4>
-    <a href="#api-predict">api.predict</a><a href="#api-judge">api.judge</a><a href="#api-run">run_predict / RunResult</a></div>
-  <div class="grp"><h4>入出力</h4>
-    <a href="#input">入力フォルダ</a><a href="#output">出力ファイル</a><a href="#schema-predict">predict.json</a><a href="#schema-judge">judge.json</a><a href="#schema-status">status.json</a><a href="#log">run.log の読み方</a></div>
-  <div class="grp"><h4>計算の定義</h4>
-    <a href="#calc-r">r 値とストップ値段</a><a href="#calc-cond">条件 ①〜④</a><a href="#calc-conf">確度</a><a href="#calc-rate">到達率と順位</a><a href="#calc-label">正解ラベル</a></div>
-  <div class="grp"><h4>設定と拡張</h4>
-    <a href="#conf-strategy">stop_next_day.toml</a><a href="#conf-outputs">outputs.toml</a><a href="#conf-other">その他の設定</a><a href="#plugins">プラグイン</a><a href="#strategies">予想パターンの追加</a></div>
-  <div class="grp"><h4>運用</h4>
-    <a href="#exit">終了コード</a><a href="#auto">自動実行</a><a href="#tests">テスト</a></div>
-  <div class="empty" id="empty">一致する項目がありません</div>
+<div class="shell">
+<nav class="side" id="nav" aria-label="ページ一覧">
+  <div class="mtabs" id="mtabs"></div>
+  <div class="book" data-tab="overview">
+    <a href="#overview">概要</a><a href="#glossary">用語集</a>
+  </div>
+  <div class="book" data-tab="guide">
+    <h4>はじめる</h4><a href="#quickstart">クイックスタート</a><a href="#gui">メイン画面</a>
+    <h4>運用する</h4><a href="#daily">毎日の運用</a><a href="#readiness">データが足りないとき</a><a href="#automation">自動実行を設定する</a><a href="#doctor">運用チェック</a><a href="#notify">予想が出たらすぐ配信する</a>
+    <h4>拡張する</h4><a href="#scorers">補助スコアを足す</a><a href="#new-strategy">予想パターンを追加する</a>
+  </div>
+  <div class="book" data-tab="ref">
+    <h4>CLI</h4><a href="#cli">CLI の概要</a><a href="#cli-collect">collect</a><a href="#cli-predict">predict</a><a href="#cli-readiness">readiness</a><a href="#cli-judge">judge</a><a href="#cli-backtest">backtest</a><a href="#cli-calibrate">calibrate</a><a href="#cli-check-layout">check-layout</a><a href="#cli-doctor">doctor</a><a href="#cli-calendar">calendar</a><a href="#cli-setup">setup</a><a href="#cli-gui">gui</a>
+    <h4>Python</h4><a href="#api">Python API</a>
+    <h4>設定</h4><a href="#config">設定ファイル</a>
+  </div>
+  <div class="book" data-tab="spec">
+    <h4>契約</h4><a href="#contract">ファイル契約</a><a href="#inputs">入力データ</a>
+    <h4>出力の形式</h4><a href="#predict-json">predict.json</a><a href="#judge-json">judge.json</a><a href="#status-json">status.json と run.log</a>
+    <h4>計算の定義</h4><a href="#calc">銘柄の選び方</a><a href="#labels">正解ラベル</a>
+    <h4>品質</h4><a href="#rules">データの扱い</a><a href="#errors">エラーとチェック</a><a href="#exit-codes">終了コード</a>
+  </div>
+  <div class="book" data-tab="support">
+    <a href="#troubleshoot">止まったときの対処</a><a href="#known-issues">既知の課題</a>
+  </div>
 </nav>
+<div class="scrim" id="scrim"></div>
 
 <main>
-<section id="overview">
-  <h1>仲良し君 取扱説明書</h1>
-  <p class="lead">翌営業日にストップ高になりそうな10銘柄とストップ安になりそうな10銘柄を、AI を使わず決定的な計算だけで出すツールです。同じ入力からは必ず同じ20銘柄が出ます。</p>
-  <div class="flow" role="list" aria-label="データの流れ">
-    <div class="st" role="listitem"><b>抽出ロイド君 → collect</b><span>17:30・5:30 の取得から <code>collect</code> が <code>data/raw/&lt;日付&gt;/</code> を作り、最後に <code>_READY</code></span></div>
-    <div class="st me" role="listitem"><b>predict</b><span>当日 6:00。r → 条件 → 確度 → 到達率で20銘柄</span></div>
-    <div class="st" role="listitem"><b>out/&lt;日付&gt;/</b><span><code>predict.json</code>・<code>.xlsx</code>・<code>run.log</code>、最後に <code>_DONE</code></span></div>
-    <div class="st" role="listitem"><b>erume</b><span>朝7時の配信。<code>_DONE</code> を見てから読む</span></div>
-    <div class="st me" role="listitem"><b>judge</b><span>19:00〜。◎☆〇× を付け、22時の配信へ</span></div>
-  </div>
-  <p>前後のツールとはファイルだけでつながり、互いのコードは呼びません。毎日やることは次の3つだけで、抽出ロイド君と同じ PC で動かすならデータを置く手間は <a href="#cli-collect"><code>collect</code></a> がやります。設計の全体は <code>docs/設計書.md</code>（第10章がこの説明書の元）にあります。</p>
-  <div class="tri">
-    <div><b>1. データを置く</b><span>collect か手で日付フォルダへ</span></div>
-    <div><b>2. predict</b><span>予想20銘柄を作る</span></div>
-    <div><b>3. judge</b><span>19:00 以降に答え合わせ</span></div>
-  </div>
-</section>
+<div class="art">
+<div class="crumb" id="crumb"></div>
 
-<section id="quickstart">
-  <h2>クイックスタート（一括セットアップ）</h2>
-  <p>初期設定は1回のダブルクリックで全部終わります。何度実行しても同じ結果になります（足りない分だけ足し、自動実行は登録し直す）。結果は画面と <code>out/setup.log</code> に出ます。</p>
-  <div class="tw"><table><thead><tr><th>PC</th><th>やること</th></tr></thead><tbody>
-    <tr><td class="k">Windows</td><td><code>setup.bat</code> をダブルクリック（初回は3〜10分。「Windows によって PC が保護されました」と出たら「詳細情報」→「実行」）。抽出ロイド君のフォルダを <code>setup.bat</code> の上にドラッグ＆ドロップすると、その場所を使います。</td></tr>
-    <tr><td class="k">macOS</td><td><code>setup.command</code> をダブルクリック（初回は右クリック →「開く」）。</td></tr>
-    <tr><td class="k">Linux</td><td><code>bash setup.sh</code></td></tr>
-  </tbody></table></div>
-  <ol>
-    <li>Python 3.11 以上を探す（Windows で無ければ winget で 3.12 を入れる）。<code>.venv</code> を作り <code>pip install -e ".[dev]"</code>。</li>
-    <li><code>data/raw/</code>・<code>data/history/</code>・<code>out/</code> を作る。</li>
-    <li>休場日カレンダー <code>config/holidays.csv</code> に今年と来年を入れる（<a href="#cli-calendar"><code>calendar</code></a>）。</li>
-    <li>抽出ロイド君の <code>output</code> を探し、<code>config/collect.toml</code> の場所と違えば <code>config/collect.local.toml</code>（この PC だけ、git に入れない）に書く。</li>
-    <li>毎日の自動実行を登録する（<a href="#auto">自動実行</a>。時刻は <code>config/setup.toml</code>）。</li>
-    <li>合成データで predict を1回流して動作を確かめる（<code>--test</code> で <code>python -m pytest</code> も）。</li>
-    <li>Windows はデスクトップに「仲良し君」のショートカットを作り、最後に<a href="#gui">メイン画面</a>を開く（setup の黒いウィンドウは閉じてよい）。</li>
-  </ol>
-  <div class="cb" data-lab="shell"><pre><span class="c-c"># 手でやる場合（同じ状態になる。自動実行の登録は「自動実行」を参照）</span>
-pip install -e ".[dev]"
-python -m stoppred calendar
-python -m pytest
+<!-- ============ 概要 ============ -->
+<article class="page" id="overview" data-tab="overview" data-title="仲良し君の概要">
+<h1>仲良し君の概要</h1>
+<p class="lead">仲良し君（パッケージ名 <code>stoppred</code>）は、翌営業日にストップ高になりそうな10銘柄とストップ安になりそうな10銘柄を出す Python のツールです。AI は使わず、if 文と四則演算だけで決めるので、同じ入力からは必ず同じ20銘柄が出ます。</p>
+<figure class="route" aria-label="1日の流れ">
+  <div class="lane"><div class="lh">朝の予想<span>予想する日 T と、その前営業日 D</span></div>
+    <ol class="stn">
+      <li class="ex-c"><time>17:30</time><i></i><b>大引け後の取得（D）</b><span>抽出ロイド君 <code>batch_stop</code></span></li>
+      <li class="ex-c"><time>5:30</time><i></i><b>予想直前の取得</b><span>夜間PTSを 6:15 まで待つ</span></li>
+      <li class="me-c"><time>6:00</time><i></i><b>collect</b><span><code>data/raw/T/</code> と <code>_READY</code></span></li>
+      <li class="me-c"><time>6:00</time><i></i><b>predict</b><span><code>predict.json</code> と <code>_DONE</code></span></li>
+      <li class="er-c"><time>6:50</time><i></i><b>erume</b><span><code>_DONE</code> を最大30分待って画像を作り配信</span></li>
+    </ol></div>
+  <div class="lane"><div class="lh">夜の答え合わせ<span>予想した日 T の大引け後</span></div>
+    <ol class="stn">
+      <li class="ex-c"><time>17:30</time><i></i><b>大引け後の取得（T）</b><span>当日の4本値</span></li>
+      <li class="me-c"><time>19:00</time><i></i><b>collect --for judge</b><span>4本値を最大200分（22:20 まで）待つ</span></li>
+      <li class="me-c"><time>19:00〜</time><i></i><b>judge</b><span><code>judge.json</code> と <code>_JUDGED</code></span></li>
+      <li class="er-c"><time>22:00</time><i></i><b>erume</b><span><code>_JUDGED</code> を最大30分待って結果を配信</span></li>
+    </ol></div>
+  <figcaption><span class="lg ex-c">抽出ロイド君</span><span class="lg me-c">仲良し君</span><span class="lg er-c">erume</span><span>図 1. 1日の流れ。時刻は日本時間の予定で、ツール同士はファイルだけでつながります。</span></figcaption>
+</figure>
 
-<span class="c-c"># 最初の予想（画面に出すだけ）</span>
-python -m stoppred predict --date 2026-12-08 --dry-run</pre></div>
-  <div class="note"><b>注意</b>xlrd が入っていない環境では、12/07 実データのテスト（<code>tests/test_real_1207.py</code>）の一部が落ちます。<code>pip install -e ".[dev]"</code> で入れてください。</div>
-  <p>次からは、デスクトップの「仲良し君」か <code>main.bat</code>（macOS は <code>main.command</code>）をダブルクリックすると<a href="#gui">メイン画面</a>が開きます。</p>
-</section>
+<h2 id="ov-features">特長</h2>
+<ul class="feat">
+  <li><b>決定的。</b>判定は if 文と四則演算だけです。機械学習のライブラリも外部 API も使いません。</li>
+  <li><b>ストップに届くかで並べる。</b>上がるかどうかではなく、実測のストップ到達率（◎＋☆）の見積りで順位を付けます。</li>
+  <li><b>数字は設定ファイルに置く。</b>閾値・到達率表・業種上限は <code>strategies/stop_next_day.toml</code>、入力側の閾値は <code>config/features.toml</code> にあり、コードには 0.90 のような値を書きません。</li>
+  <li><b>ファイルだけでつながる。</b>前後のツールのコードは呼びません。入口は <code>_READY</code>、出口は <code>_DONE</code> と <code>_JUDGED</code> です。</li>
+  <li><b>間違えるより止まる。</b>日付やレイアウトが合わなければ <code>_DONE</code> を置かずに止まります。間違った20銘柄を配信するより、配信しないほうが安全だからです。</li>
+</ul>
 
-<section id="gui">
-  <h2>メイン画面（main.bat）</h2>
-  <p class="lead">コマンドを打たずに、毎日の操作をボタンで流し、入力・出力・予想の20銘柄を目で確かめるための画面です。</p>
-  <div class="tw"><table><thead><tr><th>PC</th><th>開き方</th></tr></thead><tbody>
-    <tr><td class="k">Windows</td><td>デスクトップの「仲良し君」か <code>main.bat</code> をダブルクリック（黒い画面はすぐ閉じ、メイン画面だけが残る）。「仲良し君」は setup が作る（消したら「ツール」メニューから作り直せる）。setup が終わったときにも自動で開く。</td></tr>
-    <tr><td class="k">macOS</td><td><code>main.command</code> をダブルクリック。</td></tr>
-    <tr><td class="k">Linux</td><td><code>bash main.sh</code></td></tr>
-  </tbody></table></div>
-  <p>中身は <a href="#cli-gui"><code>python -m stoppred gui</code></a>（Python 標準の tkinter。追加のインストールは要りません。先に setup を1回）。</p>
-  <div class="tw"><table class="stack"><thead><tr><th>場所</th><th>中身</th></tr></thead><tbody>
-    <tr><td class="k">上</td><td>日付（◀ ▶・今日）と予想パターン。開いたときは今日（休場日なら次の営業日）。</td></tr>
-    <tr><td class="k">左</td><td>日付の一覧。入力（<code>_READY</code>）・予想（<code>_DONE</code>）・答え合わせ（<code>_JUDGED</code>）を ✓ 済み／⚠ 警告つき／✗ 止まった（数字は<a href="#exit">終了コード</a>）で並べる。</td></tr>
-    <tr><td class="k">右上のカード</td><td>入力データ（ファイル数・collect した時刻・必須の欠け）、予想（作成時刻・銘柄数・止まった理由と対応・代用したときはレベルと信用度）、答え合わせ（◎☆〇× の数と到達率）、毎日の自動実行（登録の有無・次に動く時刻・<code>out/daily.log</code> の最後の結果）。</td></tr>
-    <tr><td class="k">データの集まり具合</td><td>レベル 0〜5 の目盛りと、今の入力で予想したときの信用度（%）・足りない必須の名前（<a href="#readiness">データの集まり具合と信用度</a>）。</td></tr>
-    <tr><td class="k">操作</td><td>朝: ① 入力を集める（<code>collect</code>）② 予想する（<code>predict</code>）「朝の処理をまとめて」。夜: ③ 答え合わせの入力を集める（<code>collect --for judge</code>）④ 答え合わせ（<code>judge</code>）「夜の処理をまとめて」。保守: 較正・休場日カレンダー更新・入力の検査（<code>check-layout</code>）・セットアップ。「まとめて」は<a href="#auto">自動実行</a>のスクリプトと同じ並び。</td></tr>
-    <tr><td class="k">タブ</td><td>提供スペース（predict.json／judge.json から提供スペースと同じ列で描いた見本）・足りないデータ（入力ごとの取得元のサイト名・URL・ファイル名・いつ出るか・無いときの扱い。ダブルクリックで取得元のページを開く）・予想の一覧（全列）・実行ログ・run.log・入力ファイル（collect.json の中身とファイル一覧）・画像・自動実行の記録（daily.log・setup.log・登録状況）。</td></tr>
-  </tbody></table></div>
-  <ul>
-    <li>ボタン・チェック・カード・タブ・表の列見出しにカーソルを合わせて少し待つと、何をするものかの説明が出ます（文は <code>stoppred/gui/state.py</code> の <code>HELP</code>）。</li>
-    <li>ボタンは <code>python -m stoppred …</code> を別に流すだけなので、コマンドで流したときと同じファイルができます。流した出力は「実行ログ」タブと <code>out/gui.log</code> に残ります。</li>
-    <li>「足りなくても代用して予想する」（既定で印あり。<code>config/gui.toml</code> の <code>allow_missing</code>）は predict の <code>--allow-missing</code>、「試し実行」は <code>--dry-run</code>、「警告も停止扱い」は <code>--strict</code>（代用と一緒には使えない）、「手で置いたフォルダも集め直す」は collect の <code>--force</code>、「最大○分待つ」は collect の <code>--wait-min</code>（既定 0 = 待たない）。</li>
-    <li>1週間保有（hold_1week）の「④ 答え合わせ」は、表示している日の予想を5営業日目の終値で答え合わせします（judge に5営業日目の日付を渡す）。長期目線（long_term）は60営業日目です。</li>
-    <li>開いているあいだも数秒ごとに読み直すので、6:00・19:00 の自動実行の結果もそのまま映ります（画面を閉じていても自動実行は動く）。</li>
-    <li>配信する画像そのものは erume が作ります。erume の画像も「画像」タブで見るなら <code>config/gui.toml</code> の <code>image_dirs</code> にそのフォルダを書きます。</li>
-  </ul>
-  <div class="note"><b>Excel は閉じる</b><code>predict.xlsx</code> や入力ファイルを Excel で開いたままにすると、次の予想・collect が書き換えられず「アクセスが拒否されました」で止まります。見たら閉じてください。メイン画面が開けないときの原因は <code>out/gui_error.log</code> に残ります。</div>
-</section>
+<h2 id="ov-results">実績の目安</h2>
+<p>確度ごとの実績です。過去の運用の予想記録680件（2026-10-08〜12-04、34営業日×20銘柄）で数えました。到達はストップ値段に届いた割合（◎＋☆）、方向は向きが当たった割合（◎☆〇）です。</p>
+<div class="tw"><table><thead><tr><th>確度</th><th>どんなとき</th><th class="n">到達</th><th class="n">方向</th><th class="n">件数</th></tr></thead><tbody>
+  <tr><td>◎ 有力</td><td>条件①を含む、r ≥ 1.00、またはストップ配分中</td><td class="n">69.0%</td><td class="n">90.1%</td><td class="n">71</td></tr>
+  <tr><td>○ そこそこ</td><td>条件②を含む、または r ≥ 0.50</td><td class="n">31.7%</td><td class="n">77.4%</td><td class="n">208</td></tr>
+  <tr><td>△ 可能性あり</td><td>それ以外（条件④だけなら必ず△）</td><td class="n">11.9%</td><td class="n">72.6%</td><td class="n">318</td></tr>
+  <tr><td>参考</td><td>条件外の数合わせ</td><td class="n">2.4%</td><td class="n">51.8%</td><td class="n">83</td></tr>
+</tbody></table></div>
+<p>方向別ではS高予想の到達率が34.7%、S安予想が10.9%です。詳しい定義は <a href="#calc">銘柄の選び方</a> にあります。</p>
 
-<section id="readiness">
-  <h2>データの集まり具合と信用度</h2>
-  <p class="lead">メイン画面の「データの集まり具合」と「足りないデータ」タブ、<a href="#cli-readiness"><code>readiness</code></a> コマンドは、<code>data/raw/&lt;予想する日&gt;/</code> のファイルを見て次の3つを出します。</p>
-  <div class="tw"><table class="stack"><thead><tr><th>項目</th><th>意味</th></tr></thead><tbody>
-    <tr><td class="k">レベル</td><td>5 全部そろった／4 必須はそろった（推奨の一部が無い）／3 必須の一部を代用・信用度 70% 以上／2 代用・40〜70%／1 代用・40% 未満／0 予想できない（当日の終値の元がどれも無い）。</td></tr>
-    <tr><td class="k">信用度（%）</td><td>全部そろったときの予想と同じ銘柄がどれだけ残るかの目安。<b>当たる確率ではありません</b>。足りない入力ごとの掛け率（<code>keep</code>）を掛けたもの。</td></tr>
-    <tr><td class="k">集まり具合（%）</td><td>重み（<code>weight</code>）付きで、そろっている入力の割合。</td></tr>
-  </tbody></table></div>
-  <p>掛け率は、全部そろっている過去の7日（10/29〜12/10）で入力を1つずつ抜いて予想し直し、20銘柄のうち同じ銘柄が残った割合の平均です（<code>python -m stoppred.tools.measure_confidence --raw-root &lt;日付フォルダの親&gt; --write</code> で測り直して書き込む）。2026-12-11 の計測では、当日の4本値（JPX株価・日報）が両方無いと 19%、夜間PTSが無いと 48%、日中PTSが無いと 88%、東証の空売り規制が無いと 80%、ほかはほぼ 100%。◎＋☆の到達率は全部そろって 20%、当日の4本値を JAX ナイトから作ると 9%、夜間PTSなしで 16% でした。</p>
-  <p>まだ予想していない日は「ファイルがあるか」と PTS のファイル名の日付だけで見積もります。予想を流したあと入力が変わっていなければ、予想で実際に使った値（<code>predict.json</code> の <code>data_quality</code>）を出します。取得元・無いときの扱い・重み・掛け率は <code>config/source_info.toml</code>。</p>
-  <h3>足りなくても代用して予想する</h3>
-  <p><code>predict --allow-missing</code>（メイン画面の「足りなくても代用して予想する」）は、必須の入力が無い・別の日のものしか無い・中身が読めないときも止めずに、代わりのもので済ませて予想します（<code>_READY</code> が無くても流す）。どれを代用したか・理由・レベル・信用度は <code>predict.json</code> の <code>data_quality</code>、<code>status.json</code>、<code>run.log</code> に残ります。</p>
-  <div class="tw"><table class="stack"><thead><tr><th>足りない入力</th><th>代わり</th></tr></thead><tbody>
-    <tr><td class="k">当日の4本値（JPX株価）</td><td>jpx 日報（今までどおり）。それも無ければ JAX 全銘柄_ナイトの基準値段（＝当日終値）を終値、日中PTSの前日終値を前日終値にする（高値・安値が分からないので一時ストップは見ない）。</td></tr>
-    <tr><td class="k">翌営業日の値幅表</td><td>デイが無ければナイト（今までどおり）。どちらも無ければ当日の終値から東証の値幅表で計算する（値幅拡大・権利落ちの銘柄はずれる）。</td></tr>
-    <tr><td class="k">夜間PTS</td><td>夜間の約定なしとして扱い、日中PTSで判定する（v3.4 と同じ）。</td></tr>
-    <tr><td class="k">日中PTS</td><td>日中PTSなしとして扱う（夜間PTSだけで判定）。</td></tr>
-    <tr><td class="k">空売り規制</td><td>抵触なしとして扱う（条件④が付かない）。</td></tr>
-    <tr><td class="k">推奨の入力</td><td>今までどおり無いものとして続ける。</td></tr>
-  </tbody></table></div>
-  <div class="note"><b>自動実行は今までどおり</b>毎朝 6:00 の <code>daily_predict</code> は、足りなければ止まります。代用して出すなら環境変数 <code>ALLOW_MISSING=1</code> を付けます（<a href="#auto">自動実行</a>）。</div>
-</section>
+<h2 id="ov-scope">やること・やらないこと</h2>
+<div class="tw"><table class="stack"><thead><tr><th>仲良し君がやる</th><th>仲良し君はやらない</th></tr></thead><tbody>
+  <tr><td>入力フォルダを読み、予想20銘柄のファイルを書く</td><td>データの取得（抽出ロイド君の仕事）</td></tr>
+  <tr><td>大引け後に答え合わせをして ◎☆〇× を付ける</td><td>画像化と配信（erume の仕事）</td></tr>
+  <tr><td>到達率表の更新案を出す</td><td>設定ファイルの自動書き換え（採るかどうかは人が決める）</td></tr>
+  <tr><td>条件・r・PTS・材料から定型の理由文を作る</td><td>地合い（日経平均など）や外部記事を理由に使う</td></tr>
+  <tr><td>メイン画面で、ボタンから流した処理の状態と結果を見せる</td><td>足りないデータを黙って埋める（代用は <code>--allow-missing</code> のときだけで、必ず記録に残す）</td></tr>
+</tbody></table></div>
 
-<section id="daily">
-  <h2>毎日の運用</h2>
-  <p>時刻はすべて日本時間です。土日祝（東証休場日）は何もせず終了コード <span class="ex w">3</span> で止まります。</p>
-  <div class="tw"><table class="stack"><thead><tr><th>時刻</th><th>操作</th><th>コマンド</th></tr></thead><tbody>
-    <tr><td class="k">前営業日 17:30</td><td>抽出ロイド君「ストップ予想 大引け後」（自動トリガー）</td><td>—</td></tr>
-    <tr><td class="k">5:30</td><td>抽出ロイド君「ストップ予想 予想直前」（自動トリガー。前営業日の夜間PTSが出るまで待つ）</td><td>—</td></tr>
-    <tr><td class="k">6:00</td><td>取得記録から <code>data/raw/&lt;予想する日&gt;/</code> を作り <code>_READY</code> を置く</td><td><code>python -m stoppred collect --date 2026-12-08</code></td></tr>
-    <tr><td class="k">同上</td><td>予想を作る</td><td><code>python -m stoppred predict --date 2026-12-08</code></td></tr>
-    <tr><td class="k">17:30</td><td>抽出ロイド君「ストップ予想 大引け後」（当日の jpxquote。2時間前後）</td><td>—</td></tr>
-    <tr><td class="k">19:00〜</td><td>当日の jpxquote・日報を同じフォルダに足す</td><td><code>python -m stoppred collect --for judge --date 2026-12-08</code></td></tr>
-    <tr><td class="k">同上</td><td>答え合わせ</td><td><code>python -m stoppred judge --date 2026-12-08</code></td></tr>
-    <tr><td class="k">土曜</td><td>到達率表の更新案を出す</td><td><code>python -m stoppred calibrate</code></td></tr>
-  </tbody></table></div>
-  <p>抽出ロイド君とつながず手でファイルを置く場合は、<code>data/raw/&lt;予想する日&gt;/</code> に置いて最後に <code>_READY</code> を置けば collect は要りません（collect は手で置いたフォルダには触りません）。抽出ロイド君の出力名や列が変わったときは、本番の前に <a href="#cli-check-layout"><code>check-layout</code></a> で検査します。</p>
-  <div class="note"><b>時刻は予定</b>実際に何時に何が入ったかは <code>docs/データ棚卸し_2026-12-08.md</code>（最後の章が最新）に記録しています。12/09 の取得では、当日の4本値の JSON（<code>JPX株価_&lt;コード&gt;.json</code>）が 21:00 ごろから翌 0:34 ごろまで約3時間半かけて1銘柄ずつ入り（0時で保存フォルダが分かれる）、xlsx のまとめ（jpxquote）は翌 0:31 でした。前営業日（12/08）の夜間PTSは 12/09 0:30 の取得には無く、次の取得（18:47）には入っていました（その間は取得していないので、いつ出たかは分かりません）。6:00 の時点で前営業日の夜間PTSが無いと、predict は終了コード1（古い日の夜間PTSだけがあれば2）で止まります。</div>
-</section>
+<h2 id="ov-docs">ドキュメントの構成</h2>
+<div class="cards">
+  <a href="#quickstart"><b>ガイド</b><span>一括セットアップ、メイン画面、毎日の運用、自動実行、拡張のしかた</span></a>
+  <a href="#cli"><b>リファレンス</b><span>CLI の全コマンドと引数、Python API、設定ファイル</span></a>
+  <a href="#contract"><b>仕様</b><span>ファイル契約、JSON の形、計算の定義、終了コード</span></a>
+  <a href="#troubleshoot"><b>サポート</b><span>止まったときの対処と既知の課題</span></a>
+</div>
+</article>
 
-<section id="cli">
-  <h2>CLI リファレンス</h2>
-  <p>入口は <code>python -m stoppred &lt;コマンド&gt;</code>。collect 以外のコマンドに次の共通オプションがあります。</p>
-  <div class="tw"><table><thead><tr><th>オプション</th><th>既定</th><th>説明</th></tr></thead><tbody>
-    <tr><td class="k">--strategy<span class="ty">str</span></td><td class="k">stop_next_day</td><td>予想パターン。<code>strategies/&lt;名前&gt;.toml</code> を読む。</td></tr>
-    <tr><td class="k">--out<span class="ty">path</span></td><td class="k">out/</td><td>出力先の親フォルダ。</td></tr>
-  </tbody></table></div>
-  <p>想定外の例外もすべて捕まえ、標準エラーに <code>✗ 想定外のエラー: …</code> を出して終了コード <span class="ex ng">1</span> で止まります。</p>
-</section>
+<article class="page" id="glossary" data-tab="overview" data-title="用語集" hidden>
+<h1>用語集</h1>
+<p class="lead">このドキュメントで使う言葉の意味です。</p>
+<dl class="gl">
+  <dt>S高・S安</dt><dd>ストップ高・ストップ安。株価が値幅制限の上限・下限に達すること。</dd>
+  <dt>予想する日 T・相場日 D</dt><dd>T は予想の対象日、D はその前営業日で、特徴量に使う相場の日。predict.json の <code>target_date</code> と <code>trade_date</code>。</dd>
+  <dt>基準値段</dt><dd>その日の値幅計算の基準。通常は前営業日の終値。</dd>
+  <dt>制限値幅・ストップ値段</dt><dd>基準値段から上下に動ける幅と、その上限・下限の値段。JAX 全銘柄マスターの <code>max_px</code>／<code>min_px</code> を正とする。</dd>
+  <dt>PTS（夜間・日中）</dt><dd>私設取引システム。夜間は主に Japannext。夜間PTSの売買代金が100万円未満なら日中PTSで判定する。</dd>
+  <dt>r 値</dt><dd>PTS値段が基準値段からストップ値段までのどこにいるかを表す数。ストップ値段に届けば +1。<a href="#calc-r">定義</a></dd>
+  <dt>条件 ①〜④</dt><dd>候補になる理由。① PTS が強い、② 当日が終値ストップ、③ 材料か代金、④ 空売り規制（S安のみ）。<a href="#calc-cond">定義</a></dd>
+  <dt>確度</dt><dd>◎ 有力・○ そこそこ・△ 可能性あり・参考 の4段階。</dd>
+  <dt>到達率見積り</dt><dd>その銘柄がストップに届く確率の見積り（predict.json の <code>hit_rate</code>）。順位はこれで決める。</dd>
+  <dt>参考</dt><dd>条件該当が10に満たないとき、条件外から r 順に補った行。銘柄名に「（参考）」が付く。</dd>
+  <dt>配分</dt><dd>ストップ配分（比例配分）中の銘柄。条件名に「・配分」を付け、確度は◎。</dd>
+  <dt>◎ ☆ 〇 ×</dt><dd>答え合わせの記号。◎ 終値ストップ、☆ ザラ場で一度ストップ、〇 方向だけ当たり、× 外れ。<a href="#labels">定義</a></dd>
+  <dt>レベル・信用度</dt><dd>入力の集まり具合（0〜5）と、全部そろったときと同じ銘柄がどれだけ残るかの目安。当たる確率ではない。<a href="#readiness">意味</a></dd>
+  <dt>代用</dt><dd>必須の入力が足りないとき、<code>--allow-missing</code> で代わりのもので済ませること。predict.json の <code>data_quality</code> に残る。</dd>
+  <dt>メイン画面</dt><dd>ボタンで collect・predict・judge などを流し、状態と結果を見る画面（<code>main.bat</code>）。<a href="#gui">使い方</a></dd>
+  <dt>universe</dt><dd>予想の対象にする銘柄の集まり。東証プライム・スタンダード・グロースの内国普通株。</dd>
+  <dt>_READY・_DONE・_JUDGED</dt><dd>書き終わりを知らせる空ファイル。入力の準備完了、予想の書き終わり、答え合わせの書き終わり。</dd>
+  <dt>抽出ロイド君</dt><dd>公開データを集めるツール（抽出roid君1号、extractor-droid-no1）。実行ごとに取得記録（manifest）を残す。</dd>
+  <dt>erume</dt><dd>配信ツール。predict.json と judge.json を読んで的中記録ブックと画像を作り、配信する。</dd>
+  <dt>JAX 全銘柄マスター</dt><dd><code>jax_JAX_全銘柄_デイ.csv</code>／<code>_ナイト.csv</code>。翌日の基準値段とストップ値段の元。</dd>
+  <dt>jpxquote・JPX株価 JSON</dt><dd>当日の4本値（始値・高値・安値・終値）と前日終値。xlsx のまとめと、その元の1銘柄1ファイルの JSON がある。</dd>
+  <dt>日報</dt><dd><code>jpx_日報_株式相場表.csv</code>。4本値の代用と答え合わせに使う。</dd>
+  <dt>TDnet 一覧</dt><dd>適時開示の一覧 <code>tdnet_YYYYMMDD.csv</code>。条件③の材料の元。</dd>
+</dl>
+</article>
 
-<section id="cli-collect">
-  <h3>collect</h3>
-  <div class="sig"><span class="badge">CLI</span>python -m stoppred collect --date YYYY-MM-DD [--for predict|judge] [--extractor-out DIR] [--wait-min N] [--dry-run] [--force]</div>
-  <p>抽出ロイド君（extractor-droid-no1）が実行ごとに残す取得記録 <code>output/manifest/&lt;開始日時&gt;_&lt;モード&gt;.json</code> だけを頼りに、予想日のフォルダを作って <code>_READY</code> を置きます。原本のフォルダ名（保存した瞬間の日付）は見ないので、0時をまたいだ取得も1回分として扱えます。</p>
-  <div class="tw"><table><thead><tr><th>パラメータ</th><th>既定</th><th>説明</th></tr></thead><tbody>
-    <tr><td class="k">--date <span class="rq">必須</span><span class="ty">YYYY-MM-DD</span></td><td>—</td><td>予想する日 T。</td></tr>
-    <tr><td class="k">--for<span class="ty">predict | judge</span></td><td class="k">predict</td><td>predict は朝の予想用。judge は大引け後に当日の jpxquote・日報だけを足す。</td></tr>
-    <tr><td class="k">--extractor-out<span class="ty">path</span></td><td><code>collect.toml</code></td><td>抽出ロイド君の output フォルダ。環境変数 <code>STOPPRED_EXTRACTOR_OUT</code> でも指定できる。</td></tr>
-    <tr><td class="k">--raw<span class="ty">path</span></td><td class="k">data/raw/&lt;date&gt;/</td><td>作るフォルダ。</td></tr>
-    <tr><td class="k">--wait-min<span class="ty">float</span></td><td class="k">0</td><td>必要な取得が終わるまで最大何分待つか。</td></tr>
-    <tr><td class="k">--dry-run<span class="ty">flag</span></td><td>off</td><td>何を集めるか出すだけでコピーしない。</td></tr>
-    <tr><td class="k">--force<span class="ty">flag</span></td><td>off</td><td>手で置いたフォルダ（collect.json が無い）でも作り直す。</td></tr>
-  </tbody></table></div>
-  <ul>
-    <li>前営業日 D の 15:30 以降に始まり、T の 8:30 までに終わった取得を使います。それより後の取得は答えが混ざるので使いません。</li>
-    <li>同じファイルの版違い（<code>__HHMMSS_xxxxxxxx</code> 付き）は新しい方だけ。<code>config/sources.toml</code> の論理名に当たるものだけをコピーします。</li>
-    <li>D の 16:30 以降に取った <code>jax_JAX_全銘柄_ナイト.csv</code> は基準値段＝D の終値なので、T のマスターに固定します（<code>collect.json</code> の <code>pins</code>）。固定が無くデイとナイトの両方があるときは、終値との一致率が高い方を使います（<code>run.log</code> の <code>limit_master:choose</code>）。</li>
-    <li>「ストップ予想 予想直前」の取得記録が無ければ <code>_READY</code> を置きません。必須ファイルが欠けていても <code>_READY</code> は置き、predict に理由を書かせます。</li>
-    <li><code>--for judge</code> は予想に使った同じ名前のファイルを上書きせず、<code>__judge</code> を付けて置きます（<code>JPX株価_&lt;コード&gt;.json</code> も同じで、<code>…__judge.json</code> も当日の4本値として読みます）。</li>
-  </ul>
-  <p><b>出力</b> <code>data/raw/&lt;date&gt;/</code> の入力ファイル・<code>collect.json</code>（どの取得記録のどのファイルを使ったか・抽出ロイド君の警告）・<code>_READY</code>。<b>終了コード</b> <span class="ex ok">0</span> 正常、<span class="ex ng">1</span> 必要な取得が無いなど。</p>
-</section>
-
-<section id="cli-predict">
-  <h3>predict</h3>
-  <div class="sig"><span class="badge">CLI</span>python -m stoppred predict --date YYYY-MM-DD [--raw DIR] [--n 10] [--dry-run] [--strict | --allow-missing]</div>
-  <p>前営業日の東証確定値・夜間PTS・規制・材料から、予想する日のストップ高10・ストップ安10を作ります。</p>
-  <div class="tw"><table><thead><tr><th>パラメータ</th><th>既定</th><th>説明</th></tr></thead><tbody>
-    <tr><td class="k">--date <span class="rq">必須</span><span class="ty">YYYY-MM-DD</span></td><td>—</td><td>予想する日。</td></tr>
-    <tr><td class="k">--raw<span class="ty">path</span></td><td class="k">data/raw/&lt;date&gt;/</td><td>入力フォルダを直接指定する。</td></tr>
-    <tr><td class="k">--n<span class="ty">int</span></td><td class="k">10</td><td>各方向の銘柄数（toml の <code>n</code> を上書き）。</td></tr>
-    <tr><td class="k">--dry-run<span class="ty">flag</span></td><td>off</td><td>predict.json と同じ中身を画面に出すだけで、ファイルを書かない。</td></tr>
-    <tr><td class="k">--strict<span class="ty">flag</span></td><td>off</td><td>警告（日付照合・カバー率不足）も停止扱いにする。</td></tr>
-    <tr><td class="k">--allow-missing<span class="ty">flag</span></td><td>off</td><td>必須データが足りなくても代用して予想する（<a href="#readiness">代わりの一覧</a>）。<code>--strict</code> とは一緒に使えない。</td></tr>
-  </tbody></table></div>
-  <p><b>出力</b> <code>out/&lt;date&gt;/&lt;strategy&gt;/</code> に predict.json・predict.xlsx・run.log・status.json、最後に <code>_DONE</code>。<b>終了コード</b> <span class="ex ok">0</span> <span class="ex ng">1</span> <span class="ex ng">2</span> <span class="ex w">3</span> <span class="ex w">4</span> <span class="ex ng">5</span>（<a href="#exit">一覧</a>）。</p>
-  <div class="cb" data-lab="shell"><pre>python -m stoppred predict --date 2026-12-08
-<span class="c-c"># 標準エラー</span>
+<!-- ============ ガイド ============ -->
+<article class="page" id="quickstart" data-tab="guide" data-title="クイックスタート" hidden>
+<h1>クイックスタート</h1>
+<p class="lead">初期設定は1回のダブルクリックで全部終わります。このページでは、一括セットアップと、手で準備する場合の手順、最初の予想の出し方を説明します。</p>
+<h2 id="qs-setup">一括セットアップ</h2>
+<p>何度実行しても同じ結果になります（足りない分だけ足し、自動実行は登録し直す）。結果は画面と <code>out/setup.log</code> に出て、✗ が無ければ完了です。</p>
+<div class="tw"><table class="stack"><thead><tr><th>PC</th><th>やること</th></tr></thead><tbody>
+  <tr><td class="k">Windows</td><td><code>setup.bat</code> をダブルクリック（初回は3〜10分。終わるまでウィンドウを閉じない）。「Windows によって PC が保護されました」と出たら「詳細情報」→「実行」。抽出ロイド君のフォルダを <code>setup.bat</code> の上にドラッグ＆ドロップすると、その場所を使います</td></tr>
+  <tr><td class="k">macOS</td><td><code>setup.command</code> をダブルクリック（初回は右クリック →「開く」）</td></tr>
+  <tr><td class="k">Linux</td><td><code>bash setup.sh</code></td></tr>
+</tbody></table></div>
+<h3 id="qs-steps">setup がやること</h3>
+<ol class="steps">
+  <li>Python 3.11 以上を探します。Windows で見つからなければ winget で Python 3.12 を入れます。</li>
+  <li>このフォルダ専用の Python 環境 <code>.venv</code> を作り、<code>pip install -e ".[dev]"</code>（pandas・openpyxl・xlrd・pytest）を入れます。</li>
+  <li><code>data/raw/</code>・<code>data/history/</code>・<code>out/</code> を作ります。</li>
+  <li>休場日カレンダー <code>config/holidays.csv</code> に今年と来年を入れます（<a href="#cli-calendar">calendar</a>）。</li>
+  <li>抽出ロイド君の <code>output</code> フォルダを探します。<code>config/collect.toml</code> の場所（既定は隣の <code>../extractor-droid-no1/output</code>）に無ければ、1つ上・ホーム・デスクトップ・ドキュメント・ダウンロード・C:\ 直下から探し、見つけた場所を <code>config/collect.local.toml</code>（この PC だけの設定。git に入れない）に書きます。</li>
+  <li>毎日の自動実行を登録します（<a href="#automation">自動実行を設定する</a>）。時刻は <code>config/setup.toml</code> で変えられます。</li>
+  <li>動作確認として、合成データで predict を1回流します（<code>--test</code> を付けると <code>python -m pytest</code> も）。</li>
+  <li>Windows はデスクトップに「仲良し君」のショートカットを作り、最後に <a href="#gui">メイン画面</a> を開きます。setup の黒いウィンドウは閉じてかまいません。</li>
+</ol>
+<div class="note"><b class="k">注:</b>次からは、デスクトップの「仲良し君」か <code>main.bat</code>（macOS は <code>main.command</code>、Linux は <code>bash main.sh</code>）をダブルクリックするとメイン画面が開きます。自動実行を消すときは <code>.venv\Scripts\python -m stoppred setup --unschedule</code>（macOS・Linux は <code>.venv/bin/python …</code>）です。</div>
+<h2 id="qs-manual">手で準備する</h2>
+<p>Python 3.11 以上が必要です（GitHub のテストは 3.11 と 3.13 で回しています）。Windows（cp932 の環境）でも Linux・macOS でも動きます。次の3つで、自動実行の登録以外は setup と同じ状態になります。</p>
+<ol class="steps">
+  <li>リポジトリのフォルダで、開発用の依存ごとインストールします。
+    <div class="cb" data-lab="shell"><pre>pip install -e ".[dev]"</pre></div></li>
+  <li>休場日カレンダーに今年と来年を入れます。
+    <div class="cb" data-lab="shell"><pre>python -m stoppred calendar</pre></div></li>
+  <li>テストがすべて通ることを確かめます。
+    <div class="cb" data-lab="shell"><pre>python -m pytest</pre></div></li>
+</ol>
+<div class="note"><b class="k">注:</b>xlrd が入っていないと、12/07 の実データのテスト（<code>tests/test_real_1207.py</code>）の一部が落ちます。<code>pip install -e ".[dev]"</code> で入れてください。</div>
+<h2 id="qs-first">最初の予想を画面に出す</h2>
+<p><code>data/raw/&lt;予想する日&gt;/</code> に入力ファイルと <code>_READY</code> がある状態で、<code>--dry-run</code> を付けて実行します。ファイルは書かず、predict.json と同じ中身を画面に出します。</p>
+<div class="cb" data-lab="shell"><pre>python -m stoppred predict --date 2026-12-08 --dry-run</pre></div>
+<p>入力の置き方は <a href="#contract">ファイル契約</a>、何が必要かは <a href="#inputs">入力データ</a> にあります。</p>
+<div class="caution"><b class="k">注意:</b>同梱の <code>tests/fixtures/2026-12-07/</code> は日中PTSの日付が違うので、これで predict を動かすと終了コード 2 で止まります。これが正しい動きです。</div>
+<h2 id="qs-write">ファイルに書き出す</h2>
+<p><code>--dry-run</code> を外すと、<code>out/&lt;日付&gt;/stop_next_day/</code> に書き出して最後に <code>_DONE</code> を置きます。</p>
+<div class="cb" data-lab="shell"><pre>python -m stoppred predict --date 2026-12-08
+<span class="c-c"># 標準エラーの例</span>
 ⚠ 適時開示のカバー率 2.7%
 書き出し: out/2026-12-08/stop_next_day/predict.json
 書き出し: out/2026-12-08/stop_next_day/predict.xlsx
 書き出し: out/2026-12-08/stop_next_day/run.log
 書き出し: out/2026-12-08/stop_next_day/status.json
 書き出し: out/2026-12-08/stop_next_day/_DONE</pre></div>
-</section>
+<p>⚠ は予想は出ているが精度が下がっている印です。読み方は <a href="#status-json">status.json と run.log</a> にあります。</p>
+<h2 id="qs-next">次のステップ</h2>
+<ul>
+  <li><a href="#gui">メイン画面</a>: ボタンで流して状態と結果を見る</li>
+  <li><a href="#daily">毎日の運用</a>: 朝の予想と夜の答え合わせの流れ</li>
+  <li><a href="#automation">自動実行を設定する</a>: cron やタスク スケジューラへの登録</li>
+  <li><a href="#calc">銘柄の選び方</a>: 20銘柄がどう決まるか</li>
+</ul>
+</article>
 
-<section id="cli-readiness">
-  <h3>readiness</h3>
-  <div class="sig"><span class="badge">CLI</span>python -m stoppred readiness --date YYYY-MM-DD [--raw DIR] [--json]</div>
-  <p>入力フォルダを見て、<a href="#readiness">データの集まり具合（レベル）と、今予想したときの信用度</a>、足りないデータの取得元（サイト名・URL・ファイル名）を出します。ファイルは書きません。</p>
-  <div class="tw"><table><thead><tr><th>パラメータ</th><th>既定</th><th>説明</th></tr></thead><tbody>
-    <tr><td class="k">--date <span class="rq">必須</span><span class="ty">YYYY-MM-DD</span></td><td>—</td><td>予想する日。</td></tr>
-    <tr><td class="k">--raw<span class="ty">path</span></td><td class="k">data/raw/&lt;date&gt;/</td><td>入力フォルダを直接指定する。</td></tr>
-    <tr><td class="k">--json<span class="ty">flag</span></td><td>off</td><td>JSON で出す（入力ごとの status・files・site・url・file）。</td></tr>
-  </tbody></table></div>
-  <p><b>終了コード</b> <span class="ex ok">0</span> そのまま予想できる <span class="ex w">4</span> 代用すれば予想できる <span class="ex ng">1</span> 予想できない。</p>
-  <div class="cb" data-lab="shell"><pre>python -m stoppred readiness --date 2026-12-04
+<article class="page" id="gui" data-tab="guide" data-title="メイン画面" hidden>
+<h1 id="main-screen">メイン画面</h1>
+<p class="lead">コマンドを打たずに、毎日の操作をボタンで流し、入力・出力・予想の20銘柄を目で確かめるための画面です。中身は <a href="#cli-gui"><code>python -m stoppred gui</code></a>（Python 標準の tkinter）で、追加のインストールは要りません。先に <a href="#quickstart">setup</a> を1回流してください。</p>
+<h2 id="gui-open">開き方</h2>
+<div class="tw"><table class="stack"><thead><tr><th>PC</th><th>開き方</th></tr></thead><tbody>
+  <tr><td class="k">Windows</td><td>デスクトップの「仲良し君」か <code>main.bat</code> をダブルクリック（黒い画面はすぐ閉じ、メイン画面だけが残る）。setup が終わったときにも自動で開く</td></tr>
+  <tr><td class="k">macOS</td><td><code>main.command</code> をダブルクリック</td></tr>
+  <tr><td class="k">Linux</td><td><code>bash main.sh</code></td></tr>
+</tbody></table></div>
+<h2 id="gui-layout">画面の見方</h2>
+<div class="tw"><table class="stack"><thead><tr><th>場所</th><th>中身</th></tr></thead><tbody>
+  <tr><td class="k">上</td><td>日付（◀ ▶・今日）と予想パターン。開いたときは今日（休場日なら次の営業日）</td></tr>
+  <tr><td class="k">左</td><td>日付の一覧。入力（<code>_READY</code>）・予想（<code>_DONE</code>）・答え合わせ（<code>_JUDGED</code>）を ✓ 済み／⚠ 警告つき／✗ 止まった（数字は <a href="#exit-codes">終了コード</a>）で並べる</td></tr>
+  <tr><td class="k">右上のカード</td><td>入力データ（ファイル数・collect した時刻・必須の欠け）、予想（作成時刻・銘柄数・止まった理由と対応・代用したときはレベルと信用度）、答え合わせ（◎☆〇× の数と到達率）、毎日の自動実行（登録の有無・次に動く時刻・<code>out/daily.log</code> の最後の結果）</td></tr>
+  <tr><td class="k">データの集まり具合</td><td>レベル 0〜5 の目盛りと、今の入力で予想したときの信用度（%）・足りない必須の名前（<a href="#readiness">データが足りないとき</a>）</td></tr>
+  <tr><td class="k">操作</td><td>朝・夜・保守のボタンと、代用・試し実行などのチェック（<a href="#gui-buttons">下の表</a>）</td></tr>
+  <tr><td class="k">タブ</td><td>提供スペース（predict.json／judge.json から提供スペースと同じ列で描いた見本）・足りないデータ（入力ごとの取得元のサイト名・URL・ファイル名・いつ出るか・無いときの扱い。ダブルクリックで取得元のページを開く）・予想の一覧（全列）・実行ログ・run.log・入力ファイル・画像・自動実行の記録</td></tr>
+</tbody></table></div>
+<span id="ms-buttons"></span><h2 id="gui-buttons">ボタンと流れるコマンド</h2>
+<p>T は画面で選んでいる日付です。「まとめて」は毎日の自動実行のスクリプト（<a href="#automation">自動実行を設定する</a>）と同じ並びで流します。</p>
+<div class="tw"><table class="stack"><thead><tr><th style="min-width:12em">ボタン</th><th>流れるコマンド</th></tr></thead><tbody>
+  <tr><td class="k">① 入力を集める</td><td><code>collect --date T</code></td></tr>
+  <tr><td class="k">② 予想する</td><td><code>predict --date T --strategy &lt;選んだパターン&gt;</code></td></tr>
+  <tr><td class="k">朝の処理をまとめて</td><td><code>calendar --quiet</code> → <code>collect --date T</code> → 毎日のパターンごとに <code>predict</code></td></tr>
+  <tr><td class="k">③ 答え合わせの入力を集める</td><td><code>collect --date T --for judge</code></td></tr>
+  <tr><td class="k">④ 答え合わせ</td><td><code>judge</code>。1週間保有は T の予想を5営業日目、長期目線は60営業日目の終値で答え合わせする</td></tr>
+  <tr><td class="k">夜の処理をまとめて</td><td><code>collect --for judge</code> → 毎日のパターンごとに <code>judge --skip-missing</code></td></tr>
+  <tr><td class="k">保守</td><td>運用チェック <code>doctor</code>（<a href="#doctor">運用チェック</a>）・較正 <code>calibrate</code>・休場日カレンダー更新 <code>calendar</code>・入力の検査 <code>check-layout</code>・セットアップ <code>setup --no-open</code>（「ツール」メニューには、カレンダーの作り直し・確認、直近20営業日のバックテスト <code>backtest</code>、自動実行を消す <code>setup --unschedule</code> もある）</td></tr>
+</tbody></table></div>
+<h2 id="gui-options">チェックとコマンドの対応</h2>
+<p>ボタンは <code>python -m stoppred …</code> を別に流すだけなので、コマンドで流したときと同じファイルができます。流した出力は「実行ログ」タブと <code>out/gui.log</code> に残ります。</p>
+<div class="tw"><table class="stack"><thead><tr><th>画面のチェック</th><th>同じ意味のオプション</th><th>既定</th></tr></thead><tbody>
+  <tr><td>足りなくても代用して予想する</td><td>predict <code>--allow-missing</code></td><td>印あり（<code>config/gui.toml</code> の <code>allow_missing</code>）</td></tr>
+  <tr><td>試し実行</td><td>predict・judge <code>--dry-run</code></td><td>印なし</td></tr>
+  <tr><td>警告も停止扱い</td><td>predict <code>--strict</code>（代用と一緒には使えない）</td><td>印なし</td></tr>
+  <tr><td>手で置いたフォルダも集め直す</td><td>collect <code>--force</code></td><td>印なし</td></tr>
+  <tr><td>最大○分待つ</td><td>collect <code>--wait-min</code></td><td>0（待たない）</td></tr>
+</tbody></table></div>
+<ul>
+  <li>ボタン・チェック・カード・タブ・表の列見出しにカーソルを合わせて少し待つと、何をするものかの説明が出ます（文は <code>stoppred/gui/state.py</code> の <code>HELP</code>）。</li>
+  <li>開いているあいだも数秒ごとに読み直すので、6:00・19:00 の自動実行の結果もそのまま映ります。画面を閉じていても自動実行は動きます。</li>
+  <li>配信する画像そのものは erume が作ります。erume の画像も「画像」タブで見るなら、<code>config/gui.toml</code> の <code>image_dirs</code> にそのフォルダを書きます。</li>
+</ul>
+<div class="caution"><b class="k">注意:</b><code>predict.xlsx</code> や入力ファイルを Excel で開いたままにすると、次の予想や collect が書き換えられず「アクセスが拒否されました」で止まります。見たら閉じてください。メイン画面が開けないときの原因は <code>out/gui_error.log</code> に残ります。デスクトップの「仲良し君」を消してしまったら「ツール」メニューから作り直せます（Windows だけ）。</div>
+</article>
+
+<article class="page" id="daily" data-tab="guide" data-title="毎日の運用" hidden>
+<h1>毎日の運用</h1>
+<p class="lead">毎日やることは「データを日付フォルダに置く → predict → 大引け後に judge」の3つです。時刻はすべて日本時間で、土日祝（東証休場日）は何もせず終了コード 3 で止まります。どの操作も <a href="#gui">メイン画面</a> のボタンから流せます。</p>
+<h2 id="d-schedule">1日の時刻表</h2>
+<div class="tw"><table class="stack"><thead><tr><th>時刻</th><th>誰が</th><th>操作</th><th>コマンド</th></tr></thead><tbody>
+  <tr><td class="t">前営業日 17:30</td><td class="t">抽出ロイド君</td><td>「ストップ予想 大引け後」（自動）</td><td>—</td></tr>
+  <tr><td class="t">5:30</td><td class="t">抽出ロイド君</td><td>「ストップ予想 予想直前」（自動。前営業日の夜間PTSが出るまで 6:15 まで待つ）</td><td>—</td></tr>
+  <tr><td class="t">6:00</td><td class="t">仲良し君</td><td>取得記録から <code>data/raw/&lt;予想する日&gt;/</code> を作り <code>_READY</code> を置く</td><td><code>collect --date T</code></td></tr>
+  <tr><td class="t">6:00</td><td class="t">仲良し君</td><td>予想を作る</td><td><code>predict --date T</code></td></tr>
+  <tr><td class="t">6:50</td><td class="t">erume</td><td><code>_DONE</code> を最大30分待って予想記録と画像を作り、確認・承認のうえ配信を登録</td><td>—</td></tr>
+  <tr><td class="t">17:30</td><td class="t">抽出ロイド君</td><td>「ストップ予想 大引け後」（当日の4本値）</td><td>—</td></tr>
+  <tr><td class="t">19:00〜</td><td class="t">仲良し君</td><td>当日の4本値と日報を同じフォルダに足す</td><td><code>collect --for judge --date T</code></td></tr>
+  <tr><td class="t">同上</td><td class="t">仲良し君</td><td>答え合わせ</td><td><code>judge --date T</code></td></tr>
+  <tr><td class="t">22:00</td><td class="t">erume</td><td><code>_JUDGED</code> を最大30分待って結果の画像を作り、確認・承認のうえ配信を登録</td><td>—</td></tr>
+  <tr><td class="t">土曜 9:00</td><td class="t">仲良し君</td><td>到達率表の更新案を出す</td><td><code>calibrate</code></td></tr>
+</tbody></table></div>
+<p>コマンドはどれも <code>python -m stoppred</code> の後に続けます。</p>
+<h2 id="d-morning">朝: 予想を作る</h2>
+<p>collect は抽出ロイド君の取得記録だけを頼りに、前営業日 D の 15:30 以降に始まり、T の 8:30 までに終わった取得からファイルを集めます。それより後の取得は答えが混ざるので使いません。続けて predict が20銘柄を作り、最後に <code>_DONE</code> を置きます。</p>
+<div class="cb" data-lab="shell"><pre>python -m stoppred collect --date 2026-12-08
+python -m stoppred predict --date 2026-12-08</pre></div>
+<h2 id="d-night">夜: 答え合わせをする</h2>
+<p><code>collect --for judge</code> は T の 15:30 以降の取得から、当日の jpxquote と日報だけを足します。予想に使ったファイルと同じ名前のものは上書きせず、<code>__judge</code> を付けて置きます。judge は ◎☆〇× を付けて judge.json を書き、<code>data/history/stop_next_day/records.csv</code> にも追記します。</p>
+<div class="cb" data-lab="shell"><pre>python -m stoppred collect --for judge --date 2026-12-08
+python -m stoppred judge --date 2026-12-08</pre></div>
+<div class="warning"><b class="k">警告:</b>4本値がいつそろうかは取得の時刻しだいです。12/10 分は 16〜18時台に保存されて 19:00 前にそろいましたが、12/09 分の JSON は 21:00 ごろから翌 0:34 ごろまでかかりました。自動実行の judge は 19:00 から最大200分（22:20 まで。erume の夜の配信が 22:30 まで待つのに間に合う最後）待つので、12/09 と同じ時刻だと間に合いません。何時に入ったかは <a href="#doctor">運用チェック</a> で分かります。<a href="#known-issues">既知の課題</a></div>
+<h2 id="d-weekly">週1回: 到達率表を見直す</h2>
+<p>calibrate は貯まった答え合わせから更新案を出すだけで、設定ファイルは書き換えません。<code>out/calibrate_*_compare.csv</code> の更新前・更新後・件数を見て、採るなら人が <code>strategies/stop_next_day.toml</code> に写します。件数が10未満の行は「据え置き」になります。</p>
+<div class="cb" data-lab="shell"><pre>python -m stoppred calibrate</pre></div>
+<h2 id="d-manual">手でファイルを置く場合</h2>
+<p>必須のファイルが欠けている日にどうするかは <a href="#readiness">データが足りないとき</a> にあります。抽出ロイド君とつながずに動かすときは、<code>data/raw/&lt;予想する日&gt;/</code> にファイルを置き、最後に空の <code>_READY</code> を置けば collect は要りません。collect は手で置いたフォルダ（<code>collect.json</code> が無い）には触りません。作り直したいときだけ <code>--force</code> を付けます。</p>
+<div class="caution"><b class="k">注意:</b>上の時刻は予定です。実際に何時に何が入ったかは <code>docs/データ棚卸し_2026-12-08.md</code>（最後の章が最新）に記録しています。前営業日の夜間PTSは、12/09 は 0:30 の取得には無く 18:47 の取得にあり、12/10 は 2:19 の取得には無く 18:58 と 21:06 の取得にありました。6:00 の時点で前営業日の夜間PTSが無いと、predict は終了コード 1（古い日の夜間PTSだけがあれば 2）で止まります。</div>
+</article>
+
+<article class="page" id="readiness" data-tab="guide" data-title="データが足りないとき" hidden>
+<h1>データが足りないとき</h1>
+<p class="lead">入力がそろっていない日に、そのまま予想できるかを確かめる方法と、足りないまま代用して予想する方法です。</p>
+<span id="ms-readiness"></span><h2 id="rd-level">集まり具合と信用度を見る</h2>
+<p>メイン画面の「データの集まり具合」と「足りないデータ」タブ、<a href="#cli-readiness">readiness</a> コマンドは、<code>data/raw/&lt;予想する日&gt;/</code> のファイルを見て次の3つを出します。</p>
+<div class="lv" aria-label="レベルの目盛り"><span class="l0">0<small>予想できない</small></span><span class="l1">1<small>代用・40%未満</small></span><span class="l2">2<small>代用・40〜70%</small></span><span class="l3">3<small>代用・70%以上</small></span><span class="l4">4<small>必須はそろった</small></span><span class="l5">5<small>全部そろった</small></span></div>
+<div class="tw"><table class="stack"><thead><tr><th>項目</th><th>意味</th></tr></thead><tbody>
+  <tr><td class="k">レベル</td><td>上の目盛りのとおり。4 は推奨の一部が無いだけ、3〜1 は必須の一部を代用したときで信用度で分ける、0 は当日の終値の元がどれも無いとき</td></tr>
+  <tr><td class="k">信用度（%）</td><td>全部そろったときの予想と同じ銘柄がどれだけ残るかの目安。足りない入力ごとの掛け率（<code>keep</code>）を掛けたもの</td></tr>
+  <tr><td class="k">集まり具合（%）</td><td>重み（<code>weight</code>）付きで、そろっている入力の割合</td></tr>
+</tbody></table></div>
+<div class="note"><b class="k">注:</b>信用度は当たる確率ではありません。「全部そろったときと同じ20銘柄がどれだけ残るか」の目安です。</div>
+<div class="cb" data-lab="shell"><pre>python -m stoppred readiness --date 2026-12-04
 2026-12-04 の入力（data/raw/2026-12-04）: レベル 2/5（代用あり・信用度 40〜70%）・集まり具合 76%・信用度 48%　※ _READY が無い（入力を集め終わっていない）
   ✗ 夜間PTS（Japannext FSA四本値_夜）（必須）: 別の日のファイルしか無い — 相場日 12/03 の分が無い（あるのは 12/02）
       取得元: ジャパンネクスト証券（Japannext PTS）  https://www.japannext.co.jp/pub_data/fsa_daily_reports/jnx_daily_stock_quotation_NGHT_2026-12-03.csv
       ファイル名: pts_Japannext_2026-12-03_FSA四本値_夜.csv
   …</pre></div>
-</section>
+<h3 id="rd-keep">信用度の掛け率</h3>
+<p>全部そろっている過去の7日（10/29〜12/10）で入力を1つずつ抜いて予想し直し、20銘柄のうち同じ銘柄が残った割合の平均です。2026-12-11 の計測では次のとおりでした。</p>
+<div class="tw"><table><thead><tr><th>無い入力</th><th class="n">同じ銘柄が残る割合</th><th style="width:40%"></th></tr></thead><tbody id="keep"></tbody></table></div>
+<p>◎＋☆の到達率は、全部そろって 20%、当日の4本値を JAX ナイトから作ると 9%、夜間PTSなしで 16% でした。日数が少ないので、データが増えたら <code>python -m stoppred.tools.measure_confidence --raw-root &lt;日付フォルダの親&gt; --write</code> で測り直します。取得元・無いときの扱い・重み・掛け率は <code>config/source_info.toml</code> にあります。</p>
+<p>まだ予想していない日は「ファイルがあるか」と PTS のファイル名の日付だけで見積もります。予想を流したあと入力が変わっていなければ、予想で実際に使った値（predict.json の <code>data_quality</code>）を出します。ファイルはあっても中身が読めなかった入力は、流してみないと分からないためです。</p>
+<span id="ms-substitute"></span><h2 id="rd-substitute">足りなくても代用して予想する</h2>
+<p><code>predict --allow-missing</code>（メイン画面の「足りなくても代用して予想する」）は、必須の入力が無い・別の日のものしか無い・中身が読めないときも止めずに、代わりのもので済ませて予想します。<code>_READY</code> が無くても流します。</p>
+<div class="cb" data-lab="shell"><pre>python -m stoppred predict --date 2026-12-08 --allow-missing</pre></div>
+<div class="tw"><table class="stack"><thead><tr><th>足りない入力</th><th>代わり</th></tr></thead><tbody>
+  <tr><td>当日の4本値（JPX株価）</td><td>jpx 日報。それも無ければ JAX 全銘柄_ナイトの基準値段（＝当日終値）を終値、日中PTSの前日終値を前日終値にする（高値・安値が分からないので一時ストップは見ない。名前・市場・業種は値幅表と <code>config/stock_reference.csv</code>）</td></tr>
+  <tr><td>翌営業日の値幅表（JAX 全銘柄）</td><td>デイが無ければナイト。どちらも無ければ当日の終値から東証の値幅表で計算する（値幅拡大・権利落ちの銘柄はずれる）</td></tr>
+  <tr><td>夜間PTS</td><td>夜間の約定なしとして扱い、日中PTSで判定する（v3.4 と同じ）</td></tr>
+  <tr><td>日中PTS</td><td>日中PTSなしとして扱う（夜間PTSだけで判定）</td></tr>
+  <tr><td>空売り規制</td><td>抵触なしとして扱う（条件④が付かない）</td></tr>
+  <tr><td>推奨の入力</td><td>今までどおり無いものとして続ける</td></tr>
+</tbody></table></div>
+<p>当日の終値の元（JPX株価・日報・JAX ナイト・夜間PTS）がどれも無いときだけは予想できず、終了コード 1 です。どれを代用したか・理由・レベル・信用度は predict.json の <code>data_quality</code>、status.json、run.log（「データ: レベル …」の行と <code>substitute:&lt;論理名&gt;</code> のゲート）に残ります。</p>
+<div class="caution"><b class="k">注意:</b>毎朝の自動実行は今までどおり、足りなければ止まります。代用して出すなら環境変数 <code>ALLOW_MISSING=1</code> を付けます。<code>--allow-missing</code> は <code>--strict</code> と一緒には使えません。</div>
+</article>
 
-<section id="cli-judge">
-  <h3>judge</h3>
-  <div class="sig"><span class="badge">CLI</span>python -m stoppred judge --date YYYY-MM-DD [--raw DIR] [--dry-run] [--skip-missing]</div>
-  <p>予想（predict.json）に当日の4本値を照らし、◎☆〇×・騰落率・100株損益を付けます。結果は <code>data/history/&lt;strategy&gt;/records.csv</code> にも追記され（同じ日・方向・コードは上書き）、calibrate の材料になります。</p>
-  <div class="tw"><table><thead><tr><th>パラメータ</th><th>既定</th><th>説明</th></tr></thead><tbody>
-    <tr><td class="k">--date <span class="rq">必須</span><span class="ty">YYYY-MM-DD</span></td><td>—</td><td>答え合わせする日（予想した日と同じ）。</td></tr>
-    <tr><td class="k">--raw<span class="ty">path</span></td><td class="k">data/raw/&lt;date&gt;/</td><td>当日分の jpxquote（xlsx か <code>JPX株価_&lt;コード&gt;.json</code>）か日報が入ったフォルダ。</td></tr>
-    <tr><td class="k">--dry-run<span class="ty">flag</span></td><td>off</td><td>judge.json と同じ中身を画面に出すだけ。</td></tr>
-    <tr><td class="k">--skip-missing<span class="ty">flag</span></td><td>off</td><td>予想が無ければ何も書かずに終了コード0で終わる。自動実行で hold_1week などに使う。</td></tr>
-  </tbody></table></div>
-  <p><b>出力</b> judge.json・judge.xlsx・run.log・status.json、最後に <code>_JUDGED</code>。</p>
-</section>
+<article class="page" id="automation" data-tab="guide" data-title="自動実行を設定する" hidden>
+<h1>自動実行を設定する</h1>
+<p class="lead">抽出ロイド君・仲良し君・erume の3つを毎日決まった時刻に動かす設定です。3つはファイルだけでつながっているので、それぞれ別々に登録します。</p>
+<h2 id="au-extractor">抽出ロイド君の自動取得</h2>
+<p>設定「自動取得と営業日」の「時刻ごとのモード」（<code>trigger_plan</code>）に次を入れ、<code>python app.py</code> を起動しておきます。</p>
+<div class="cb" data-lab="trigger_plan"><pre>[[<span class="c-s">"05:30"</span>, <span class="c-s">"batch_stop_pre"</span>], [<span class="c-s">"17:30"</span>, <span class="c-s">"batch_stop"</span>]]</pre></div>
+<p>タスク スケジューラから動かす場合は、<code>python cli.py run --mode batch_stop_pre</code> と <code>python cli.py run --mode batch_stop</code> をそれぞれの時刻に登録します。</p>
+<h2 id="au-scripts">仲良し君のスクリプト</h2>
+<p><code>scripts/</code> に毎日の予想・答え合わせと週1回の較正のスクリプトがあります。予想する日は日本時間の今日で、休場日は終了コード 3 で何もしません。結果と終了コードは <code>out/daily.log</code> に追記されます。どのスクリプトも setup が作った <code>.venv</code> の Python を使います。</p>
+<div class="tw"><table class="stack"><thead><tr><th>スクリプト</th><th>いつ</th><th>中身</th></tr></thead><tbody>
+  <tr><td class="k">daily_predict.sh / .bat</td><td class="t">平日 6:00</td><td>休場日カレンダーの確認（<code>calendar --quiet</code>）→ collect（「予想直前」の終わりを最大30分待つ）→ predict</td></tr>
+  <tr><td class="k">daily_judge.sh / .bat</td><td class="t">平日 19:00</td><td>collect --for judge（「大引け後」の4本値の終わりを最大200分＝22:20 まで待つ）→ judge。予想が無いパターンは飛ばす</td></tr>
+  <tr><td class="k">weekly_calibrate.sh / .bat</td><td class="t">土曜 9:00</td><td>calibrate（到達率表の更新案を出すだけ）</td></tr>
+</tbody></table></div>
+<h3 id="au-register">登録</h3>
+<p>登録は <a href="#quickstart">一括セットアップ</a> がやります。Windows はタスク スケジューラの「仲良し君 予想」「仲良し君 答え合わせ」「仲良し君 較正」で、スリープ中なら起こし、止まっていた時刻の分は次に起動したときに流します。macOS・Linux は crontab の <code># &gt;&gt;&gt; nakayoshikun</code> 〜 <code># &lt;&lt;&lt; nakayoshikun &lt;&lt;&lt;</code> の区画に入ります（区画の外の行には触りません）。時刻は <code>config/setup.toml</code> の <code>[schedule]</code> で変え、setup をもう一度実行すると登録し直します。消すときは <code>python -m stoppred setup --unschedule</code> です。</p>
+<p>手で登録する場合は次のようにします（パスは置き換える）。</p>
+<div class="ctabs">
+  <div role="tablist" aria-label="OS">
+    <button type="button" role="tab" aria-selected="true">Linux / macOS</button><button type="button" role="tab" aria-selected="false">Windows</button>
+  </div>
+  <div class="cb" role="tabpanel" data-lab="crontab -e に貼る（scripts/crontab.example）"><pre>CRON_TZ=Asia/Tokyo
+0 6 * * 1-5  /path/to/nakayoshikun/scripts/daily_predict.sh
+0 19 * * 1-5 /path/to/nakayoshikun/scripts/daily_judge.sh
+0 9 * * 6    /path/to/nakayoshikun/scripts/weekly_calibrate.sh</pre></div>
+  <div class="cb" role="tabpanel" data-lab="コマンド プロンプト" hidden><pre>schtasks /Create /TN "仲良し君 予想" /TR "C:\path\to\nakayoshikun\scripts\daily_predict.bat" /SC WEEKLY /D MON,TUE,WED,THU,FRI /ST 06:00
+schtasks /Create /TN "仲良し君 答え合わせ" /TR "C:\path\to\nakayoshikun\scripts\daily_judge.bat" /SC WEEKLY /D MON,TUE,WED,THU,FRI /ST 19:00</pre></div>
+</div>
+<h3 id="au-env">環境変数</h3>
+<div class="tw"><table><thead><tr><th>名前</th><th>既定</th><th>説明</th></tr></thead><tbody>
+  <tr><td class="k">STRATEGIES</td><td class="k">stop_next_day hold_1week long_term</td><td>流すパターン（空白区切り）。終了コードは一番大きいものを返す。</td></tr>
+  <tr><td class="k">WAIT_MIN</td><td class="k">30</td><td>朝の collect と <code>_READY</code> を待つ分数。</td></tr>
+  <tr><td class="k">JUDGE_WAIT_MIN</td><td class="k">200</td><td>夜の collect が4本値を待つ分数（19:00 から 22:20 まで。erume の夜の配信が <code>_JUDGED</code> を 22:00 から30分待つのに間に合う最後）。</td></tr>
+  <tr><td class="k">COLLECT</td><td class="k">1</td><td>0 にすると collect を飛ばし、<code>_READY</code> だけを待つ（手で置く運用）。</td></tr>
+  <tr><td class="k">ALLOW_MISSING</td><td class="k">0</td><td>1 にすると、必須データが足りなくても代用して予想する（<a href="#rd-substitute">代わりの一覧</a>）。</td></tr>
+  <tr><td class="k">PYTHON</td><td>.venv の Python</td><td>使う Python（<code>.venv</code> が無ければ <code>python3</code>、Windows は <code>python</code>）。</td></tr>
+</tbody></table></div>
+<div class="note"><b class="k">注:</b>Windows の <code>.bat</code> は UTF-8・CRLF で、先頭の <code>chcp 65001</code> と <code>PYTHONUTF8=1</code> で日本語とログの文字化けを防いでいます。編集するときも UTF-8・CRLF のまま保存してください。</div>
+<h2 id="au-erume">erume の配信</h2>
+<p>erume 側は erume 自身の毎日の自動実行（<code>scripts/daily.mjs</code>）が、既定で朝 6:50 と夜 22:00 に <code>deliver.mjs --from-predictor</code> を流します。<code>_DONE</code>／<code>_JUDGED</code> を最大30分（<code>waitMin</code>）待って予想記録シートと配信画像を作り、確認・承認のうえ配信を登録します。時刻と朝・夜の入切は erume の <code>config.json</code> の <code>schedule</code>、仲良し君の out フォルダの場所は <code>predictor.outDir</code>（既定 <code>../nakayoshikun/out</code>）です。</p>
+<div class="cb" data-lab="erume のフォルダで"><pre><span class="c-c"># 毎日の自動実行をこの PC のスケジューラに登録する（config.json の schedule を変えたらもう一度）</span>
+npm run schedule -- install
+<span class="c-c"># 手で流すとき</span>
+node scripts/deliver.mjs --kind morning --from-predictor --wait-min 30 --register --approval-dir logs
+node scripts/deliver.mjs --kind result --from-predictor --wait-min 30 --register --approval-dir logs</pre></div>
+<div class="note"><b class="k">注:</b>erume の受け口は <code>scripts/from_predictor.py</code> です。judge.json には答え合わせの4本値（prev_close・open・high・low・close）も載っていて、erume が「一時S高（○円）」などを書くのに使います。詳しくは erume の README「仲良し君の予想から自動で配信」を見てください。</div>
+<p>6:50 を待たずに、予想が出た直後に erume を起動したり Discord に送ったりするなら <a href="#notify">予想が出たらすぐ配信する</a> を設定します。3つがつながって毎日回っているかは <a href="#doctor">運用チェック</a> で確かめます。</p>
+</article>
 
-<section id="cli-backtest">
-  <h3>backtest</h3>
-  <div class="sig"><span class="badge">CLI</span>python -m stoppred backtest --from YYYY-MM-DD --to YYYY-MM-DD [--raw DIR]</div>
-  <p>期間を通して予想と答え合わせを繰り返し、条件の組み合わせ別・r帯別の到達率を出します。</p>
-  <div class="tw"><table><thead><tr><th>パラメータ</th><th>既定</th><th>説明</th></tr></thead><tbody>
-    <tr><td class="k">--from <span class="rq">必須</span></td><td>—</td><td>開始日。</td></tr>
-    <tr><td class="k">--to <span class="rq">必須</span></td><td>—</td><td>終了日。</td></tr>
-    <tr><td class="k">--raw<span class="ty">path</span></td><td class="k">data/raw/</td><td>日付フォルダの親。</td></tr>
-  </tbody></table></div>
-  <p><b>出力</b> <code>out/backtest/backtest_&lt;strategy&gt;_&lt;from&gt;_&lt;to&gt;_*.csv</code>（rows・by_conditions・by_r_band・by_direction・by_substitute・skipped・provenance）と <code>_status.json</code>。条件別と r帯別の表は画面にも出ます。終了コードは常に0。</p>
-</section>
+<article class="page" id="doctor" data-tab="guide" data-title="運用チェック" hidden>
+<h1>運用チェック</h1>
+<div class="sig"><span class="badge">CLI</span>python -m stoppred doctor [--date YYYY-MM-DD] [--days 5] [--json]</div>
+<p class="lead">抽出ロイド君 → 仲良し君 → erume はファイルだけでつながっているので、どこかが動いていなくても、それぞれは自分の仕事が終わったと言うだけです。運用チェックは、毎日の流れが本当に回っているかを、読むだけで1回で確かめます（何も書き換えません）。</p>
+<p>メイン画面の「保守」の <b>運用チェック</b>（表示している日まで）か、「ツール」メニューから流します。コマンドなら <code>python -m stoppred doctor</code>（今日まで）。結果は「実行ログ」タブと <code>out/doctor.log</code> に出ます。</p>
+<h2 id="dc-what">見るところ</h2>
+<div class="tw"><table class="stack"><thead><tr><th>まとまり</th><th>中身</th></tr></thead><tbody>
+  <tr><td class="k">この PC の準備</td><td>Python・ライブラリの版（pandas 4 は .xls が読めないので ✗）・休場日カレンダーに今年と来年があるか・抽出ロイド君の場所と取得記録・毎日の自動実行の登録</td></tr>
+  <tr><td class="k">営業日ごと</td><td>抽出ロイド君の「大引け後」（前営業日 17:30）と「予想直前」（5:30）が何時に動いたか、前営業日の夜間PTS（<code>FSA四本値_夜</code>）が何時に取れたか（予想の待ち 6:30 に間に合ったか）、答え合わせ用の当日の4本値が何時までに入ったか（答え合わせの待ち 22:20 に間に合ったか）。仲良し君の予想・答え合わせの終了コードと時刻、自動実行で動いたか（<code>out/daily.log</code>）、erume などへの知らせ（<code>notify.json</code>）が届いたか</td></tr>
+  <tr><td class="k">erume への受け渡し</td><td>out フォルダの場所、<a href="#notify">[notify]</a> の送り先（command の cwd があるか・Webhook の URL があるか）、<code>config/gui.toml</code> の <code>image_dirs</code></td></tr>
+  <tr><td class="k">まとめ</td><td>✗（止まっている）・⚠（気をつける）を問題ごとに日付を並べて出し、それぞれの対応を → で書く</td></tr>
+</tbody></table></div>
+<div class="cb" data-lab="out/doctor.log（例）"><pre>■ 12/9（水）
+  ✓ 抽出（予想用）: 大引け後 12/8 17:30〜19:40 ／ 予想直前 05:30〜05:48 ／ 夜間PTS（12/8 夜の分）05:30
+  ⚠ 抽出（答え合わせ用）: 大引け後 17:30〜23:59 ／ 当日の4本値 3636 本・最後 23:59（答え合わせは 22:20 まで待つ）
+  ✓ 予想: 06:01 終了コード 4（候補不足（参考で補った））・自動実行
+  ✓ 知らせ erume（予想）06:01: 終了コード 0
 
-<section id="cli-calibrate">
-  <h3>calibrate</h3>
-  <div class="sig"><span class="badge">CLI</span>python -m stoppred calibrate [--from D1] [--to D2] [--min-n N] [--records CSV] [--backtest-rows CSV]</div>
-  <p>貯まった答え合わせから到達率表の<b>更新案</b>を出します。設定ファイルは書き換えません。人が比較表を見て採るかどうか決めます。</p>
-  <div class="tw"><table><thead><tr><th>パラメータ</th><th>既定</th><th>説明</th></tr></thead><tbody>
-    <tr><td class="k">--from / --to</td><td>全期間</td><td>集計する期間。</td></tr>
-    <tr><td class="k">--min-n<span class="ty">int</span></td><td><code>combo_min_n</code>（10）</td><td>この件数未満の行は「据え置き」にし、案の値も今のまま。</td></tr>
-    <tr><td class="k">--records<span class="ty">path</span></td><td>—</td><td>履歴の代わりに過去の予想記録 CSV を使う。予想記録と提供スペースが1本につながった CSV でも予想記録の部分だけを読む。</td></tr>
-    <tr><td class="k">--backtest-rows<span class="ty">path</span></td><td>—</td><td>履歴の代わりに backtest の rows.csv を使う（--records と併用可）。</td></tr>
-  </tbody></table></div>
-  <p><b>出力</b> <code>out/calibrate_&lt;strategy&gt;_&lt;最終日&gt;.toml</code>（更新案）と <code>…_compare.csv</code>（更新前・更新後・件数・更新案／据え置き）。</p>
-  <div class="cb" data-lab="shell"><pre><span class="c-c"># 初回の較正は過去の運用の予想記録からもできる</span>
-python -m stoppred calibrate --records tests/fixtures/records/予想記録.csv --from 2026-10-09</pre></div>
-</section>
+■ まとめ
+  ✗ 「ストップ予想 予想直前」（5:30）が動いていない日: 12/10（木）
+      → 抽出ロイド君の自動トリガー（trigger_plan）に平日 5:30「ストップ予想 予想直前」を入れ、PC を起こしておく
+  ⚠ 当日の4本値が答え合わせの待ち（22:20）より後まで入っていた日: 12/9（水） 23:59
+      → 答え合わせの時刻（config/setup.toml の judge）を遅らせるか、入り終わってからメイン画面の「夜の処理をまとめて」を押す</pre></div>
+<h2 id="dc-args">引数</h2>
+<div class="tw"><table><thead><tr><th>引数</th><th>既定</th><th>説明</th></tr></thead><tbody>
+  <tr><td class="k">--date<span class="ty">YYYY-MM-DD</span></td><td>今日</td><td>この日までを見る。</td></tr>
+  <tr><td class="k">--days<span class="ty">int</span></td><td class="k">5</td><td>さかのぼる営業日数。</td></tr>
+  <tr><td class="k">--json<span class="ty">flag</span></td><td>off</td><td>機械向けに JSON で出す（日ごとの取得時刻・結果と、問題の一覧）。</td></tr>
+  <tr><td class="k">--no-schedule<span class="ty">flag</span></td><td>off</td><td>自動実行の登録状況（schtasks / crontab）を調べない。</td></tr>
+</tbody></table></div>
+<p>終了コードは <span class="ex g">0</span> ✗ なし、<span class="ex r">1</span> ✗ あり。</p>
+<div class="note"><b class="k">注:</b>予想・答え合わせの待ちの時刻より前の日は「まだ」と出し、✗ にしません。使い始める前の日は ✗ が並ぶので、使い始めて数日たってから見てください。夜間PTSが朝に、4本値が夜に間に合うかは日によって違います（<a href="#known-issues">既知の課題</a>）。⚠ が続くなら <code>config/setup.toml</code> の時刻を変えるか、その日はメイン画面から手で流します。</div>
+</article>
 
-<section id="cli-check-layout">
-  <h3>check-layout</h3>
-  <div class="sig"><span class="badge">CLI</span>python -m stoppred check-layout --raw DIR [--date YYYY-MM-DD]</div>
-  <p>抽出roid君1号の新しい出力を本番の前に検査し、必須列の有無や見出しのずれを一覧で出します。<code>_READY</code> が無くても検査します。</p>
-  <div class="tw"><table><thead><tr><th>パラメータ</th><th>既定</th><th>説明</th></tr></thead><tbody>
-    <tr><td class="k">--raw <span class="rq">必須</span></td><td>—</td><td>検査するフォルダ。</td></tr>
-    <tr><td class="k">--date</td><td>フォルダ名</td><td>予想する日。</td></tr>
-  </tbody></table></div>
-  <p><b>終了コード</b> <span class="ex ok">0</span> 問題なし、<span class="ex ng">5</span> レイアウト不一致。ずれていたら <code>config/layouts/*.toml</code> に別名を足してから本番に入れます。</p>
-</section>
+<article class="page" id="notify" data-tab="guide" data-title="予想が出たらすぐ配信する" hidden>
+<h1>予想が出たらすぐ配信する</h1>
+<p class="lead"><code>config/outputs.toml</code> の <code>[notify]</code> を <code>enabled = true</code> にすると、予想を書き終えて <code>_DONE</code> を置いた直後に、並べた送り先へすぐ送ります。6:50 の erume の自動実行を待ちません。既定は切です。</p>
+<h2 id="nt-types">送り先の種類</h2>
+<div class="tw"><table class="stack"><thead><tr><th>type</th><th>送るもの</th></tr></thead><tbody>
+  <tr><td class="k">discord</td><td>Discord の Webhook に、上位の銘柄（方向ごとに <code>top</code> 件）を文字で</td></tr>
+  <tr><td class="k">slack</td><td>Slack の Incoming Webhook に、同じ文字を</td></tr>
+  <tr><td class="k">webhook</td><td>任意の URL に JSON（文字 <code>text</code> と predict.json の中身 <code>payload</code>）</td></tr>
+  <tr><td class="k">command</td><td>任意のコマンドを起動（例: erume の <code>deliver.mjs</code>）。<code>{date}</code> <code>{strategy}</code> <code>{kind}</code> <code>{erume_kind}</code> <code>{out_dir}</code> <code>{json}</code> <code>{root}</code> が置き換わる</td></tr>
+</tbody></table></div>
+<h2 id="nt-setup">設定する</h2>
+<p>URL やトークンは <code>outputs.toml</code> に書きません。環境変数（<code>url_env</code> にその名前）か、git に入らない <code>config/outputs.local.toml</code> に <code>[notify]</code> ごと書きます（<code>outputs.toml</code> に重なります）。erume の起動と Discord を両方使う見本は <code>config/outputs.local.toml.example</code> です。</p>
+<div class="cb" data-lab="config/outputs.local.toml（見本を写して erume の場所を直す）"><pre>[notify]
+enabled = <span class="c-n">true</span>
+kinds = [<span class="c-s">"predict"</span>]           <span class="c-c"># 答え合わせの後も送るなら ["predict", "judge"]</span>
 
-<section id="cli-calendar">
-  <h3>calendar</h3>
-  <div class="sig"><span class="badge">CLI</span>python -m stoppred calendar [--years Y ...] [--refresh] [--check] [--source auto|cao|rules] [--quiet]</div>
-  <p>東証の休場日（国民の祝日・休日＋年末年始の 12/31・1/2・1/3）を Python で作って <code>config/holidays.csv</code> に入れます。土日はプログラムが自分で休みにするので、平日に当たる日だけを書きます。祝日は内閣府の「国民の祝日」CSV（毎年2月ごろに翌年分まで公表）を取りにいき、取れない年・ネットにつながらないときは祝日法の規則（ハッピーマンデー・春分秋分の近似式・振替休日・国民の休日）で計算します。両方あるときは食い違いを表示します。</p>
-  <div class="tw"><table><thead><tr><th>パラメータ</th><th>既定</th><th>説明</th></tr></thead><tbody>
-    <tr><td class="k">--years<span class="ty">int ...</span></td><td>今年と来年</td><td>対象の年。</td></tr>
-    <tr><td class="k">--refresh<span class="ty">flag</span></td><td>off</td><td>入っている年も作り直す（増えた日・消えた日を表示）。既定はまだ1日も入っていない年だけ足し、入っている年には触らない（手で足した臨時休場も残る）。</td></tr>
-    <tr><td class="k">--check<span class="ty">flag</span></td><td>off</td><td>書き込まず、計算・内閣府の一覧と食い違いが無いか確かめる。足りない日があれば終了コード1。</td></tr>
-    <tr><td class="k">--source</td><td class="k">auto</td><td>auto＝内閣府→取れなければ計算、cao＝内閣府だけ、rules＝計算だけ（ネット不要）。</td></tr>
-    <tr><td class="k">--quiet<span class="ty">flag</span></td><td>off</td><td>何も変えなかったときは何も出さない（毎朝の daily_predict が使う）。</td></tr>
-  </tbody></table></div>
-  <p>書き出す CSV は UTF-8（BOM付き）・CRLF で、Excel で開いても漢字が化けません。BOM の無い古いファイルは中身が同じでも書き直します。</p>
-  <div class="note"><b>注意</b><code>holidays.csv</code> を Excel で開いたままだと書き換えられません（「アクセスが拒否されました」）。少し待ってやり直し、読み取り専用なら外しますが、それでもだめなら「閉じて、もう一度」と出ます（元のファイルはそのまま）。年がそろっていて BOM 付きへの書き直しだけができないときは ⚠ で続けます。Excel で保存し直したファイル（Shift_JIS・<code>2026/1/12</code>）も読めます。</div>
-</section>
+<span class="c-c"># erume を _DONE の直後に起動する（stop_next_day だけ）</span>
+[[notify.targets]]
+name = <span class="c-s">"erume"</span>
+type = <span class="c-s">"command"</span>
+command = [<span class="c-s">"node"</span>, <span class="c-s">"scripts/deliver.mjs"</span>, <span class="c-s">"--kind"</span>, <span class="c-s">"{erume_kind}"</span>, <span class="c-s">"--from-predictor"</span>, <span class="c-s">"--wait-min"</span>, <span class="c-s">"0"</span>]
+cwd = <span class="c-s">"C:/path/to/erume"</span>
+wait = <span class="c-n">false</span>
+strategies = [<span class="c-s">"stop_next_day"</span>]
 
-<section id="cli-setup">
-  <h3>setup</h3>
-  <div class="sig"><span class="badge">CLI</span>python -m stoppred setup [--extractor-out DIR] [--no-schedule] [--unschedule] [--test] [--dry-run] [--no-open]</div>
-  <p><code>setup.bat</code>／<code>setup.command</code>／<code>setup.sh</code> が <code>.venv</code> と依存を入れたあとに呼ぶ本体です（<a href="#quickstart">一括セットアップ</a>の 2〜7）。何度実行しても同じ結果になります。✗ が1つでもあれば終了コード1。</p>
-  <div class="tw"><table><thead><tr><th>パラメータ</th><th>既定</th><th>説明</th></tr></thead><tbody>
-    <tr><td class="k">--extractor-out<span class="ty">path</span></td><td>自動で探す</td><td>抽出ロイド君のフォルダか、その output フォルダ。<code>config/collect.local.toml</code> に書く。</td></tr>
-    <tr><td class="k">--no-schedule<span class="ty">flag</span></td><td>off</td><td>毎日の自動実行を登録しない。</td></tr>
-    <tr><td class="k">--unschedule<span class="ty">flag</span></td><td>off</td><td>登録した自動実行を消して終わる。</td></tr>
-    <tr><td class="k">--test<span class="ty">flag</span></td><td>off</td><td>最後に <code>python -m pytest</code> も流す（数分）。</td></tr>
-    <tr><td class="k">--dry-run<span class="ty">flag</span></td><td>off</td><td>何をするか出すだけで何も変えない。</td></tr>
-    <tr><td class="k">--no-open<span class="ty">flag</span></td><td>off</td><td>終わったあとメイン画面を開かない（メイン画面の「セットアップ」ボタンはこれを付けて流す）。いつも開かないなら <code>config/setup.toml</code> の <code>[gui] open_after_setup = false</code>。</td></tr>
-  </tbody></table></div>
-</section>
+<span class="c-c"># Discord に上位銘柄を文字で（URL は環境変数に入れる）</span>
+[[notify.targets]]
+name = <span class="c-s">"discord"</span>
+type = <span class="c-s">"discord"</span>
+url_env = <span class="c-s">"NAKAYOSHI_DISCORD_WEBHOOK"</span></pre></div>
+<div class="cb" data-lab="Windows で Webhook の URL を環境変数に入れる（一度だけ）"><pre>setx NAKAYOSHI_DISCORD_WEBHOOK "https://discord.com/api/webhooks/..."</pre></div>
+<h2 id="nt-keys">主な設定項目</h2>
+<div class="tw"><table><thead><tr><th>キー</th><th>既定</th><th>説明</th></tr></thead><tbody>
+  <tr><td class="k">enabled</td><td class="k">false</td><td>true で有効。</td></tr>
+  <tr><td class="k">kinds</td><td class="k">["predict"]</td><td>答え合わせの後も送るなら <code>["predict", "judge"]</code>。</td></tr>
+  <tr><td class="k">strategies</td><td class="k">[]</td><td>空なら全部のパターン。送り先ごとにも書ける。</td></tr>
+  <tr><td class="k">on_fail</td><td class="k">false</td><td>true なら止まったとき（<code>_DONE</code> なし）も「止まりました（終了コード）」と送る。</td></tr>
+  <tr><td class="k">once</td><td class="k">true</td><td>同じ日・同じパターンで送れた送り先には、流し直しても二度送らない。</td></tr>
+  <tr><td class="k">top</td><td class="k">10</td><td>文字の通知に載せる銘柄数（方向ごと）。</td></tr>
+  <tr><td class="k">timeout_sec</td><td class="k">15</td><td>送り先ごとの待ち時間。</td></tr>
+</tbody></table></div>
+<h2 id="nt-rules">送り方の決まり</h2>
+<ul>
+  <li>送れなくても予想・<code>_DONE</code>・終了コードは変わりません。結果は <code>out/&lt;日付&gt;/&lt;パターン&gt;/notify.json</code> と run.log に残ります。</li>
+  <li>止まった日（<code>_DONE</code> なし）は送りません（<code>on_fail = true</code> のときだけ「止まった」と送る）。</li>
+  <li>一時的に止めるなら、環境変数 <code>NAKAYOSHI_NOTIFY=0</code> を付けます。</li>
+  <li><code>wait = false</code> の command は起動だけして待たず、出力は <code>notify_command.log</code> に残ります。</li>
+  <li>erume をすぐ起動しても、すぐ配信するか 7:00 の一斉配信に登録するかは erume 側の設定しだいです。</li>
+</ul>
+</article>
 
-<section id="cli-gui">
-  <h3>gui</h3>
-  <div class="sig"><span class="badge">CLI</span>python -m stoppred gui [--date YYYY-MM-DD]</div>
-  <p><a href="#gui">メイン画面</a>を開きます（<code>main.bat</code>／<code>main.command</code>／<code>main.sh</code> の中身）。ボタンは他のコマンドを別プロセスで流すだけで、画面そのものはファイルを読むだけです（書くのは <code>out/gui.log</code> と、開けなかったときの <code>out/gui_error.log</code> だけ）。</p>
-  <div class="tw"><table><thead><tr><th>パラメータ</th><th>既定</th><th>説明</th></tr></thead><tbody>
-    <tr><td class="k">--date<span class="ty">YYYY-MM-DD</span></td><td>今日</td><td>開いたときの日付。既定は今日（日本時間）、休場日なら次の営業日。</td></tr>
-  </tbody></table></div>
-</section>
+<article class="page" id="scorers" data-tab="guide" data-title="補助スコアを足す" hidden>
+<h1>補助スコアを足す</h1>
+<p class="lead">補助スコアは到達率見積りに加点するだけの小さな関数で、単独では銘柄を選びません。用意されている4つの使い方と、新しく足す手順を説明します。</p>
+<h2 id="sc-builtin">用意されている補助スコア</h2>
+<p>どれも <code>plugins/</code> にあり、<code>[scorers]</code> の加点幅は初期値がすべて 0.0（無効）です。加点幅はバックテストで決めます。</p>
+<div class="tw"><table class="stack"><thead><tr><th>ファイル</th><th>名前</th><th>1 を返すとき</th></tr></thead><tbody>
+  <tr><td class="k">sector_strength.py</td><td>新A 業種</td><td>33業種の前日比率の上位 <code>top_n</code>（S安は下位）に入る</td></tr>
+  <tr><td class="k">short_squeeze.py</td><td>新C 取組比率</td><td>取組比率 ≥ <code>ratio_min</code> かつ売残前日比 &gt; <code>short_change_min</code> なら S高に</td></tr>
+  <tr><td class="k">lending_restricted.py</td><td>新D 貸株枯渇</td><td>日証金の貸借申込制限があれば S高に</td></tr>
+  <tr><td class="k">prev_stop_follow.py</td><td>新E 前日S高</td><td>前日が終値S高なら S高に <code>follow</code>、ザラ場タッチだけなら S安に <code>fade</code></td></tr>
+</tbody></table></div>
+<h2 id="sc-write">関数を書く</h2>
+<div class="sig"><span class="badge">PY</span>plugins/&lt;名前&gt;.py · score(row, direction, params) → float</div>
+<div class="tw"><table><thead><tr><th>引数</th><th>説明</th></tr></thead><tbody>
+  <tr><td class="k">row</td><td>候補の1行（特徴量の列と r・conditions など）。</td></tr>
+  <tr><td class="k">direction</td><td><code>"up"</code>（S高）か <code>"down"</code>（S安）。</td></tr>
+  <tr><td class="k">params</td><td><code>[scorer_params.&lt;名前&gt;]</code> の中身。</td></tr>
+</tbody></table></div>
+<div class="cb" data-lab="plugins/my_score.py"><pre><span class="c-k">def</span> score(row, direction, params=<span class="c-n">None</span>):
+    <span class="c-k">if</span> direction != <span class="c-s">"up"</span>:
+        <span class="c-k">return</span> <span class="c-n">0.0</span>
+    p = params <span class="c-k">or</span> {}
+    <span class="c-k">return</span> <span class="c-n">1.0</span> <span class="c-k">if</span> row.get(<span class="c-s">"r"</span>, <span class="c-n">0</span>) &gt;= p.get(<span class="c-s">"r_min"</span>, <span class="c-n">0.5</span>) <span class="c-k">else</span> <span class="c-n">0.0</span></pre></div>
+<h2 id="sc-enable">有効にする</h2>
+<p><code>strategies/stop_next_day.toml</code> に名前と加点幅を書きます。加点は <code>score(...)</code> × 加点幅 です。</p>
+<div class="cb" data-lab="strategies/stop_next_day.toml"><pre>[scorers]
+my_score = <span class="c-n">0.05</span>
 
-<section id="api-predict">
-  <h2>Python API</h2>
-  <p>他のプログラムから直接呼ぶ入口が <code>stoppred.api</code> です。止まったときは <code>StopPredError</code>（<code>exit_code</code> つき）を投げます。</p>
-  <h3>api.predict</h3>
-  <div class="sig"><span class="badge py">PY</span>api.predict(target_date, strategy="stop_next_day", raw_dir=None, *, write=False, **kw) → dict</div>
-  <p>predict.json と同じ形の dict を返します。既定ではファイルを書きません。</p>
-  <div class="tw"><table><thead><tr><th>引数</th><th>既定</th><th>説明</th></tr></thead><tbody>
-    <tr><td class="k">target_date<span class="ty">date | str</span></td><td>—</td><td>予想する日。</td></tr>
-    <tr><td class="k">strategy<span class="ty">str</span></td><td class="k">"stop_next_day"</td><td>予想パターン。</td></tr>
-    <tr><td class="k">raw_dir<span class="ty">str | Path</span></td><td class="k">None</td><td>入力フォルダ。None なら <code>data/raw/&lt;date&gt;/</code>。</td></tr>
-    <tr><td class="k">write<span class="ty">bool</span></td><td class="k">False</td><td>True なら <code>out/&lt;date&gt;/&lt;strategy&gt;/</code> にも書く。</td></tr>
-    <tr><td class="k">**kw</td><td></td><td><code>run_predict</code> に渡す（root・out_root・n・strict・now・history_dir・require_ready）。</td></tr>
-  </tbody></table></div>
-  <div class="cb" data-lab="python"><pre><span class="c-k">from</span> stoppred <span class="c-k">import</span> api
+[scorer_params.my_score]
+r_min = <span class="c-n">0.5</span></pre></div>
+<div class="note"><b class="k">注:</b>関数が例外を出したら、その銘柄の加点は 0 になり、警告に残ります。予想そのものは止まりません。</div>
+<h2 id="sc-verify">効果を確かめる</h2>
+<p>加点幅を変えたら、<a href="#cli-backtest">backtest</a> で過去日を流し、条件別・r帯別の到達率がどう変わったかを見てから本番に入れます。</p>
+</article>
+
+<article class="page" id="new-strategy" data-tab="guide" data-title="予想パターンを追加する" hidden>
+<h1>予想パターンを追加する</h1>
+<p class="lead">「翌日ストップ高・ストップ安」以外の予想も、パターンとして足せます。パターンは <code>strategies/&lt;名前&gt;.toml</code> と4つの関数でできていて、出力は <code>out/&lt;日付&gt;/&lt;名前&gt;/</code> に分かれます。</p>
+<h2 id="ns-list">用意されているパターン</h2>
+<div class="tw"><table class="stack"><thead><tr><th>名前</th><th>中身</th><th>建て → 決済</th><th>版</th></tr></thead><tbody>
+  <tr><td class="k">stop_next_day</td><td>翌営業日のストップ高10・ストップ安10（このドキュメントの本体）</td><td>前日終値 → 当日終値</td><td>v4</td></tr>
+  <tr><td class="k">hold_1week</td><td>1週間保有で上がりそうな10銘柄</td><td>翌日始値 → 5営業日後の終値</td><td>v0-draft</td></tr>
+  <tr><td class="k">long_term</td><td>数か月持つ前提で上がりそうな10銘柄。◎ +20%以上・☆ +10%以上・〇 プラス・× マイナス</td><td>予想日の始値 → 60営業日目（約3か月後）の終値</td><td>v0-draft</td></tr>
+</tbody></table></div>
+<h3 id="ns-long">long_term の点数</h3>
+<p>AI は使わず、<code>strategies/long_term.toml</code> の点数表の足し算だけで並べます。</p>
+<div class="tw"><table class="stack"><thead><tr><th>点数の項目</th><th>使うデータ</th></tr></thead><tbody>
+  <tr><td>割安（PBR・PER が低い）・稼ぐ力（ROE）・配当利回り</td><td><code>JPX株価_&lt;コード&gt;.json</code> の投資指標（本決算、PER・PBR・ROE は連結優先）</td></tr>
+  <tr><td>勢い（12か月前〜1か月前の騰落率）・値動きの小ささ（60日）</td><td>同じ JSON の約1年分の日足</td></tr>
+  <tr><td>上方修正の回数・増配／自己株式取得の開示</td><td>TDnet の一覧を貯めた <code>data/history/long_term/tdnet.csv</code></td></tr>
+</tbody></table></div>
+<ul>
+  <li>候補は、日足200営業日以上・60日平均の売買代金1億円以上・時価総額300億円以上・黒字（PER &gt; 0）・直近1か月が −25%〜+30% の銘柄です。同じ33業種は2銘柄までです。</li>
+  <li><code>tdnet.csv</code> は predict のたびにその日の <code>tdnet_*.csv</code> を足していきます（初回は <code>data/raw/</code> の下の過去分もまとめて入れる）。1年分たまるまでは、上方修正・還元の点数は少なめに出ます。</li>
+  <li><code>JPX株価_&lt;コード&gt;.json</code> が無い日は候補0（終了コード 4）です。翌日パターン用の必須ファイルもそろっている必要があります（特徴量は共通で作るため）。</li>
+</ul>
+<h2 id="ns-toml">定義ファイルを書く</h2>
+<div class="tw"><table><thead><tr><th>項目</th><th>stop_next_day の値</th><th>意味</th></tr></thead><tbody>
+  <tr><td class="k">name</td><td class="k">"stop_next_day"</td><td>パターン名。出力フォルダ名になる</td></tr>
+  <tr><td class="k">horizon_days</td><td class="k">1</td><td>何営業日後の結果で答え合わせするか</td></tr>
+  <tr><td class="k">directions</td><td class="k">["up", "down"]</td><td>予想する向き</td></tr>
+  <tr><td class="k">n</td><td class="k">10</td><td>各方向の銘柄数</td></tr>
+  <tr><td class="k">features</td><td class="k">["price", "material", "sector", "supply"]</td><td>使う特徴量（<code>stoppred/features/</code>）</td></tr>
+  <tr><td class="k">label</td><td class="k">"stop_reach"</td><td>正解の決め方（◎☆〇×）</td></tr>
+  <tr><td class="k">rank</td><td class="k">"hit_rate"</td><td>並べる基準</td></tr>
+  <tr><td class="k">entry / exit</td><td class="k">"prev_close" / "close"</td><td>シミュレーションの建てと決済</td></tr>
+  <tr><td class="k">rule_version</td><td class="k">"v4"</td><td>ルールの版。出力に載る</td></tr>
+</tbody></table></div>
+<h2 id="ns-funcs">4つの関数を書く</h2>
+<p><code>stoppred/strategies/&lt;名前&gt;/</code> に、<code>strategies/base.py</code> の約束どおり次の4つを書きます。足りない特徴量は <code>features/</code> に共通部品として足します。パターンが <code>prepare</code> も持つと、predict は特徴量の表を渡す前にそれを呼びます（long_term が日足と TDnet の台帳の列を足すのに使っています）。</p>
+<div class="tw"><table><thead><tr><th>関数</th><th>役目</th></tr></thead><tbody>
+  <tr><td class="k">select(features, cfg)</td><td>条件に合う候補を返す</td></tr>
+  <tr><td class="k">score(candidates, cfg)</td><td>並べるための点数を付ける</td></tr>
+  <tr><td class="k">label(prediction, prices_after)</td><td>正解かどうかを決める（<code>horizon_days</code> 後の値を受け取る）</td></tr>
+  <tr><td class="k">reason(row)</td><td>定型の理由文を返す</td></tr>
+</tbody></table></div>
+<h2 id="ns-backtest">過去日で確かめる</h2>
+<div class="cb" data-lab="shell"><pre>python -m stoppred backtest --strategy hold_1week --from 2026-10-29 --to 2026-11-19</pre></div>
+<p>erume 側は JSON の <code>strategy</code> を見て、どの画像テンプレートを使うか決めます。</p>
+<div class="caution"><b class="k">注意:</b><code>hold_1week</code> と <code>long_term</code> は <code>rule_version = "v0-draft"</code> です。閾値は検証前の仮置きなので、backtest の結果を見て決め直してください。</div>
+</article>
+
+<!-- ============ リファレンス ============ -->
+<article class="page" id="cli" data-tab="ref" data-title="CLI の概要" hidden>
+<h1>CLI の概要</h1>
+<p class="lead">入口は <code>python -m stoppred &lt;コマンド&gt;</code> です。コマンドは11あります。</p>
+<div class="tw"><table class="stack"><thead><tr><th>コマンド</th><th>何をするか</th><th>いつ</th></tr></thead><tbody>
+  <tr><td class="k"><a href="#cli-collect">collect</a></td><td>抽出ロイド君の取得記録から <code>data/raw/&lt;日付&gt;/</code> を作り <code>_READY</code> を置く</td><td>6:00・19:00</td></tr>
+  <tr><td class="k"><a href="#cli-predict">predict</a></td><td>予想20銘柄を作る</td><td>6:00</td></tr>
+  <tr><td class="k"><a href="#cli-judge">judge</a></td><td>当日の4本値で答え合わせをする</td><td>19:00〜</td></tr>
+  <tr><td class="k"><a href="#cli-backtest">backtest</a></td><td>期間を通して予想と答え合わせを繰り返す</td><td>必要なとき</td></tr>
+  <tr><td class="k"><a href="#cli-calibrate">calibrate</a></td><td>到達率表の更新案を出す</td><td>土曜</td></tr>
+  <tr><td class="k"><a href="#cli-check-layout">check-layout</a></td><td>抽出ロイド君の新しい出力を本番前に検査する</td><td>出力が変わったとき</td></tr>
+  <tr><td class="k"><a href="#cli-doctor">doctor</a></td><td>運用チェック（抽出の取得時刻・予想と答え合わせの結果・erume への知らせ）</td><td>毎日の流れを確かめたいとき</td></tr>
+  <tr><td class="k"><a href="#cli-readiness">readiness</a></td><td>入力の集まり具合と、今予想したときの信用度の目安を出す</td><td>予想の前</td></tr>
+  <tr><td class="k"><a href="#cli-calendar">calendar</a></td><td>休場日カレンダー <code>config/holidays.csv</code> を作る</td><td>毎朝（自動）</td></tr>
+  <tr><td class="k"><a href="#cli-setup">setup</a></td><td>初回の準備と自動実行の登録</td><td>最初と設定を変えたとき</td></tr>
+  <tr><td class="k"><a href="#cli-gui">gui</a></td><td>メイン画面を開く</td><td>いつでも</td></tr>
+</tbody></table></div>
+<h2 id="cli-common">共通オプション</h2>
+<p>predict・judge・backtest・calibrate・check-layout で使えます。</p>
+<div class="tw"><table><thead><tr><th>オプション</th><th>既定</th><th>説明</th></tr></thead><tbody>
+  <tr><td class="k">--strategy<span class="ty">str</span></td><td class="k">stop_next_day</td><td>予想パターン。<code>strategies/&lt;名前&gt;.toml</code> を読む。</td></tr>
+  <tr><td class="k">--out<span class="ty">path</span></td><td class="k">out/</td><td>出力先の親フォルダ。</td></tr>
+</tbody></table></div>
+<h2 id="cli-dates">日付の指定</h2>
+<p><code>--date YYYY-MM-DD</code> は予想する日 T です。judge も予想した日と同じ日を渡します。特徴量に使う相場日 D（T の前営業日）は <code>config/holidays.csv</code> から自動で決まります。</p>
+<h2 id="cli-fail">エラーの出方</h2>
+<p>想定外の例外もすべて捕まえ、標準エラーに <code>✗ 想定外のエラー: …</code> を出して終了コード <span class="ex r">1</span> で止まります。止まった理由は <a href="#exit-codes">終了コード</a> と <code>status.json</code> で分かります。</p>
+</article>
+
+<article class="page" id="cli-collect" data-tab="ref" data-title="collect" hidden>
+<h1>collect</h1>
+<div class="sig"><span class="badge">CLI</span>python -m stoppred collect --date YYYY-MM-DD [--for predict|judge] [--extractor-out DIR] [--raw DIR] [--wait-min N] [--dry-run] [--force]</div>
+<p class="lead">抽出ロイド君が実行ごとに残す取得記録 <code>output/manifest/&lt;開始日時&gt;_&lt;モード&gt;.json</code> だけを頼りに、予想日のフォルダを作って <code>_READY</code> を置きます。原本のフォルダ名（保存した瞬間の日付）は見ないので、0時をまたいだ取得も1回分として扱えます。</p>
+<h2 id="co-args">引数</h2>
+<div class="tw"><table><thead><tr><th>引数</th><th>既定</th><th>説明</th></tr></thead><tbody>
+  <tr><td class="k">--date<span class="rq">必須</span><span class="ty">YYYY-MM-DD</span></td><td>—</td><td>予想する日 T。</td></tr>
+  <tr><td class="k">--for<span class="ty">predict | judge</span></td><td class="k">predict</td><td>predict は朝の予想用。judge は大引け後に当日の jpxquote・日報だけを足す。</td></tr>
+  <tr><td class="k">--extractor-out<span class="ty">path</span></td><td><code>collect.toml</code></td><td>抽出ロイド君の output フォルダ（既定 <code>../extractor-droid-no1/output</code>）。環境変数 <code>STOPPRED_EXTRACTOR_OUT</code> でも指定できる。</td></tr>
+  <tr><td class="k">--raw<span class="ty">path</span></td><td class="k">data/raw/&lt;date&gt;/</td><td>作るフォルダ。</td></tr>
+  <tr><td class="k">--wait-min<span class="ty">float</span></td><td class="k">0</td><td>必要な取得が終わるまで最大何分待つか。</td></tr>
+  <tr><td class="k">--dry-run<span class="ty">flag</span></td><td>off</td><td>何を集めるか出すだけで、コピーしない。</td></tr>
+  <tr><td class="k">--force<span class="ty">flag</span></td><td>off</td><td>手で置いたフォルダ（<code>collect.json</code> が無い）でも作り直す。</td></tr>
+</tbody></table></div>
+<h2 id="co-rules">集め方</h2>
+<ul>
+  <li>前営業日 D の 15:30 以降に始まり、T の 8:30 までに終わった取得を使います（<code>config/collect.toml</code> の <code>[predict]</code>）。</li>
+  <li>同じファイルの版違い（<code>__HHMMSS_xxxxxxxx</code> 付き）は新しい方だけ。<code>config/sources.toml</code> の論理名に当たるものだけをコピーします。</li>
+  <li>D の 16:30 以降に取った <code>jax_JAX_全銘柄_ナイト.csv</code> は基準値段＝D の終値なので、T のマスターに固定します（<code>collect.json</code> の <code>pins</code>）。</li>
+  <li>「ストップ予想 予想直前」（<code>batch_stop_pre</code>）の取得記録が無ければ <code>_READY</code> を置きません。必須ファイルが欠けていても <code>_READY</code> は置き、predict に理由を書かせます。</li>
+  <li><code>--for judge</code> は T の 15:30 以降の「大引け後」（<code>batch_stop</code>）から <code>quote_today</code> と <code>labels_daily</code> だけを足します。同じ名前のファイルは上書きせず <code>__judge</code> を付けます（<code>JPX株価_&lt;コード&gt;__judge.json</code> も当日の4本値として読む）。</li>
+</ul>
+<h2 id="co-out">出力と終了コード</h2>
+<p><code>data/raw/&lt;date&gt;/</code> に入力ファイル、<code>collect.json</code>（どの取得記録のどのファイルを使ったか、抽出ロイド君の警告）、<code>_READY</code> を置きます。終了コードは <span class="ex g">0</span> 正常、<span class="ex r">1</span> 必要な取得が無いなどです。</p>
+</article>
+
+<article class="page" id="cli-predict" data-tab="ref" data-title="predict" hidden>
+<h1>predict</h1>
+<div class="sig"><span class="badge">CLI</span>python -m stoppred predict --date YYYY-MM-DD [--raw DIR] [--n 10] [--dry-run] [--strict | --allow-missing] [--strategy NAME] [--out DIR]</div>
+<p class="lead">前営業日の東証確定値・夜間PTS・規制・材料から、予想する日のストップ高10・ストップ安10を作ります。</p>
+<h2 id="pr-args">引数</h2>
+<div class="tw"><table><thead><tr><th>引数</th><th>既定</th><th>説明</th></tr></thead><tbody>
+  <tr><td class="k">--date<span class="rq">必須</span><span class="ty">YYYY-MM-DD</span></td><td>—</td><td>予想する日。</td></tr>
+  <tr><td class="k">--raw<span class="ty">path</span></td><td class="k">data/raw/&lt;date&gt;/</td><td>入力フォルダを直接指定する。</td></tr>
+  <tr><td class="k">--n<span class="ty">int</span></td><td class="k">10</td><td>各方向の銘柄数（toml の <code>n</code> を上書き）。</td></tr>
+  <tr><td class="k">--dry-run<span class="ty">flag</span></td><td>off</td><td>predict.json と同じ中身を画面に出すだけで、ファイルを書かない。</td></tr>
+  <tr><td class="k">--strict<span class="ty">flag</span></td><td>off</td><td>警告（日付照合・カバー率不足）も停止扱いにする。</td></tr>
+  <tr><td class="k">--allow-missing<span class="ty">flag</span></td><td>off</td><td>必須データが足りなくても代用して予想する（<a href="#rd-substitute">代わりの一覧</a>）。<code>_READY</code> が無くても流す。<code>--strict</code> とは一緒に使えない。</td></tr>
+</tbody></table></div>
+<h2 id="pr-flow">処理の順番</h2>
+<ol>
+  <li><code>_READY</code> と休場日を確かめる（<code>--allow-missing</code> なら <code>_READY</code> が無くても進む）。</li>
+  <li>入力を読み、日付照合とレイアウト検査（ゲート）を通す。外れたら止まる（<code>--allow-missing</code> なら代わりのもので続け、<code>data_quality</code> に残す）。</li>
+  <li>対象銘柄を絞り、r 値 → 条件①〜④ → 確度 → 到達率見積りを計算する（<a href="#calc">銘柄の選び方</a>）。</li>
+  <li>各方向の上位10を選び、足りなければ「参考」で補う。</li>
+  <li>predict.json・predict.xlsx・run.log・status.json を書き、最後に <code>_DONE</code> を置く。</li>
+</ol>
+<h2 id="pr-out">出力と終了コード</h2>
+<p><code>out/&lt;date&gt;/&lt;strategy&gt;/</code> に書きます。終了コードは <span class="ex g">0</span> <span class="ex r">1</span> <span class="ex r">2</span> <span class="ex y">3</span> <span class="ex y">4</span> <span class="ex r">5</span> のどれかです（<a href="#exit-codes">一覧</a>）。</p>
+</article>
+
+<article class="page" id="cli-judge" data-tab="ref" data-title="judge" hidden>
+<h1>judge</h1>
+<div class="sig"><span class="badge">CLI</span>python -m stoppred judge --date YYYY-MM-DD [--raw DIR] [--dry-run] [--skip-missing] [--strategy NAME] [--out DIR]</div>
+<p class="lead">予想（predict.json）に当日の4本値を照らし、◎☆〇×・騰落率・100株損益を付けます。結果は <code>data/history/&lt;strategy&gt;/records.csv</code> にも追記され（同じ日・方向・コードは上書き）、calibrate の材料になります。</p>
+<h2 id="ju-args">引数</h2>
+<div class="tw"><table><thead><tr><th>引数</th><th>既定</th><th>説明</th></tr></thead><tbody>
+  <tr><td class="k">--date<span class="rq">必須</span><span class="ty">YYYY-MM-DD</span></td><td>—</td><td>答え合わせする日（予想した日と同じ）。</td></tr>
+  <tr><td class="k">--raw<span class="ty">path</span></td><td class="k">data/raw/&lt;date&gt;/</td><td>当日分の jpxquote（xlsx か <code>JPX株価_&lt;コード&gt;.json</code>）か日報が入ったフォルダ。</td></tr>
+  <tr><td class="k">--dry-run<span class="ty">flag</span></td><td>off</td><td>judge.json と同じ中身を画面に出すだけ。</td></tr>
+  <tr><td class="k">--skip-missing<span class="ty">flag</span></td><td>off</td><td>予想が無ければ何も書かずに終了コード 0 で終わる。自動実行で hold_1week などに使う。</td></tr>
+</tbody></table></div>
+<h2 id="ju-out">出力</h2>
+<p>judge.json・judge.xlsx・run.log・status.json を書き、最後に <code>_JUDGED</code> を置きます。形は <a href="#judge-json">judge.json</a>、記号の定義は <a href="#labels">正解ラベル</a> にあります。</p>
+</article>
+
+<article class="page" id="cli-backtest" data-tab="ref" data-title="backtest" hidden>
+<h1>backtest</h1>
+<div class="sig"><span class="badge">CLI</span>python -m stoppred backtest --from YYYY-MM-DD --to YYYY-MM-DD [--raw DIR] [--strategy NAME]</div>
+<p class="lead">期間を通して予想と答え合わせを繰り返し、条件の組み合わせ別・r帯別の到達率を出します。</p>
+<h2 id="bt-args">引数</h2>
+<div class="tw"><table><thead><tr><th>引数</th><th>既定</th><th>説明</th></tr></thead><tbody>
+  <tr><td class="k">--from<span class="rq">必須</span></td><td>—</td><td>開始日。</td></tr>
+  <tr><td class="k">--to<span class="rq">必須</span></td><td>—</td><td>終了日。</td></tr>
+  <tr><td class="k">--raw<span class="ty">path</span></td><td class="k">data/raw/</td><td>日付フォルダの親。</td></tr>
+</tbody></table></div>
+<h2 id="bt-out">出力</h2>
+<p><code>out/backtest/backtest_&lt;strategy&gt;_&lt;from&gt;_&lt;to&gt;_*.csv</code>（rows・by_conditions・by_r_band・by_direction・by_substitute・skipped・provenance）と <code>_status.json</code> を書きます。条件別と r帯別の表は画面にも出ます。終了コードは常に 0 です。</p>
+<div class="note"><b class="k">注:</b>隣の日の zip を組み合わせて使えるのはバックテストだけで、明示の表 <code>config/backtest_compose.toml</code> に書いたものに限ります。出所は provenance に残ります。predict は自動で組み合わせません。</div>
+</article>
+
+<article class="page" id="cli-calibrate" data-tab="ref" data-title="calibrate" hidden>
+<h1>calibrate</h1>
+<div class="sig"><span class="badge">CLI</span>python -m stoppred calibrate [--from D1] [--to D2] [--min-n N] [--records CSV] [--backtest-rows CSV] [--strategy NAME]</div>
+<p class="lead">貯まった答え合わせから到達率表の更新案を出します。設定ファイルは書き換えません。人が比較表を見て採るかどうかを決めます。</p>
+<h2 id="ca-args">引数</h2>
+<div class="tw"><table><thead><tr><th>引数</th><th>既定</th><th>説明</th></tr></thead><tbody>
+  <tr><td class="k">--from / --to</td><td>全期間</td><td>集計する期間。</td></tr>
+  <tr><td class="k">--min-n<span class="ty">int</span></td><td><code>combo_min_n</code>（10）</td><td>この件数未満の行は「据え置き」にし、案の値も今のまま。</td></tr>
+  <tr><td class="k">--records<span class="ty">path</span></td><td>—</td><td>履歴の代わりに過去の予想記録 CSV を使う。予想記録と提供スペースが1本につながった CSV でも、予想記録の部分だけを読む。</td></tr>
+  <tr><td class="k">--backtest-rows<span class="ty">path</span></td><td>—</td><td>履歴の代わりに backtest の rows.csv を使う（<code>--records</code> と併用できる）。</td></tr>
+</tbody></table></div>
+<h2 id="ca-out">出力</h2>
+<p><code>out/calibrate_&lt;strategy&gt;_&lt;最終日&gt;.toml</code>（更新案）と <code>…_compare.csv</code>（更新前・更新後・件数・更新案か据え置きか）を書きます。</p>
+<div class="cb" data-lab="初回の較正は過去の運用の予想記録からもできる"><pre>python -m stoppred calibrate --records tests/fixtures/records/予想記録.csv --from 2026-10-09</pre></div>
+</article>
+
+<article class="page" id="cli-check-layout" data-tab="ref" data-title="check-layout" hidden>
+<h1>check-layout</h1>
+<div class="sig"><span class="badge">CLI</span>python -m stoppred check-layout --raw DIR [--date YYYY-MM-DD]</div>
+<p class="lead">抽出ロイド君の新しい出力を本番の前に検査し、必須列の有無や見出しのずれを一覧で出します。<code>_READY</code> が無くても検査します。</p>
+<h2 id="cl-args">引数</h2>
+<div class="tw"><table><thead><tr><th>引数</th><th>既定</th><th>説明</th></tr></thead><tbody>
+  <tr><td class="k">--raw<span class="rq">必須</span></td><td>—</td><td>検査するフォルダ。</td></tr>
+  <tr><td class="k">--date</td><td>フォルダ名</td><td>予想する日。</td></tr>
+</tbody></table></div>
+<h2 id="cl-out">結果と対処</h2>
+<p>終了コードは <span class="ex g">0</span> 問題なし、<span class="ex r">5</span> レイアウト不一致です。ずれていたら <code>config/layouts/*.toml</code> に列名の別名を足してから本番に入れます。検査の中身は <a href="#errors-layout">読み込み時のチェック</a> にあります。</p>
+</article>
+
+<article class="page" id="cli-doctor" data-tab="ref" data-title="doctor" hidden>
+<h1>doctor</h1>
+<div class="sig"><span class="badge">CLI</span>python -m stoppred doctor [--date YYYY-MM-DD] [--days 5] [--json] [--no-schedule]</div>
+<p class="lead">運用チェック。直近の営業日ごとに、抽出ロイド君の取得時刻・仲良し君の予想と答え合わせの結果・erume への知らせを確かめ、止まっているところと対応を出します。何も書き換えず、結果を <code>out/doctor.log</code> に残します。見方は <a href="#doctor">運用チェック</a> にあります。</p>
+<h2 id="dcc-args">引数</h2>
+<div class="tw"><table><thead><tr><th>引数</th><th>既定</th><th>説明</th></tr></thead><tbody>
+  <tr><td class="k">--date<span class="ty">YYYY-MM-DD</span></td><td>今日</td><td>この日までを見る。</td></tr>
+  <tr><td class="k">--days<span class="ty">int</span></td><td class="k">5</td><td>さかのぼる営業日数。</td></tr>
+  <tr><td class="k">--json<span class="ty">flag</span></td><td>off</td><td>JSON で出す。</td></tr>
+  <tr><td class="k">--no-schedule<span class="ty">flag</span></td><td>off</td><td>自動実行の登録状況を調べない。</td></tr>
+</tbody></table></div>
+<h2 id="dcc-exit">終了コード</h2>
+<p><span class="ex g">0</span> ✗ なし、<span class="ex r">1</span> ✗ あり（⚠ だけなら 0）。</p>
+</article>
+
+<article class="page" id="cli-readiness" data-tab="ref" data-title="readiness" hidden>
+<h1>readiness</h1>
+<div class="sig"><span class="badge">CLI</span>python -m stoppred readiness --date YYYY-MM-DD [--raw DIR] [--json]</div>
+<p class="lead">入力フォルダを見て、データの集まり具合（レベル）と今予想したときの信用度の目安、足りないデータの取得元（サイト名・URL・ファイル名）を出します。ファイルは書きません。意味は <a href="#readiness">データが足りないとき</a> にあります。</p>
+<h2 id="rdc-args">引数</h2>
+<div class="tw"><table><thead><tr><th>引数</th><th>既定</th><th>説明</th></tr></thead><tbody>
+  <tr><td class="k">--date<span class="rq">必須</span><span class="ty">YYYY-MM-DD</span></td><td>—</td><td>予想する日。</td></tr>
+  <tr><td class="k">--raw<span class="ty">path</span></td><td class="k">data/raw/&lt;date&gt;/</td><td>入力フォルダを直接指定する。</td></tr>
+  <tr><td class="k">--json<span class="ty">flag</span></td><td>off</td><td>JSON で出す（入力ごとの status・files・site・url・file）。</td></tr>
+</tbody></table></div>
+<h2 id="rdc-exit">終了コード</h2>
+<p><span class="ex g">0</span> そのまま予想できる、<span class="ex y">4</span> 代用すれば予想できる、<span class="ex r">1</span> 予想できない。</p>
+</article>
+
+<article class="page" id="cli-calendar" data-tab="ref" data-title="calendar" hidden>
+<h1>calendar</h1>
+<div class="sig"><span class="badge">CLI</span>python -m stoppred calendar [--years Y ...] [--refresh] [--check] [--source auto|cao|rules] [--quiet]</div>
+<p class="lead">東証の休場日（国民の祝日・休日と、年末年始の 12/31・1/2・1/3）を Python で作って <code>config/holidays.csv</code> に入れます。土日はプログラムが自分で休みにするので、平日に当たる日だけを書きます。</p>
+<p>祝日は内閣府の「国民の祝日」CSV（毎年2月ごろに翌年分まで公表）を取りにいき、取れない年やネットにつながらないときは祝日法の規則（ハッピーマンデー・春分秋分の近似式・振替休日・国民の休日）で計算します。2026・2027 年は、計算と今までの手入力が1日も違わないことを確かめています。毎朝の daily_predict もこれを流すので、年が変わっても「休場日が無い」で止まりません。</p>
+<h2 id="cal-args">引数</h2>
+<div class="tw"><table><thead><tr><th>引数</th><th>既定</th><th>説明</th></tr></thead><tbody>
+  <tr><td class="k">--years<span class="ty">int ...</span></td><td>今年と来年</td><td>対象の年。</td></tr>
+  <tr><td class="k">--refresh<span class="ty">flag</span></td><td>off</td><td>入っている年も作り直す（増えた日・消えた日を表示）。既定はまだ入っていない年だけ足し、入っている年には触らない（手で足した臨時休場も残る）。</td></tr>
+  <tr><td class="k">--check<span class="ty">flag</span></td><td>off</td><td>書き込まず、計算・内閣府の一覧と食い違いが無いか確かめる。足りない日があれば終了コード 1。</td></tr>
+  <tr><td class="k">--source</td><td class="k">auto</td><td>auto は内閣府、取れなければ計算。cao は内閣府だけ、rules は計算だけ（ネット不要）。</td></tr>
+  <tr><td class="k">--quiet<span class="ty">flag</span></td><td>off</td><td>何も変えなかったときは何も出さない（毎朝の daily_predict が使う）。</td></tr>
+</tbody></table></div>
+<div class="caution"><b class="k">注意:</b><code>holidays.csv</code> を Excel で開いたままだと書き換えられません（「アクセスが拒否されました」）。少し待ってやり直し、読み取り専用なら外しますが、それでもだめなら「閉じて、もう一度」と出ます（元のファイルはそのまま）。Excel で保存し直したファイル（Shift_JIS・<code>2026/1/12</code> の形）も読め、次の calendar で元の形（UTF-8 BOM付き）に戻ります。</div>
+</article>
+
+<article class="page" id="cli-setup" data-tab="ref" data-title="setup" hidden>
+<h1>setup</h1>
+<div class="sig"><span class="badge">CLI</span>python -m stoppred setup [--extractor-out DIR] [--no-schedule] [--unschedule] [--test] [--dry-run] [--no-open]</div>
+<p class="lead"><code>setup.bat</code>・<code>setup.command</code>・<code>setup.sh</code> が <code>.venv</code> と依存を入れたあとに呼ぶ本体です（<a href="#qs-steps">setup がやること</a> の 3〜8）。何度実行しても同じ結果になり、✗ が1つでもあれば終了コード 1 です。</p>
+<h2 id="su-args">引数</h2>
+<div class="tw"><table><thead><tr><th>引数</th><th>既定</th><th>説明</th></tr></thead><tbody>
+  <tr><td class="k">--extractor-out<span class="ty">path</span></td><td>自動で探す</td><td>抽出ロイド君のフォルダか、その output フォルダ。<code>config/collect.local.toml</code> に書く。</td></tr>
+  <tr><td class="k">--no-schedule<span class="ty">flag</span></td><td>off</td><td>毎日の自動実行を登録しない。</td></tr>
+  <tr><td class="k">--unschedule<span class="ty">flag</span></td><td>off</td><td>登録した自動実行を消して終わる。</td></tr>
+  <tr><td class="k">--test<span class="ty">flag</span></td><td>off</td><td>最後に <code>python -m pytest</code> も流す（数分）。</td></tr>
+  <tr><td class="k">--dry-run<span class="ty">flag</span></td><td>off</td><td>何をするか出すだけで何も変えない。</td></tr>
+  <tr><td class="k">--no-open<span class="ty">flag</span></td><td>off</td><td>終わったあとメイン画面を開かない。いつも開かないなら <code>config/setup.toml</code> の <code>[gui] open_after_setup = false</code>。</td></tr>
+</tbody></table></div>
+</article>
+
+<article class="page" id="cli-gui" data-tab="ref" data-title="gui" hidden>
+<h1>gui</h1>
+<div class="sig"><span class="badge">CLI</span>python -m stoppred gui [--date YYYY-MM-DD]</div>
+<p class="lead"><a href="#gui">メイン画面</a> を開きます（<code>main.bat</code>・<code>main.command</code>・<code>main.sh</code> の中身）。ボタンは他のコマンドを別に流すだけで、画面そのものはファイルを読むだけです。書くのは <code>out/gui.log</code> と、開けなかったときの <code>out/gui_error.log</code> だけです。</p>
+<h2 id="gu-args">引数</h2>
+<div class="tw"><table><thead><tr><th>引数</th><th>既定</th><th>説明</th></tr></thead><tbody>
+  <tr><td class="k">--date<span class="ty">YYYY-MM-DD</span></td><td>今日</td><td>開いたときの日付。既定は日本時間の今日で、休場日なら次の営業日。</td></tr>
+</tbody></table></div>
+</article>
+
+<article class="page" id="api" data-tab="ref" data-title="Python API" hidden>
+<h1>Python API</h1>
+<p class="lead">他のプログラムから直接呼ぶ入口が <code>stoppred.api</code> です。止まったときは <code>StopPredError</code>（<code>exit_code</code> つき）を投げます。</p>
+<h2 id="api-predict">api.predict</h2>
+<div class="sig"><span class="badge">PY</span>api.predict(target_date, strategy="stop_next_day", raw_dir=None, *, write=False, **kw) → dict</div>
+<p>predict.json と同じ形の dict を返します。既定ではファイルを書きません。</p>
+<div class="tw"><table><thead><tr><th>引数</th><th>既定</th><th>説明</th></tr></thead><tbody>
+  <tr><td class="k">target_date<span class="ty">date | str</span></td><td>—</td><td>予想する日。</td></tr>
+  <tr><td class="k">strategy<span class="ty">str</span></td><td class="k">"stop_next_day"</td><td>予想パターン。</td></tr>
+  <tr><td class="k">raw_dir<span class="ty">str | Path</span></td><td class="k">None</td><td>入力フォルダ。None なら <code>data/raw/&lt;date&gt;/</code>。</td></tr>
+  <tr><td class="k">write<span class="ty">bool</span></td><td class="k">False</td><td>True なら <code>out/&lt;date&gt;/&lt;strategy&gt;/</code> にも書く。</td></tr>
+  <tr><td class="k">**kw</td><td></td><td><code>run_predict</code> に渡す（root・out_root・n・strict・now・history_dir・require_ready・allow_missing）。</td></tr>
+</tbody></table></div>
+<div class="cb" data-lab="python"><pre><span class="c-k">from</span> stoppred <span class="c-k">import</span> api
 <span class="c-k">from</span> stoppred.contracts <span class="c-k">import</span> StopPredError
 
 <span class="c-k">try</span>:
-    d = api.predict(<span class="c-s">"2026-12-08"</span>)                  <span class="c-c"># ファイルは書かない</span>
-    d = api.predict(<span class="c-s">"2026-12-08"</span>, write=<span class="c-n">True</span>)      <span class="c-c"># out/ にも書く</span>
+    d = api.predict(<span class="c-s">"2026-12-08"</span>)               <span class="c-c"># ファイルは書かない</span>
+    d = api.predict(<span class="c-s">"2026-12-08"</span>, write=<span class="c-n">True</span>)   <span class="c-c"># out/ にも書く</span>
 <span class="c-k">except</span> StopPredError <span class="c-k">as</span> e:
     print(e.exit_code, e)
 
 <span class="c-k">for</span> p <span class="c-k">in</span> d[<span class="c-s">"stop_high"</span>]:
     print(p[<span class="c-s">"rank"</span>], p[<span class="c-s">"code"</span>], p[<span class="c-s">"confidence"</span>], p[<span class="c-s">"hit_rate"</span>])</pre></div>
-</section>
+<h2 id="api-judge">api.judge</h2>
+<div class="sig"><span class="badge">PY</span>api.judge(target_date, strategy="stop_next_day", raw_dir=None, *, write=False, **kw) → dict</div>
+<p>judge.json と同じ形の dict を返します。<code>**kw</code> は <code>run_judge</code> に渡ります（root・out_root・now・history_dir・skip_missing）。</p>
+<h2 id="api-run">run_predict と RunResult</h2>
+<div class="sig"><span class="badge">PY</span>api.run_predict(target_date, strategy="stop_next_day", raw_dir=None, *, root=ROOT, out_root=None, n=None, strict=False, write=True, now=None, history_dir=None, require_ready=True, allow_missing=False) → RunResult</div>
+<p>CLI が使う関数です。止まっても例外を投げず、status.json を書いて終了コードを返します。<code>allow_missing=True</code> なら必須データが欠けても代用して予想し、predict.json の <code>data_quality</code> に中身を残します。</p>
+<div class="tw"><table><thead><tr><th>RunResult の項目</th><th>型</th><th>説明</th></tr></thead><tbody>
+  <tr><td class="k">exit_code</td><td class="k">int</td><td>終了コード。</td></tr>
+  <tr><td class="k">payload</td><td class="k">dict | None</td><td>predict.json の中身。止まったときは None。</td></tr>
+  <tr><td class="k">context</td><td class="k">WriteContext</td><td>warnings・written（書いたファイル）・error など。</td></tr>
+</tbody></table></div>
+<h2 id="api-const">定数</h2>
+<p>終了コードは <code>stoppred.contracts</code> の <code>EXIT_OK</code>（0）・<code>EXIT_MISSING_INPUT</code>（1）・<code>EXIT_DATE_GATE</code>（2）・<code>EXIT_HOLIDAY</code>（3）・<code>EXIT_FEW_CANDIDATES</code>（4）・<code>EXIT_LAYOUT</code>（5）で参照できます。</p>
+</article>
 
-<section id="api-judge">
-  <h3>api.judge</h3>
-  <div class="sig"><span class="badge py">PY</span>api.judge(target_date, strategy="stop_next_day", raw_dir=None, *, write=False, **kw) → dict</div>
-  <p>judge.json と同じ形の dict を返します。<code>**kw</code> は <code>run_judge</code> に渡ります（root・out_root・now・history_dir・skip_missing）。</p>
-</section>
+<article class="page" id="config" data-tab="ref" data-title="設定ファイル" hidden>
+<h1>設定ファイル</h1>
+<p class="lead">数字と列名はコードに書かず、設定ファイルだけで変えます。起動時に値の範囲を確かめ、外れていたら止まります（E21）。</p>
+<h2 id="cf-strategy">strategies/stop_next_day.toml</h2>
+<p>判定の閾値はすべてここにあります。下の値は 2026-12-11 時点の既定値です。ほかのパターンは <code>strategies/hold_1week.toml</code>・<code>strategies/long_term.toml</code> にあります。</p>
+<div class="tw"><table class="stack"><thead><tr><th>テーブル</th><th>主なキー（既定値）</th><th>意味</th></tr></thead><tbody>
+  <tr><td class="k">（先頭）</td><td><code>n = 10</code>・<code>rule_version = "v4"</code>・<code>function_name</code></td><td>銘柄数・版・Excel の「関数名」列</td></tr>
+  <tr><td class="k">[universe]</td><td><code>markets_include</code>・<code>min_base_px = 100</code>・<code>ipo_business_days = 10</code>・<code>exclude_halted</code>・<code>exclude_tob</code></td><td>対象銘柄</td></tr>
+  <tr><td class="k">[pts]</td><td><code>night_value_min_yen = 1000000</code></td><td>夜間PTSを使う売買代金の下限</td></tr>
+  <tr><td class="k">[conditions]</td><td><code>c1_r_min = 0.90</code>・<code>c1_night_value_min_yen = 10000000</code>・<code>c2_r_min = 0.0</code>・<code>c3_r_min = 0.25</code>・<code>c3_material = "any"</code>・<code>c4_directions = ["down"]</code>・<code>allocation_suffix = "・配分"</code></td><td>条件①〜④</td></tr>
+  <tr><td class="k">[confidence]</td><td><code>top_r_min = 1.00</code>・<code>mid_r_min = 0.50</code></td><td>◎・○の r の境目</td></tr>
+  <tr><td class="k">[hit_rate]</td><td><code>combo_min_n = 10</code>・<code>day_pts_factor = 0.5</code>・<code>reference_rate = 0.024</code>、<code>[hit_rate.combo]</code>・<code>[[hit_rate.r_bands]]</code></td><td>到達率表（calibrate の案はここに写す）</td></tr>
+  <tr><td class="k">[ranking]</td><td><code>sector_cap = 3</code>・<code>fill_reference = true</code></td><td>業種上限と参考の補充</td></tr>
+  <tr><td class="k">[scorers]</td><td>4つとも <code>0.0</code></td><td>補助スコアの加点幅。0 は無効</td></tr>
+  <tr><td class="k">[judge]</td><td><code>stop_tolerance = 0.001</code>・<code>lot = 100</code></td><td>答え合わせ</td></tr>
+  <tr><td class="k">[reason]</td><td><code>template</code>・<code>reference_template</code>・<code>pts_template</code>・<code>no_pts</code></td><td>理由文の形</td></tr>
+</tbody></table></div>
+<h2 id="cf-outputs">config/outputs.toml</h2>
+<div class="tw"><table class="stack"><thead><tr><th>テーブル</th><th>意味</th></tr></thead><tbody>
+  <tr><td class="k">[predict] / [judge]</td><td><code>formats = ["json", "xlsx", "log", "status"]</code>（status は必ず最後）。<code>done_on_few_candidates = true</code> で終了コード 4 でも <code>_DONE</code> を置く</td></tr>
+  <tr><td class="k">[files]</td><td>出力ファイル名と合図の名前</td></tr>
+  <tr><td class="k">[json]</td><td>スキーマの場所・<code>schema_version = "1.0"</code>・タイムゾーン <code>+09:00</code></td></tr>
+  <tr><td class="k">[columns] / [judge_columns]</td><td>Excel の列見出し（内部名 → 表示名）と並び</td></tr>
+  <tr><td class="k">[labels]</td><td>方向の表示（S高／S安）</td></tr>
+  <tr><td class="k">[notify]</td><td>予想が出たらすぐ配信する設定（既定は切）。<a href="#notify">予想が出たらすぐ配信する</a></td></tr>
+</tbody></table></div>
+<h2 id="cf-other">その他の設定</h2>
+<div class="tw"><table class="stack"><thead><tr><th>ファイル</th><th>中身</th></tr></thead><tbody>
+  <tr><td class="k">config/features.toml</td><td>入力側の閾値。照合ゲート（<code>date_match_min = 0.50</code>）、材料の時間帯（前営業日 15:00〜当日 8:00）、カバー率など</td></tr>
+  <tr><td class="k">config/collect.toml</td><td>抽出ロイド君の output の場所（<code>extractor_out</code>）、使う取得の時間帯（15:30〜8:30）、必須モード、ナイトを固定する時間帯（16:30〜）</td></tr>
+  <tr><td class="k">config/collect.local.toml</td><td>この PC だけの上書き（setup が見つけた抽出ロイド君の場所）。collect.toml より優先。git に入れない</td></tr>
+  <tr><td class="k">config/sources.toml</td><td>論理名（quote_today・limit_master・pts_night など）ごとのファイル名パターン</td></tr>
+  <tr><td class="k">config/layouts/*.toml</td><td>列名の別名。レイアウトが変わったらここに足す</td></tr>
+  <tr><td class="k">config/source_info.toml</td><td>入力ごとの取得元（サイト名・URL・ファイル名・いつ出るか）、無いときの扱い、集まり具合の重み（<code>weight</code>）、信用度の掛け率（<code>keep</code>）。メイン画面と <code>data_quality</code> に使い、予想の判定には使わない</td></tr>
+  <tr><td class="k">config/outputs.local.toml</td><td>この PC だけの出力設定（配信先の URL など）。outputs.toml に重なる。git に入れない</td></tr>
+  <tr><td class="k">config/material_keywords.toml</td><td>好材料・悪材料のキーワード辞書</td></tr>
+  <tr><td class="k">config/holidays.csv</td><td>東証休場日（平日分、今年と来年）。<a href="#cli-calendar">calendar</a> が作る。UTF-8 BOM付きで Excel でも化けない。臨時休場は手で足してよい</td></tr>
+  <tr><td class="k">config/setup.toml</td><td>一括セットアップの設定。自動実行の時刻（予想 06:00・答え合わせ 19:00・較正 土曜 09:00）、スリープ解除、休場日を何年先まで、抽出ロイド君を探す場所、デスクトップのショートカットと終わったあとメイン画面を開くか（<code>[gui]</code>）</td></tr>
+  <tr><td class="k">config/gui.toml</td><td>メイン画面の設定。「画像」タブで見るフォルダ（<code>image_dirs</code>）、「足りなくても代用して予想する」の最初の状態（<code>allow_missing</code>、既定 true）。無くても動く</td></tr>
+  <tr><td class="k">config/stock_reference.csv</td><td>日報の業種ずれを直す対応表。代用のときは名前・市場・業種の元にもなる</td></tr>
+  <tr><td class="k">config/backtest_compose.toml</td><td>バックテストで隣の日の zip を組み合わせる明示の表</td></tr>
+</tbody></table></div>
+<h2 id="cf-extend">何を変えたいときにどこを触るか</h2>
+<div class="tw"><table class="stack"><thead><tr><th>変えたいこと</th><th>触る場所</th><th>コードの変更</th></tr></thead><tbody>
+  <tr><td>抽出ロイド君の出力名・列名が変わった</td><td><code>config/sources.toml</code>・<code>config/layouts/</code></td><td>不要</td></tr>
+  <tr><td>データの取得元を足す・替える</td><td><code>stoppred/loaders/</code> に1ファイル足し、sources.toml で指定</td><td>ローダーだけ</td></tr>
+  <tr><td>閾値・到達率表・業種上限を変える</td><td><code>strategies/stop_next_day.toml</code></td><td>不要</td></tr>
+  <tr><td>補助スコアを足す</td><td><code>plugins/</code> に関数を置き <code>[scorers]</code> に書く</td><td>プラグインだけ</td></tr>
+  <tr><td>出力形式を足す</td><td><code>stoppred/writers/</code> に1ファイル足し、outputs.toml で有効化</td><td>書き出しだけ</td></tr>
+  <tr><td>別のプログラムから呼ぶ</td><td><code>stoppred.api.predict(date, raw_dir)</code></td><td>不要</td></tr>
+</tbody></table></div>
+</article>
 
-<section id="api-run">
-  <h3>run_predict / RunResult</h3>
-  <div class="sig"><span class="badge py">PY</span>api.run_predict(target_date, strategy="stop_next_day", raw_dir=None, *, root=ROOT, out_root=None, n=None, strict=False, write=True, now=None, history_dir=None, require_ready=True) → RunResult</div>
-  <p>CLI が使う関数です。止まっても例外を投げず、status.json を書いて終了コードを返します。</p>
-  <div class="tw"><table><thead><tr><th>RunResult の項目</th><th>型</th><th>説明</th></tr></thead><tbody>
-    <tr><td class="k">exit_code</td><td class="k">int</td><td>終了コード。</td></tr>
-    <tr><td class="k">payload</td><td class="k">dict | None</td><td>predict.json の中身。止まったときは None。</td></tr>
-    <tr><td class="k">context</td><td class="k">WriteContext</td><td>warnings・written（書いたファイル）・error など。</td></tr>
-  </tbody></table></div>
-</section>
+<!-- ============ 仕様 ============ -->
+<article class="page" id="contract" data-tab="spec" data-title="ファイル契約" hidden>
+<h1>ファイル契約</h1>
+<p class="lead">仲良し君は「抽出ロイド君 → 仲良し君 → erume」の中間に置かれ、前後とはファイルだけでつながります。この契約を守っていれば、前後のツールを差し替えても仲良し君は設定ファイルを書き換えるだけで動きます。</p>
+<h2 id="ct-in">入力の契約</h2>
+<ul>
+  <li>置き場所は <code>data/raw/YYYY-MM-DD/</code>（予想する日）。最後に空ファイル <code>_READY</code> を置き、仲良し君は <code>_READY</code> があるときだけ読み始めます。</li>
+  <li>置くのは <a href="#cli-collect">collect</a> か人です。抽出ロイド君は実行ごとに取得記録 <code>output/manifest/&lt;開始日時&gt;_&lt;モード&gt;.json</code>（schema <code>extractor-manifest/1</code>）を残します。</li>
+  <li>どのファイルをどのデータとして読むかは <code>config/sources.toml</code> の論理名、列名の対応は <code>config/layouts/*.toml</code> が決めます。抽出ロイド君の出力名や列名が変わっても、直すのはこの2か所だけです。</li>
+  <li>ローダーは論理名ごとに1つで、必ず同じ形の表（列名は内部の名前）を返します。</li>
+</ul>
+<div class="cb" data-lab="入力フォルダの例（T = 2026-12-08、D = 2026-12-07）"><pre>data/raw/2026-12-08/
+├── JPX株価_1301.json …            <span class="c-c"># 当日の4本値（1銘柄1ファイル）か jpxquote の xlsx</span>
+├── jax_JAX_全銘柄_ナイト.csv       <span class="c-c"># D の夜に取ったもの。collect が pins で固定</span>
+├── pts_Japannext_2026-12-07_FSA四本値_夜.csv
+├── pts_Japannext_2026-12-07_FSA四本値_昼.csv
+├── jax_JAX_空売り規制トリガー抵触_ナイト.csv
+├── tdnet_20261207.csv
+├── collect.json                    <span class="c-c"># どの取得記録のどのファイルを使ったか</span>
+└── _READY</pre></div>
+<h2 id="ct-out">出力の契約</h2>
+<ul>
+  <li>出力先は <code>out/YYYY-MM-DD/&lt;パターン&gt;/</code>（翌日パターンは <code>stop_next_day</code>）。predict.json・predict.xlsx・run.log・status.json を書き、最後に <code>_DONE</code> を置きます。</li>
+  <li>erume は <code>_DONE</code> を見てから読みます。受け口は erume の <code>scripts/from_predictor.py</code> で、朝は predict.json、夜は judge.json（<code>_JUDGED</code> の後）を読みます。</li>
+  <li>predict.json の形は <code>schemas/predict.schema.json</code> で固定し、先頭に <code>schema_version</code> を持ちます。項目を足すときは版を上げ、既存の項目名は変えません。読む側は知らない項目を無視します。</li>
+  <li>止まったときは <code>_DONE</code> を置かず（前回の合図も消す）、終了コードを status.json に書きます。終了コード 4（候補不足）だけは参考で補った20銘柄を出して <code>_DONE</code> も置きます。</li>
+  <li><code>--allow-missing</code> で代用したときも <code>_DONE</code> を置きます。代用したことは predict.json と status.json の <code>data_quality</code> で分かります。</li>
+</ul>
+<h3 id="ct-encoding">文字コード</h3>
+<p>仲良し君が書く CSV（records.csv・backtest・calibrate・holidays.csv）は UTF-8（BOM付き）で、Excel でダブルクリックしても漢字が化けません。run.log・<code>out/daily.log</code>・<code>out/setup.log</code>・<code>out/gui.log</code> も UTF-8 です。<code>data/raw/</code> の入力ファイルは抽出ロイド君が置いたまま変えません。<code>tdnet_*.csv</code> と一部の <code>pts_*.csv</code> は BOM なしの UTF-8 なので、Excel で開くと漢字が化けます（読み込みには影響しません）。</p>
+<div class="cb" data-lab="出力フォルダの例"><pre>out/2026-12-08/stop_next_day/
+├── predict.json     <span class="c-c"># 機械用。erume が読む</span>
+├── predict.xlsx     <span class="c-c"># 7シート</span>
+├── run.log
+├── status.json      <span class="c-c"># 止まったときも必ず書く</span>
+├── notify.json      <span class="c-c"># すぐ配信を有効にしたときだけ</span>
+├── _DONE
+├── judge.json       <span class="c-c"># 夜に足される</span>
+├── judge.xlsx
+└── _JUDGED</pre></div>
+<h2 id="ct-signals">合図ファイル</h2>
+<div class="tw"><table class="stack"><thead><tr><th>ファイル</th><th>置く人</th><th>置くとき</th><th>待つ人</th></tr></thead><tbody>
+  <tr><td class="k">_READY</td><td>collect か人</td><td>入力をそろえ終わったとき（「予想直前」の取得記録があるとき）</td><td>predict</td></tr>
+  <tr><td class="k">_DONE</td><td>predict</td><td>終了コード 0 か 4 で書き終わったとき</td><td>erume（朝）</td></tr>
+  <tr><td class="k">_JUDGED</td><td>judge</td><td>答え合わせを書き終わったとき</td><td>erume（夜）</td></tr>
+</tbody></table></div>
+</article>
 
-<section id="input">
-  <h2>入力フォルダ</h2>
-  <div class="sig"><span class="badge file">DIR</span>data/raw/&lt;予想する日&gt;/</div>
-  <p><a href="#cli-collect"><code>collect</code></a>（または人）が置くフォルダです。<code>_READY</code> があるときだけ読み始めます。どのファイルをどのデータとして読むかは <code>config/sources.toml</code>、列名の対応は <code>config/layouts/*.toml</code> に書きます。列は位置ではなく名前で探します。</p>
-  <div class="tw"><table class="stack"><thead><tr><th>区分</th><th>ファイル</th><th>用途</th></tr></thead><tbody>
-    <tr><td>必須</td><td><code>抽出roid君1号_jpxquote_*.xlsx</code>（2本に分割）、または <code>JPX株価_&lt;コード&gt;.json</code>（1銘柄1ファイル。12/09 の取得から）</td><td>当日の確定値・☆判定・universe。JSON は日付ごとに1つの表にまとめて読み、<code>JPX株価_該当なし_&lt;コード&gt;.json</code> は読まない。どちらも無い日は日報で代用</td></tr>
-    <tr><td>必須</td><td><code>jax_全銘柄_デイ.csv</code> または <code>_ナイト.csv</code></td><td>翌日の基準値段とストップ値段（collect の固定か、終値との一致率で選ぶ）</td></tr>
-    <tr><td>必須</td><td><code>pts_Japannext_&lt;日付&gt;_FSA四本値_夜.csv</code>（前営業日分）</td><td>夜間PTSの値段と代金（条件①③）。前営業日分が無いと終了コード1、ファイル名の日付が違えば2</td></tr>
-    <tr><td>必須</td><td><code>pts_Japannext_&lt;日付&gt;_FSA四本値_昼.csv</code>（前営業日分）</td><td>夜間PTSの代金が100万円未満の銘柄の代わり</td></tr>
-    <tr><td>必須</td><td>jax／jpx の空売り規制トリガー抵触</td><td>条件④（JAXナイトが主）</td></tr>
-    <tr><td>推奨</td><td>TDnet の一覧 <code>tdnet_YYYYMMDD.csv</code>、<code>抽出roid君1号_jpxdetail_*.xlsx</code>、売買停止・自己株買付・分売・注意喚起</td><td>条件③の材料（相場日の TDnet 一覧があればカバー率の警告は出ない。jpxdetail は毎日の取得（12/09 夜まで）には入っていない）</td></tr>
-    <tr><td>推奨</td><td><code>jindex_市場指数.csv</code>、信用残・PTS信用取引禁止銘柄</td><td>補助スコア（新A・C・D）</td></tr>
-    <tr><td>正解用</td><td>jpxquote（当日分。xlsx か JSON）・日報・制限値幅該当銘柄</td><td>答え合わせとバックテスト</td></tr>
-  </tbody></table></div>
-  <div class="note"><b>日付は中身で確かめる</b>ファイル名の日付は取得日であって相場の日付ではありません。当日データの「前日終値」と翌日マスターの base_px の一致率が50%未満なら別営業日とみなし、終了コード2で止まります。</div>
-</section>
+<article class="page" id="inputs" data-tab="spec" data-title="入力データ" hidden>
+<h1>入力データ</h1>
+<p class="lead">予想に要るファイルの一覧です。必須が欠けると予想は出ません。推奨は無くても動きますが精度が下がり、警告に残ります。</p>
+<h2 id="in-list">ファイルの一覧</h2>
+<div class="tw"><table class="stack"><thead><tr><th>区分</th><th>ファイル</th><th>使う列</th><th>用途</th></tr></thead><tbody>
+  <tr><td>必須</td><td><code>抽出roid君1号_jpxquote_*.xlsx</code>［JPX株価_現在値］、または <code>JPX株価_&lt;コード&gt;.json</code></td><td>コード・市場区分・業種・前日終値・始値・高値・安値・現在値・売買代金</td><td>当日の確定値・☆判定・universe。JSON を xlsx より先に探し、日付ごとに1つの表にまとめて読む。<code>JPX株価_該当なし_&lt;コード&gt;.json</code> は読まない。どちらも無い日は日報で代用</td></tr>
+  <tr><td>必須</td><td><code>jax_JAX_全銘柄_ナイト.csv</code>／<code>_デイ.csv</code></td><td>symbol・base_px・max_px・min_px・margin_class</td><td>翌日の基準値段とストップ値段（拡大措置・権利落ち反映済み）</td></tr>
+  <tr><td>必須</td><td><code>pts_Japannext_&lt;日付&gt;_FSA四本値_夜.csv</code>（前営業日分）</td><td>終値・VWAP・売買代金・section・stock_type</td><td>夜間PTSの値段と代金（条件①③）。ファイル名の日付が前営業日でないと止まる</td></tr>
+  <tr><td>必須</td><td><code>pts_Japannext_&lt;日付&gt;_FSA四本値_昼.csv</code>（前営業日分）</td><td>同上</td><td>夜間PTSの代金が100万円未満の銘柄の代わり</td></tr>
+  <tr><td>必須</td><td><code>jax_JAX_空売り規制トリガー抵触_ナイト.csv</code>／<code>_デイ.csv</code>、<code>jpx_空売り規制_トリガー抵触.xls</code></td><td>コード・trigger_time</td><td>条件④（JAX ナイトが主、JPX は確認用）</td></tr>
+  <tr><td>推奨</td><td><code>tdnet_YYYYMMDD.csv</code>、<code>抽出roid君1号_jpxdetail_*.xlsx</code></td><td>コード・開示日時・分類・表題</td><td>条件③の材料。相場日の TDnet 一覧があればカバー率の警告は出ない</td></tr>
+  <tr><td>推奨</td><td><code>jpx_売買停止情報.csv</code>・<code>jpx_自己株式立会外買付.csv</code>・<code>jpx_立会外分売.csv</code>・<code>jpx_注意喚起情報.csv</code></td><td>コード・理由・日付</td><td>条件③の材料（TOB・統合・自社株買いなど）</td></tr>
+  <tr><td>推奨</td><td><code>jindex_市場指数.csv</code></td><td>IndustryType の前日比率</td><td>補助スコア 新A</td></tr>
+  <tr><td>推奨</td><td><code>jpx_個別銘柄信用取引残高表.csv</code>・<code>jax_PTS信用取引禁止銘柄.csv</code></td><td>取組比率・売残前日比・規制理由</td><td>補助スコア 新C・新D</td></tr>
+  <tr><td>正解用</td><td>当日の jpxquote（xlsx か JSON）・<code>jpx_日報_株式相場表.csv</code>・<code>jpx_制限値幅_該当銘柄.csv</code></td><td>後場4本値・前日比・ストップ配分・連続日数</td><td>答え合わせとバックテスト</td></tr>
+  <tr><td>除外用</td><td>新規上場・市場区分の変更・上場廃止・<code>jpx_権利落_価格調整.xls</code></td><td>日付・コード</td><td>対象外と補正</td></tr>
+</tbody></table></div>
+<h2 id="in-master">翌日の値幅の元を選ぶ</h2>
+<p>D の 16:30 以降に取った <code>jax_JAX_全銘柄_ナイト.csv</code> は、基準値段＝D の終値なので T の値幅表として使えます。collect がこれを <code>pins</code> で固定します。固定が無いままデイとナイトの両方があるとき（手で置いた日など）は、jpxquote（無ければ日報）の終値と基準値段の一致率が高い方を使い、<code>run.log</code> の <code>limit_master:choose</code> に残します。</p>
+<h2 id="in-read">読み込み方</h2>
+<ul>
+  <li>文字コードは UTF-8-SIG → cp932 の順に試します。出力は UTF-8（CSV は UTF-8-SIG）です。</li>
+  <li>証券コードは文字列のまま読みます（285A のような英字入りがあるため）。</li>
+  <li>列は位置ではなく名前で探し、別名は <code>config/layouts/*.toml</code> に登録します。</li>
+  <li>同じ内容のファイル（同じ md5）は1本だけ読みます。</li>
+</ul>
+<div class="note"><b class="k">注:</b>ファイル名の日付は取得日であって、相場の日付ではありません。当日データの「前日終値」と翌日マスターの <code>base_px</code> の一致率が50%未満なら別営業日とみなし、終了コード 2 で止まります。</div>
+<h2 id="in-unused">使わないデータ</h2>
+<p>名証・札証・福証、株式分布状況調査、JPX 指数のドキュメント類、デリバティブ、月報 PDF、公社債、2倍値幅帯（Japannext の DAYU グループと「銘柄ディレクトリ_昼」）は読み込みません。ODX・JSDA・pts_全銘柄 の値は r の計算に使いません。</p>
+</article>
 
-<section id="output">
-  <h2>出力ファイル</h2>
-  <div class="sig"><span class="badge file">DIR</span>out/&lt;日付&gt;/&lt;strategy&gt;/</div>
-  <div class="tw"><table class="stack"><thead><tr><th>ファイル</th><th>中身</th></tr></thead><tbody>
-    <tr><td class="k">predict.json</td><td>予想20銘柄。erume の <code>scripts/from_predictor.py</code> が読み、的中記録ブックの予想記録シートに書く。形は <code>schemas/predict.schema.json</code> で固定</td></tr>
-    <tr><td class="k">predict.xlsx</td><td>7シート（予想記録・提供スペース・集計・ストップ高予想・ストップ安予想・シミュレート結果・説明）</td></tr>
-    <tr><td class="k">judge.json / judge.xlsx</td><td>◎☆〇×・騰落率・100株損益を付けたもの</td></tr>
-    <tr><td class="k">run.log</td><td>使ったファイル名・md5・相場日・universe 件数・各ゲート・警告・予想の一覧</td></tr>
-    <tr><td class="k">status.json</td><td>終了コードと原因</td></tr>
-    <tr><td class="k">_DONE / _JUDGED</td><td>書き終わりの合図。erume はこれを見てから読む。止まったときは置かず、前回の合図も消す</td></tr>
-  </tbody></table></div>
-</section>
-
-<section id="schema-predict">
-  <h3>predict.json</h3>
-  <p>先頭に <code>schema_version</code> を持ちます。項目を足すときは版を上げ、既存の項目名は変えません。読む側は知らない項目を無視してください。</p>
-  <div class="tw"><table><thead><tr><th>項目</th><th>説明</th></tr></thead><tbody>
-    <tr><td class="k">schema_version <span class="rq">必須</span><span class="ty">string</span></td><td>いまは <code>"1.0"</code>。</td></tr>
-    <tr><td class="k">strategy <span class="rq">必須</span><span class="ty">string</span></td><td>パターン名。erume はこれで画像テンプレートを選ぶ。</td></tr>
-    <tr><td class="k">target_date <span class="rq">必須</span><span class="ty">YYYY-MM-DD</span></td><td>予想する日。</td></tr>
-    <tr><td class="k">trade_date<span class="ty">YYYY-MM-DD</span></td><td>特徴量に使った相場日。</td></tr>
-    <tr><td class="k">generated_at <span class="rq">必須</span><span class="ty">ISO 8601</span></td><td>+09:00 で書く。</td></tr>
-    <tr><td class="k">rule_version <span class="rq">必須</span><span class="ty">string</span></td><td>例 <code>"v4"</code>。</td></tr>
-    <tr><td class="k">warnings <span class="rq">必須</span><span class="ty">string[]</span></td><td>⚠ の内容。例「適時開示のカバー率 2.7%」。</td></tr>
-    <tr><td class="k">exit_code<span class="ty">integer</span></td><td>この実行の終了コード。</td></tr>
-    <tr><td class="k">stop_high / stop_low <span class="rq">必須</span><span class="ty">Pick[]</span></td><td>S高・S安の予想。順位順。</td></tr>
-    <tr><td class="k">data_quality<span class="ty">object</span></td><td>使ったデータの集まり具合。<code>level</code>（0〜5）・<code>level_text</code>・<code>confidence</code>（信用度 0〜1）・<code>coverage</code>（集まり具合 0〜1）・<code>ready</code>（<code>_READY</code> があったか）・<code>substituted</code>（代用した論理名）・<code>items</code>（足りない・代用した入力ごとの <code>label</code>・<code>status</code>・<code>reason</code>・<code>how</code>・<code>site</code>・<code>url</code>・<code>file</code>）。<a href="#readiness">意味</a>。</td></tr>
-  </tbody></table></div>
-  <p><b>Pick オブジェクト</b>（すべて必須）</p>
-  <div class="tw"><table><thead><tr><th>項目</th><th>型</th><th>説明</th></tr></thead><tbody>
-    <tr><td class="k">rank</td><td class="k">integer</td><td>1 から。</td></tr>
-    <tr><td class="k">code</td><td class="k">string</td><td>証券コード。<code>285A</code> のような英字入りがあるので必ず文字列。</td></tr>
-    <tr><td class="k">name</td><td class="k">string</td><td>銘柄名。参考の行は末尾に「（参考）」。</td></tr>
-    <tr><td class="k">base / stop</td><td class="k">number</td><td>予想する日の基準値段・ストップ値段。</td></tr>
-    <tr><td class="k">pts / pts_value</td><td class="k">number | null</td><td>PTS値段と売買代金（円）。約定なしは null。</td></tr>
-    <tr><td class="k">r</td><td class="k">number</td><td><a href="#calc-r">r 値</a>。予想方向が正。</td></tr>
-    <tr><td class="k">conditions</td><td class="k">string</td><td>例 <code>"①③"</code>、配分なら <code>"②③・配分"</code>。</td></tr>
-    <tr><td class="k">confidence</td><td class="k">enum</td><td><code>◎</code> <code>○</code> <code>△</code> <code>参考</code></td></tr>
-    <tr><td class="k">hit_rate</td><td class="k">number</td><td>到達率見積り 0〜1。</td></tr>
-    <tr><td class="k">material / sector</td><td class="k">string</td><td>材料（無ければ空）と33業種。</td></tr>
-    <tr><td class="k">reference</td><td class="k">boolean</td><td>条件外の数合わせなら true。</td></tr>
-    <tr><td class="k">reason</td><td class="k">string</td><td>定型の理由文。</td></tr>
-  </tbody></table></div>
-  <p>このほか <code>function</code>（関数名列。例 <code>pick_up ①③（v4）</code>）と <code>pts_session</code>（<code>night</code>／<code>day</code>／<code>none</code>。判定に使ったPTS）も載ります。</p>
-  <div class="cb" data-lab="predict.json"><pre>{
+<article class="page" id="predict-json" data-tab="spec" data-title="predict.json" hidden>
+<h1>predict.json</h1>
+<p class="lead">予想20銘柄の機械用のファイルです。形は <code>schemas/predict.schema.json</code> で固定し、書く前にスキーマ検証を通します。</p>
+<h2 id="pj-top">最上位の項目</h2>
+<div class="tw"><table><thead><tr><th>項目</th><th>説明</th></tr></thead><tbody>
+  <tr><td class="k">schema_version<span class="rq">必須</span><span class="ty">string</span></td><td>いまは <code>"1.0"</code>。項目を足すときは版を上げる。</td></tr>
+  <tr><td class="k">strategy<span class="rq">必須</span><span class="ty">string</span></td><td>パターン名。erume はこれで画像テンプレートを選ぶ。</td></tr>
+  <tr><td class="k">target_date<span class="rq">必須</span><span class="ty">YYYY-MM-DD</span></td><td>予想する日 T。</td></tr>
+  <tr><td class="k">trade_date<span class="ty">YYYY-MM-DD</span></td><td>特徴量に使った相場日 D。</td></tr>
+  <tr><td class="k">generated_at<span class="rq">必須</span><span class="ty">ISO 8601</span></td><td>+09:00 で書く。</td></tr>
+  <tr><td class="k">rule_version<span class="rq">必須</span><span class="ty">string</span></td><td>例 <code>"v4"</code>。</td></tr>
+  <tr><td class="k">warnings<span class="rq">必須</span><span class="ty">string[]</span></td><td>⚠ の内容。例「適時開示のカバー率 2.7%」。</td></tr>
+  <tr><td class="k">exit_code<span class="ty">integer</span></td><td>この実行の終了コード（0 か 4）。</td></tr>
+  <tr><td class="k">data_quality<span class="ty">object</span></td><td>使ったデータの集まり具合。<code>level</code>（0〜5）・<code>level_text</code>・<code>confidence</code>（信用度 0〜1）・<code>coverage</code>（集まり具合 0〜1）・<code>ready</code>（<code>_READY</code> があったか）・<code>substituted</code>（代用した論理名）・<code>items</code>（足りない・代用した入力ごとの label・status・reason・how・site・url・file）。<a href="#readiness">意味</a></td></tr>
+  <tr><td class="k">stop_high / stop_low<span class="rq">必須</span><span class="ty">Pick[]</span></td><td>S高・S安の予想。順位順。</td></tr>
+</tbody></table></div>
+<h2 id="pj-pick">Pick オブジェクト</h2>
+<p>次の項目はすべて必須です。</p>
+<div class="tw"><table><thead><tr><th>項目</th><th>型</th><th>説明</th></tr></thead><tbody>
+  <tr><td class="k">rank</td><td class="k">integer</td><td>1 から。</td></tr>
+  <tr><td class="k">code</td><td class="k">string</td><td>証券コード。<code>285A</code> のような英字入りがあるので必ず文字列。</td></tr>
+  <tr><td class="k">name</td><td class="k">string</td><td>銘柄名。参考の行は末尾に「（参考）」。</td></tr>
+  <tr><td class="k">base / stop</td><td class="k">number</td><td>予想する日の基準値段とストップ値段。</td></tr>
+  <tr><td class="k">pts / pts_value</td><td class="k">number | null</td><td>PTS値段と売買代金（円）。約定なしは null。</td></tr>
+  <tr><td class="k">r</td><td class="k">number</td><td><a href="#calc-r">r 値</a>。予想方向が正。</td></tr>
+  <tr><td class="k">conditions</td><td class="k">string</td><td>例 <code>"①③"</code>、配分なら <code>"②・配分"</code>。</td></tr>
+  <tr><td class="k">confidence</td><td class="k">enum</td><td><code>◎</code> <code>○</code> <code>△</code> <code>参考</code></td></tr>
+  <tr><td class="k">hit_rate</td><td class="k">number</td><td>到達率見積り（0〜1）。</td></tr>
+  <tr><td class="k">material / sector</td><td class="k">string</td><td>材料（無ければ空）と33業種。</td></tr>
+  <tr><td class="k">reference</td><td class="k">boolean</td><td>条件外の数合わせなら true。</td></tr>
+  <tr><td class="k">reason</td><td class="k">string</td><td>定型の理由文。</td></tr>
+</tbody></table></div>
+<p>このほか、実際の出力には <code>function</code>（関数名列。例 <code>pick_up ①③（v4）</code>）と <code>pts_session</code>（判定に使った PTS。<code>night</code>／<code>day</code>／<code>none</code>）も載ります。</p>
+<h2 id="pj-example">例</h2>
+<div class="cb" data-lab="predict.json"><pre>{
   <span class="c-s">"schema_version"</span>: <span class="c-s">"1.0"</span>,
   <span class="c-s">"strategy"</span>: <span class="c-s">"stop_next_day"</span>,
   <span class="c-s">"target_date"</span>: <span class="c-s">"2026-12-08"</span>,
-  <span class="c-s">"generated_at"</span>: <span class="c-s">"2026-12-08T02:10:00+09:00"</span>,
+  <span class="c-s">"trade_date"</span>: <span class="c-s">"2026-12-07"</span>,
+  <span class="c-s">"generated_at"</span>: <span class="c-s">"2026-12-08T06:02:10+09:00"</span>,
   <span class="c-s">"rule_version"</span>: <span class="c-s">"v4"</span>,
   <span class="c-s">"warnings"</span>: [<span class="c-s">"適時開示のカバー率 2.7%"</span>],
+  <span class="c-s">"exit_code"</span>: <span class="c-n">0</span>,
   <span class="c-s">"stop_high"</span>: [
     {<span class="c-s">"rank"</span>: <span class="c-n">1</span>, <span class="c-s">"code"</span>: <span class="c-s">"1887"</span>, <span class="c-s">"name"</span>: <span class="c-s">"日本国土開発"</span>, <span class="c-s">"base"</span>: <span class="c-n">498</span>, <span class="c-s">"stop"</span>: <span class="c-n">578</span>,
      <span class="c-s">"pts"</span>: <span class="c-n">578</span>, <span class="c-s">"pts_value"</span>: <span class="c-n">15200000</span>, <span class="c-s">"r"</span>: <span class="c-n">1.0</span>, <span class="c-s">"conditions"</span>: <span class="c-s">"①③"</span>,
-     <span class="c-s">"confidence"</span>: <span class="c-s">"◎"</span>, <span class="c-s">"hit_rate"</span>: <span class="c-n">0.68</span>, <span class="c-s">"material"</span>: <span class="c-s">""</span>, <span class="c-s">"sector"</span>: <span class="c-s">"建設業"</span>,
-     <span class="c-s">"reference"</span>: <span class="c-n">false</span>, <span class="c-s">"reason"</span>: <span class="c-s">"【個別要因】①③。r=+1.000、PTS 578円（代金1,520万円）"</span>}
+     <span class="c-s">"confidence"</span>: <span class="c-s">"◎"</span>, <span class="c-s">"hit_rate"</span>: <span class="c-n">0.736</span>, <span class="c-s">"material"</span>: <span class="c-s">""</span>, <span class="c-s">"sector"</span>: <span class="c-s">"建設業"</span>,
+     <span class="c-s">"reference"</span>: <span class="c-n">false</span>, <span class="c-s">"reason"</span>: <span class="c-s">"【個別要因】①③。r=+1.000、PTS 578円（代金1,520万円）"</span>,
+     <span class="c-s">"function"</span>: <span class="c-s">"pick_up ①③（v4）"</span>, <span class="c-s">"pts_session"</span>: <span class="c-s">"night"</span>}
   ],
   <span class="c-s">"stop_low"</span>: []
 }</pre></div>
-  <p style="font-size:13px;color:var(--mute)">値は設計書 11.2 の例です。</p>
-</section>
+<p class="upd" style="margin:0">値は説明用の例です（設計書 11.2 の例に、今の到達率表での <code>hit_rate</code> と実際の出力にある項目を足したもの）。</p>
+</article>
 
-<section id="schema-judge">
-  <h3>judge.json</h3>
-  <p>predict.json と同じ形に、各 Pick へ次の項目を足し、全体に <code>summary</code> を加えたものです。</p>
-  <div class="tw"><table><thead><tr><th>項目</th><th>型</th><th>説明</th></tr></thead><tbody>
-    <tr><td class="k">mark</td><td class="k">string</td><td><code>◎</code> <code>☆</code> <code>〇</code> <code>×</code>（値が取れないときは <code>－</code>）。<a href="#calc-label">定義</a></td></tr>
-    <tr><td class="k">return</td><td class="k">number</td><td>騰落率 = 当日終値 ÷ 前日終値 − 1。</td></tr>
-    <tr><td class="k">pnl_100</td><td class="k">number</td><td>100株を前日終値で建て当日終値で決済したときの損益（円）。</td></tr>
-    <tr><td class="k">reached</td><td class="k">boolean</td><td>◎ または ☆ なら true。</td></tr>
-    <tr><td class="k">prev_close / open / high / low / close</td><td class="k">number</td><td>答え合わせの4本値と前日終値。erume が「一時S高（○円）」などを書くのに使う。</td></tr>
-    <tr><td class="k">summary.stop_high / stop_low</td><td class="k">object</td><td><code>n</code>・<code>marks</code>（記号ごとの数）・<code>reach_rate</code>（◎＋☆）・<code>direction_rate</code>（◎☆〇）。</td></tr>
-  </tbody></table></div>
-</section>
+<article class="page" id="judge-json" data-tab="spec" data-title="judge.json" hidden>
+<h1>judge.json</h1>
+<p class="lead">predict.json と同じ形に、各 Pick へ答え合わせの項目を足し、全体に <code>summary</code> を加えたものです。</p>
+<h2 id="jj-fields">足される項目</h2>
+<div class="tw"><table><thead><tr><th>項目</th><th>型</th><th>説明</th></tr></thead><tbody>
+  <tr><td class="k">mark</td><td class="k">string</td><td><code>◎</code> <code>☆</code> <code>〇</code> <code>×</code>。値が取れないときは <code>－</code>。<a href="#labels">定義</a></td></tr>
+  <tr><td class="k">return</td><td class="k">number</td><td>騰落率 = 当日終値 ÷ 前日終値 − 1。</td></tr>
+  <tr><td class="k">pnl_100</td><td class="k">number</td><td>100株を前日終値で建て、当日終値で決済したときの損益（円）。</td></tr>
+  <tr><td class="k">reached</td><td class="k">boolean</td><td>◎ か ☆ なら true。</td></tr>
+  <tr><td class="k">prev_close / open / high / low / close</td><td class="k">number</td><td>答え合わせの4本値と前日終値。erume が「一時S高（○円）」などを書くのに使う。</td></tr>
+  <tr><td class="k">summary.stop_high / stop_low</td><td class="k">object</td><td><code>n</code>・<code>marks</code>（記号ごとの数）・<code>reach_rate</code>（◎＋☆の割合）・<code>direction_rate</code>（◎☆〇の割合）。</td></tr>
+</tbody></table></div>
+<h2 id="jj-example">例</h2>
+<div class="cb" data-lab="judge.json（抜粋）"><pre>{<span class="c-s">"rank"</span>: <span class="c-n">1</span>, <span class="c-s">"code"</span>: <span class="c-s">"1887"</span>, <span class="c-s">"base"</span>: <span class="c-n">498</span>, <span class="c-s">"stop"</span>: <span class="c-n">578</span>, …,
+ <span class="c-s">"prev_close"</span>: <span class="c-n">498</span>, <span class="c-s">"open"</span>: <span class="c-n">540</span>, <span class="c-s">"high"</span>: <span class="c-n">578</span>, <span class="c-s">"low"</span>: <span class="c-n">530</span>, <span class="c-s">"close"</span>: <span class="c-n">578</span>,
+ <span class="c-s">"mark"</span>: <span class="c-s">"◎"</span>, <span class="c-s">"return"</span>: <span class="c-n">0.160643</span>, <span class="c-s">"pnl_100"</span>: <span class="c-n">8000</span>, <span class="c-s">"reached"</span>: <span class="c-n">true</span>}</pre></div>
+<p>終値 578円がストップ値段 578円と一致したので ◎、騰落率は 578 ÷ 498 − 1 = 16.06%、損益は (578 − 498) × 100 = 8,000円です。値は説明用の例です。</p>
+</article>
 
-<section id="schema-status">
-  <h3>status.json</h3>
-  <p>止まったときも必ず書きます。erume はこれを見て配信を止めるか判断できます。</p>
-  <div class="cb" data-lab="status.json（止まったときの例）"><pre>{
+<article class="page" id="status-json" data-tab="spec" data-title="status.json と run.log" hidden>
+<h1>status.json と run.log</h1>
+<p class="lead">止まったときに何が起きたかを残す2つのファイルです。status.json は止まったときも必ず書き、erume はこれを見て配信を止めるか判断できます。</p>
+<h2 id="sj-status">status.json</h2>
+<div class="cb" data-lab="status.json（止まったときの例）"><pre>{
   <span class="c-s">"strategy"</span>: <span class="c-s">"stop_next_day"</span>, <span class="c-s">"kind"</span>: <span class="c-s">"predict"</span>,
   <span class="c-s">"target_date"</span>: <span class="c-s">"2026-12-08"</span>, <span class="c-s">"trade_date"</span>: <span class="c-n">null</span>,
   <span class="c-s">"generated_at"</span>: <span class="c-s">"2026-12-08T06:02:11+09:00"</span>,
@@ -556,250 +1207,347 @@ python -m stoppred calibrate --records tests/fixtures/records/予想記録.csv -
   <span class="c-s">"error"</span>: {<span class="c-s">"exit_code"</span>: <span class="c-n">5</span>, <span class="c-s">"error"</span>: <span class="c-s">"LayoutError"</span>, <span class="c-s">"message"</span>: <span class="c-s">"必須列がありません"</span>,
             <span class="c-s">"logical"</span>: <span class="c-s">"quote_today"</span>, <span class="c-s">"file"</span>: <span class="c-s">"抽出roid君1号_jpxquote_….xlsx"</span>, <span class="c-s">"column"</span>: <span class="c-s">"前日終値"</span>}
 }</pre></div>
-  <p><code>ok</code> は合図（<code>_DONE</code>／<code>_JUDGED</code>）を置いたかどうか。<code>error</code> の <code>logical</code>・<code>file</code>・<code>column</code> が原因の論理名・ファイル・列です。上の値は説明用の例です。</p>
-</section>
+<div class="tw"><table><thead><tr><th>項目</th><th>説明</th></tr></thead><tbody>
+  <tr><td class="k">kind</td><td><code>predict</code> か <code>judge</code>。</td></tr>
+  <tr><td class="k">exit_code</td><td><a href="#exit-codes">終了コード</a>。</td></tr>
+  <tr><td class="k">ok</td><td>合図（<code>_DONE</code>／<code>_JUDGED</code>）を置いたかどうか。</td></tr>
+  <tr><td class="k">files</td><td>書いたファイル。</td></tr>
+  <tr><td class="k">error.logical / file / column</td><td>原因の論理名・ファイル・列。</td></tr>
+  <tr><td class="k">data_quality</td><td>予想のときだけ。level・level_text・coverage・confidence・substituted。</td></tr>
+</tbody></table></div>
+<h2 id="sj-log">run.log の読み方</h2>
+<p>先頭に使ったファイル名・md5・判定した相場日・universe の件数・各ゲートの結果が並び、最後に予想の一覧が続きます。代用したときは「データ: レベル …」の行と <code>substitute:&lt;論理名&gt;</code> のゲートが出ます。</p>
+<div class="tw"><table><thead><tr><th>記号</th><th>意味</th><th>すること</th></tr></thead><tbody>
+  <tr><td class="k">✓</td><td>ゲートを通った</td><td>—</td></tr>
+  <tr><td class="k">⚠</td><td>予想は出ているが精度が下がっている（推奨データの欠け、材料のカバー率不足など）。<code>--strict</code> なら停止</td><td>次の取得で直せるなら直す</td></tr>
+  <tr><td class="k">✗</td><td>止まった原因</td><td>この行のファイルを取り直す</td></tr>
+</tbody></table></div>
+</article>
 
-<section id="log">
-  <h3>run.log の読み方</h3>
-  <p>先頭に使ったファイル名・md5・判定した相場日・universe 件数・各ゲートの結果が並びます。</p>
-  <div class="tw"><table><thead><tr><th>記号</th><th>意味</th></tr></thead><tbody>
-    <tr><td class="k">✓</td><td>ゲートを通った。</td></tr>
-    <tr><td class="k">⚠</td><td>予想は出ているが精度が下がっている（推奨データの欠け、材料カバー率不足など）。<code>--strict</code> なら停止。</td></tr>
-    <tr><td class="k">✗</td><td>止まった原因。この行のファイルを取り直す。</td></tr>
-  </tbody></table></div>
-</section>
+<article class="page" id="calc" data-tab="spec" data-title="銘柄の選び方" hidden>
+<h1>銘柄の選び方</h1>
+<p class="lead">すべての判定は r 値 → 条件①〜④ → 確度 → 到達率見積り の4段で決まります。数字は <code>strategies/stop_next_day.toml</code> にあり、このページの値はその既定値（ルール v4）です。</p>
+<h2 id="calc-universe">対象銘柄</h2>
+<p>東証プライム・スタンダード・グロースの内国普通株だけを見ます。ETF・ETN・REIT・インフラファンド・TPM・外国株・優先出資証券、基準値段100円未満、上場後10営業日以内、当日売買停止中、TOB 発表済みの銘柄は除きます。名証・札証・福証だけに上場している銘柄も対象外です。</p>
+<h2 id="calc-limit">制限値幅とストップ値段</h2>
+<ol>
+  <li>JAX 全銘柄マスター（前営業日の夜に取ったナイト、または朝に取ったデイ）の <code>max_px</code>／<code>min_px</code> を正とします。値幅拡大措置・権利落ち・下限の床打ちが反映済みです。</li>
+  <li>マスターに無い銘柄と過去日のバックテストだけ、東証の制限値幅表で計算します。表は基準値段の高い段まで最後まで持ちます。</li>
+  <li>ストップ安値段の下限は1円です。</li>
+  <li>値幅が東証のちょうど2倍のデータ（Japannext の DAYU グループと「銘柄ディレクトリ_昼」）は使いません。比が 2.0 なら止めます。</li>
+</ol>
+<h2 id="calc-r">r 値</h2>
+<div class="formula">r = (PTS値段 − 基準値段) ÷ |ストップ値段 − 基準値段|</div>
+<ul>
+  <li>予想方向を正にします（S安側は符号を反転）。ストップ値段に届けば r = +1 です。</li>
+  <li>PTS に約定が無い（値段が東証終値と同じ）銘柄は r = 0 です。</li>
+  <li>夜間PTSの売買代金が100万円未満なら夜間PTSは使わず、日中PTSで判定します。その銘柄の到達率見積りは半分にします。</li>
+  <li>値幅の判定は必ず東証の値幅で行います（PTS は東証の値幅の外で約定することがあるため）。</li>
+</ul>
+<p>例: 基準値段 498円、ストップ高 578円の銘柄が夜間PTSで 538円なら、r = (538 − 498) ÷ 80 = 0.50 です。578円なら r = 1.00 です。</p>
+<h2 id="calc-cond">条件①〜④</h2>
+<div class="tw"><table class="stack"><thead><tr><th>条件</th><th>方向</th><th>判定式</th><th>実測の到達率</th></tr></thead><tbody>
+  <tr><td class="k">①</td><td>S高・S安</td><td>r ≥ 0.90 かつ夜間PTS売買代金 ≥ 1,000万円</td><td>①②③ 86.4%、①③ 62.5%</td></tr>
+  <tr><td class="k">②</td><td>S高・S安</td><td>当日が終値ストップ（後場終値＝ストップ値段）かつ r ≥ 0</td><td>②③ 38.3%、② 27.7%</td></tr>
+  <tr><td class="k">③</td><td>S高・S安</td><td>（材料あり、または夜間PTS売買代金 ≥ 1,000万円）かつ r ≥ 0.25</td><td>③ 26.8%</td></tr>
+  <tr><td class="k">④</td><td>S安のみ</td><td>空売り価格規制に抵触（JAX ナイトを優先、JPX の翌日適用も可）かつ r ≥ 0</td><td>④ 3.3%</td></tr>
+</tbody></table></div>
+<p>実運用で足された細則もそのまま使います。v3.2 TOB 発表済みは除外、v3.3 ストップ配分中は条件名に「・配分」を付けて確度◎、v3.4 同じ33業種は各方向3銘柄まで・夜間PTS代金100万円未満は日中PTSで判定、v3.5 基準値段100円未満は除外です。</p>
+<div class="note"><b class="k">注:</b>④は「下がる銘柄」の集まりであって「S安になる銘柄」ではありません。前向きの検証では下落率 83〜85% ですが、終値S安は35銘柄中1件でした。順位は到達率で下に置かれます。</div>
+<h2 id="calc-conf">確度</h2>
+<div class="tw"><table><thead><tr><th>確度</th><th>条件</th><th class="n">到達</th><th class="n">方向</th></tr></thead><tbody>
+  <tr><td>◎ 有力</td><td>①を含む、r ≥ 1.00、または「・配分」</td><td class="n">69.0%</td><td class="n">90.1%</td></tr>
+  <tr><td>○ そこそこ</td><td>②を含む、または r ≥ 0.50</td><td class="n">31.7%</td><td class="n">77.4%</td></tr>
+  <tr><td>△ 可能性あり</td><td>それ以外（④だけなら必ず△）</td><td class="n">11.9%</td><td class="n">72.6%</td></tr>
+  <tr><td>参考</td><td>条件外の数合わせ</td><td class="n">2.4%</td><td class="n">51.8%</td></tr>
+</tbody></table></div>
+<p>この規則で過去の確度を判定し直すと、542件中489件（90%）が一致します。</p>
+<h2 id="calc-rate">到達率見積り</h2>
+<div class="formula">到達率見積り = (組み合わせ別の到達率 + r帯別の到達率) ÷ 2</div>
+<p>組み合わせの実績が10件未満、または表に無ければ r帯別だけを使います。日中PTSだけで判定した行は半分、参考の行は 2.4% です。</p>
+<h3 id="calc-combo">組み合わせ別の到達率</h3>
+<div class="tw"><table><thead><tr><th>条件</th><th class="n">到達率</th><th class="n">件数</th><th style="width:42%"></th></tr></thead><tbody id="combo"></tbody></table></div>
+<h3 id="calc-bands">r帯別の到達率</h3>
+<p>2026-12-09 の較正で、予想記録の条件該当の行だけを数え直した値です。</p>
+<div class="tw"><table><thead><tr><th>r帯</th><th class="n">到達率</th><th class="n">件数</th><th style="width:42%"></th></tr></thead><tbody id="bands"></tbody></table></div>
+<p>例: 条件①③で r = 1.00 なら、(62.5% + 84.7%) ÷ 2 = 73.6% です。</p>
+<h2 id="calc-rank">順位と20銘柄の決め方</h2>
+<ol>
+  <li>到達率見積り＋補助スコアの大きい順に並べます。同点は r、次に PTS売買代金の順です。</li>
+  <li>各方向で上位10を採ります。同じ33業種は各方向3銘柄までで、超えた分は飛ばして次点を繰り上げます。</li>
+  <li>条件該当が10に満たなければ、条件外を r の大きい順に「参考」で補います。銘柄名に「（参考）」、確度に「参考」と書き、終了コードは 4 です。</li>
+</ol>
+<h2 id="calc-reason">理由文</h2>
+<p>理由文は定型文だけで、地合いや外部記事は書きません。</p>
+<div class="cb" data-lab="strategies/stop_next_day.toml の [reason]"><pre>template           = <span class="c-s">"【個別要因】{conditions}。r={r:+.3f}、{pts}{material}"</span>
+reference_template = <span class="c-s">"【参考】条件外。r={r:+.3f}、{pts}{material}"</span>
+pts_template       = <span class="c-s">"PTS {price}円（代金{value}万円）"</span>
+pts_day_template   = <span class="c-s">"日中PTS {price}円（代金{value}万円）"</span>
+no_pts             = <span class="c-s">"PTS約定なし"</span></pre></div>
+<p>例:「【個別要因】①③。r=+1.000、PTS 578円（代金1,520万円）、好材料: 上方修正」</p>
+</article>
 
-<section id="calc-r">
-  <h2>r 値とストップ値段</h2>
-  <p>すべての判定は r 値 → 条件①〜④ → 確度 → 到達率 の4段で決まります。数字はすべて設定ファイルにあり、コードには書いていません。</p>
-  <div class="sig" style="font-size:16px">r = (PTS値段 − 基準値段) ÷ |ストップ値段 − 基準値段|</div>
-  <ul>
-    <li>予想方向を正にします（S安側は符号を反転）。ストップ値段に届けば r = +1。</li>
-    <li>PTS に約定が無い（値段が東証終値と同じ）銘柄は r = 0。</li>
-    <li>夜間PTSの売買代金が100万円未満なら夜間PTSは使わず日中PTSで判定し、到達率見積りを半分にします（<code>[pts] night_value_min_yen</code>）。</li>
-    <li>ストップ値段は JAX 全銘柄マスター（前営業日の夜に取ったナイト、または朝に取ったデイ）の max_px／min_px が正。マスターに無い銘柄だけ東証の制限値幅表で計算し、S安の下限は1円。</li>
-    <li>Japannext の DAYU グループと「銘柄ディレクトリ_昼」は値幅が東証の2倍なので使いません（比が2.0なら止める）。</li>
-  </ul>
-  <p><b>対象銘柄</b> 東証プライム・スタンダード・グロースの内国普通株。ETF・ETN・REIT・インフラ・TPM・外国株・出資証券、基準値段100円未満、上場後10営業日以内、売買停止中、TOB発表済みは除外。</p>
-</section>
+<article class="page" id="labels" data-tab="spec" data-title="正解ラベル" hidden>
+<h1>正解ラベル</h1>
+<p class="lead">答え合わせの記号の定義です。評価はストップ到達率（◎＋☆）が主、方向的中率（◎☆〇）が従です。</p>
+<h2 id="lb-marks">記号</h2>
+<div class="tw"><table><thead><tr><th>記号</th><th>定義</th><th>使う列</th></tr></thead><tbody>
+  <tr><td class="k">◎</td><td>終値がストップ値段（S高引け・S安引け）。ストップ配分も含む</td><td>後場終値</td></tr>
+  <tr><td class="k">☆</td><td>ザラ場で一度ストップ値段に触れたが、終値は届かず</td><td>高値（S安は安値）</td></tr>
+  <tr><td class="k">〇</td><td>ストップには届かないが方向は当たり（騰落率が予想方向）</td><td>終値</td></tr>
+  <tr><td class="k">×</td><td>方向が外れ</td><td>終値</td></tr>
+  <tr><td class="k">－</td><td>値が取れない</td><td>—</td></tr>
+</tbody></table></div>
+<h2 id="lb-calc">数字の定義</h2>
+<ul>
+  <li>騰落率 = 当日終値 ÷ 前日終値 − 1。</li>
+  <li>シミュレーションは100株を前日終値で建て、当日終値で決済します（<code>[judge] lot = 100</code>）。</li>
+  <li>終値・高値・安値とストップ値段の一致は、差が <code>[judge] stop_tolerance</code>（0.001円）以内で判定します。</li>
+  <li>予想記録シートは 〇×、提供スペースだけ ◎☆〇× で書きます。</li>
+</ul>
+<h2 id="lb-history">結果の蓄積</h2>
+<p>judge の結果は <code>data/history/&lt;strategy&gt;/records.csv</code> に追記され（同じ日・方向・コードは上書き）、calibrate の材料になります。検証は必ず「前日の情報 → 翌日の結果」で行い、同じ日の値と比べることはしません。</p>
+</article>
 
-<section id="calc-cond">
-  <h3>条件 ①〜④（v4）</h3>
-  <div class="tw"><table class="stack"><thead><tr><th>条件</th><th>方向</th><th>判定式</th><th>実測到達率</th></tr></thead><tbody>
-    <tr><td class="k">①</td><td>S高/S安</td><td>r ≥ 0.90 かつ 夜間PTS売買代金 ≥ 1,000万円</td><td>①②③ 86.4%、①③ 62.5%</td></tr>
-    <tr><td class="k">②</td><td>S高/S安</td><td>当日が終値ストップ かつ r ≥ 0</td><td>②③ 38.3%、② 27.7%</td></tr>
-    <tr><td class="k">③</td><td>S高/S安</td><td>（材料あり または 夜間PTS売買代金 ≥ 1,000万円）かつ r ≥ 0.25</td><td>③ 26.8%</td></tr>
-    <tr><td class="k">④</td><td>S安のみ</td><td>空売り価格規制に抵触（JAXナイト優先）かつ r ≥ 0</td><td>④ 3.3%</td></tr>
-  </tbody></table></div>
-  <p>ストップ配分中の銘柄は条件名に「・配分」を付け、確度を◎にします。④は「下がる」の母集団であって「S安になる」ではないので、順位は到達率で下に置かれます。実測は予想記録680件（2026-10-08〜12-04）の ◎＋☆ です。</p>
-</section>
+<article class="page" id="rules" data-tab="spec" data-title="データの扱い" hidden>
+<h1>データの扱い</h1>
+<p class="lead">データは「どの日付・どの市場の値か」を確かめられたものだけを使います。過去の取得で起きた取り違えを、すべて次のルールにしています。</p>
+<ol>
+  <li><b>日付は必ずファイルの中身で確かめる。</b>ファイル名の日付は取得日であって相場の日付ではありません。当日データの「前日終値」と翌日マスターの <code>base_px</code> の一致率が50%未満なら別営業日とみなします。</li>
+  <li><b>価格の市場を固定する。</b>基準値段は JAX マスター（東証終値）、当日の確定値は JPX株価、夜間は Japannext。ODX・JSDA・pts_全銘柄 の値は r に使いません（同じ銘柄で4通りの値が出た日がありました）。</li>
+  <li><b>証券コードは文字列で扱う。</b>285A・657A のような英字入りがあるので数値にしません。5桁表記（権利落ファイル）は末尾の0を落として4桁に直します。</li>
+  <li><b>壊れた表は読まない。</b>コードが既知のマスターに9割以上存在しない表は捨てます（売買代金ランキングのコード列に現在値や代金が入る不具合が3回続いたため）。</li>
+  <li><b>重複は md5 で落とす。</b>同じ内容のファイルは1本だけ読みます。</li>
+  <li><b>空売り規制は JAX ナイトを主にする。</b>JPX の翌日適用リストに無い夜間の抵触がありました。</li>
+  <li><b>同じ日で測らない。</b>空売り規制の抵触は当日の大きな下落で起きるので、同じ日の r と比べると見かけの効果が出ます。検証は必ず「前日の情報 → 翌日の結果」です。</li>
+  <li><b>条件④は「下がる」の集まりで、「S安になる」ではない。</b>順位は到達率で下に置きます。</li>
+  <li><b>使わないデータを決めておく。</b><a href="#in-unused">使わないデータ</a> を参照。</li>
+  <li><b>材料は分類コードとキーワード辞書で判定する。</b>好材料は上方修正・増配・自社株買い・TOB・業務提携・受注・子会社化・株式分割、悪材料は下方修正・減配・新株予約権・第三者割当・減損・監理銘柄指定。前営業日 15:00〜当日 8:00 の開示が対象で、ETF の分類は捨てます。</li>
+  <li><b>理由文は定型文だけ。</b><a href="#calc-reason">理由文</a> を参照。</li>
+</ol>
+</article>
 
-<section id="calc-conf">
-  <h3>確度</h3>
-  <div class="tw"><table><thead><tr><th>確度</th><th>条件</th><th>到達</th><th>方向</th></tr></thead><tbody>
-    <tr><td class="k">◎ 有力</td><td>①を含む、r ≥ 1.00、または「・配分」</td><td class="n">69.0%</td><td class="n">90.1%</td></tr>
-    <tr><td class="k">○ そこそこ</td><td>②を含む、または r ≥ 0.50</td><td class="n">31.7%</td><td class="n">77.4%</td></tr>
-    <tr><td class="k">△ 可能性あり</td><td>それ以外（④のみは必ず△）</td><td class="n">11.9%</td><td class="n">72.6%</td></tr>
-    <tr><td class="k">参考</td><td>条件外の数合わせ</td><td class="n">2.4%</td><td class="n">51.8%</td></tr>
-  </tbody></table></div>
-</section>
+<article class="page" id="errors" data-tab="spec" data-title="エラーとチェック" hidden>
+<h1>エラーとチェック</h1>
+<p class="lead">実データで起きたことを元にした想定エラーの一覧と、読み込み時のレイアウト検査です。どの対策も「止める」「警告して代わりを使う」「黙って直す」のどれかで、必ずログに残します。</p>
+<h2 id="errors-list">想定エラー E01〜E21</h2>
+<div class="tw"><table class="stack"><thead><tr><th>#</th><th>想定エラー</th><th>対策</th><th>動き</th></tr></thead><tbody id="elist"></tbody></table></div>
+<h2 id="errors-layout">読み込み時のチェック L1〜L7</h2>
+<p>入力ファイルは列の位置ではなく、列の名前と値の中身で確かめてから使います（<code>core/layout.py</code>）。</p>
+<div class="tw"><table class="stack"><thead><tr><th>#</th><th>チェック</th><th>防ぐもの</th><th>外れたとき</th></tr></thead><tbody id="llist"></tbody></table></div>
+<h2 id="errors-stop">止まったときの動き</h2>
+<ul>
+  <li>必須データが L2〜L6 で外れたら、<code>_DONE</code> を置かずに終了コード 5 で止まり、status.json に原因の列名とファイル名を書きます。erume は配信しません。</li>
+  <li>推奨データが外れたら、そのデータを使わずに予想を続け、出力の <code>warnings</code> に書きます。</li>
+  <li>自動で「推測して読む」ことはしません。列の対応を直すのは、人が <code>config/layouts/*.toml</code> に別名を足す作業だけです。</li>
+  <li><code>tests/fixtures/layouts/</code> の崩れた見本（列の入れ替え・列名変更・空行・ヘッダ2行・コード列に株価）で、すべて正しく止まることをテストしています。</li>
+</ul>
+</article>
 
-<section id="calc-rate">
-  <h3>到達率と順位</h3>
-  <div class="sig">到達率見積り = (組み合わせ別到達率 + r帯別到達率) ÷ 2</div>
-  <p>組み合わせの実績が10件未満、または表に無ければ r帯だけを使います。日中PTSだけで判定した行は半分、参考の行は 2.4% です。r帯の値は 2026-12-09 の較正（予想記録の条件該当の行だけで集計、R 承認）で入れたものです。</p>
-  <div class="tw"><table><thead><tr><th>r帯</th><th>到達率</th><th style="width:45%"></th></tr></thead><tbody id="bands"></tbody></table></div>
-  <ol>
-    <li>到達率見積り＋補助スコアの降順。同点は r、次に PTS売買代金。</li>
-    <li>各方向で上位10。同じ33業種は各方向3銘柄まで（超えた分は飛ばして繰り上げ）。</li>
-    <li>条件該当が10未満なら、条件外を r の大きい順に「参考」で補う。銘柄名に「（参考）」、確度に「参考」。このとき終了コード4。</li>
-  </ol>
-  <p>理由文は定型文だけです。例「【個別要因】①③。r=+1.000、PTS 578円（代金1,520万円）、好材料: 上方修正」。地合いや外部記事は書きません。</p>
-</section>
+<article class="page" id="exit-codes" data-tab="spec" data-title="終了コード" hidden>
+<h1>終了コード</h1>
+<p class="lead">predict と judge の終了コードです。同じ値を status.json の <code>exit_code</code> にも書きます。</p>
+<div class="tw"><table class="stack"><thead><tr><th>コード</th><th>意味</th><th>_DONE</th><th>対応</th></tr></thead><tbody>
+  <tr><td><span class="ex g">0</span></td><td>正常</td><td>置く</td><td>—</td></tr>
+  <tr><td><span class="ex r">1</span></td><td>必須ファイルが無い・壊れている・<code>_READY</code> が無い（前営業日の夜間PTSがまだ出ていない日など。想定外のエラーも）</td><td>置かない</td><td>ログの ✗ 行のファイルを取り直す</td></tr>
+  <tr><td><span class="ex r">2</span></td><td>日付照合に失敗（別営業日のデータ。夜間・日中PTSのファイル名の日付が前営業日でないときも）</td><td>置かない</td><td>正しい日のファイルに差し替える</td></tr>
+  <tr><td><span class="ex y">3</span></td><td>休場日</td><td>置かない</td><td>何もしなくてよい</td></tr>
+  <tr><td><span class="ex y">4</span></td><td>条件該当が10未満（参考で補った20銘柄は出ている）</td><td>置く</td><td>参考の行を確かめ、必要なら手で差し替える</td></tr>
+  <tr><td><span class="ex r">5</span></td><td>入力のレイアウト不一致</td><td>置かない</td><td>status.json の列名とファイル名を見て <code>config/layouts/</code> に別名を足す</td></tr>
+</tbody></table></div>
+<p>終了コード 4 で <code>_DONE</code> を置くかは <code>config/outputs.toml</code> の <code>done_on_few_candidates</code> で変えられます。<code>--strict</code> を付けると、警告も停止扱いになります。<code>--allow-missing</code> を付けると、当日の終値の元がどれも無いとき以外は 1・2・5 で止まらずに代用します。</p>
+<h2 id="ex-other">ほかのコマンドの終了コード</h2>
+<div class="tw"><table class="stack"><thead><tr><th>コマンド</th><th>終了コード</th></tr></thead><tbody>
+  <tr><td class="k">collect</td><td><span class="ex g">0</span> 正常、<span class="ex r">1</span> 必要な取得が無いなど</td></tr>
+  <tr><td class="k">readiness</td><td><span class="ex g">0</span> そのまま予想できる、<span class="ex y">4</span> 代用すれば予想できる、<span class="ex r">1</span> 予想できない</td></tr>
+  <tr><td class="k">check-layout</td><td><span class="ex g">0</span> 問題なし、<span class="ex r">5</span> レイアウト不一致</td></tr>
+  <tr><td class="k">calendar --check</td><td><span class="ex g">0</span> 食い違いなし、<span class="ex r">1</span> 足りない日がある</td></tr>
+  <tr><td class="k">setup</td><td><span class="ex g">0</span> 完了、<span class="ex r">1</span> ✗ が1つでもある</td></tr>
+  <tr><td class="k">backtest</td><td>常に <span class="ex g">0</span></td></tr>
+</tbody></table></div>
+</article>
 
-<section id="calc-label">
-  <h3>正解ラベル</h3>
-  <div class="tw"><table><thead><tr><th>記号</th><th>定義</th><th>使う列</th></tr></thead><tbody>
-    <tr><td class="k">◎</td><td>終値がストップ値段（S高引け／S安引け）。配分も含む</td><td>後場終値</td></tr>
-    <tr><td class="k">☆</td><td>ザラ場で一度ストップ値段に触れたが終値は届かず</td><td>高値（S安は安値）</td></tr>
-    <tr><td class="k">〇</td><td>ストップには届かないが方向は当たり</td><td>終値</td></tr>
-    <tr><td class="k">×</td><td>方向が外れ</td><td>終値</td></tr>
-  </tbody></table></div>
-  <p>評価はストップ到達率（◎＋☆）が主、方向的中率が従。終値とストップ値段の一致は <code>[judge] stop_tolerance</code>（0.001円）以内で判定します。</p>
-</section>
+<!-- ============ サポート ============ -->
+<article class="page" id="troubleshoot" data-tab="support" data-title="止まったときの対処" hidden>
+<h1>止まったときの対処</h1>
+<p class="lead">predict や judge が止まった、または予想の中身がおかしいときに見る順番です。</p>
+<h2 id="ts-where">まず見る場所</h2>
+<ol>
+  <li><a href="#doctor">運用チェック</a>（メイン画面の「保守」か <code>python -m stoppred doctor</code>）: どの日のどこで止まったか（抽出ロイド君・仲良し君・erume への知らせ）と対応。</li>
+  <li><code>out/daily.log</code>: 自動実行の結果と終了コード。</li>
+  <li><code>out/&lt;日付&gt;/stop_next_day/status.json</code>: 終了コードと、原因の論理名・ファイル・列。</li>
+  <li><code>out/&lt;日付&gt;/stop_next_day/run.log</code>: ✗ の行が止まった原因、⚠ の行が精度を下げているもの。</li>
+  <li><code>data/raw/&lt;日付&gt;/collect.json</code>: どの取得記録のどのファイルを集めたか。</li>
+</ol>
+<p>メイン画面なら、左の日付一覧の ✗ と右上のカードに、止まった理由と対応が出ます。</p>
+<h2 id="ts-cases">よくある止まり方</h2>
+<div class="tw"><table class="stack"><thead><tr><th>症状</th><th>原因</th><th>すること</th></tr></thead><tbody>
+  <tr><td>終了コード 1、✗ が夜間PTS</td><td>6:00 の時点で前営業日の夜間PTSがまだ出ていない</td><td>出たあとに collect と predict をやり直す。待てないなら <code>--allow-missing</code> で代用して出す（<a href="#rd-substitute">代わりの一覧</a>）</td></tr>
+  <tr><td>終了コード 1、<code>_READY</code> が無い</td><td>「予想直前」の取得記録が無い、または 30 分待っても終わらない</td><td>抽出ロイド君の取得を確かめる。手で置くなら最後に <code>_READY</code></td></tr>
+  <tr><td>終了コード 2</td><td>別の営業日のファイル。PTS のファイル名の日付が前営業日でない</td><td>正しい日のファイルに差し替える</td></tr>
+  <tr><td>終了コード 4</td><td>条件該当が10未満で参考を補った</td><td>参考の行を確かめる。配信はされる</td></tr>
+  <tr><td>終了コード 5</td><td>抽出ロイド君の列名や見出しが変わった</td><td><a href="#cli-check-layout">check-layout</a> で差分を見て、<code>config/layouts/</code> に別名を足す</td></tr>
+  <tr><td>⚠ 適時開示のカバー率</td><td>相場日の TDnet 一覧が無い</td><td>次の取得に <code>tdnet_YYYYMMDD.csv</code> が入っているか確かめる</td></tr>
+  <tr><td>judge が4本値を待ちきれない</td><td>4本値の保存が 21:30 より後まで続いた</td><td>そろったあとに collect --for judge と judge を手で流す</td></tr>
+  <tr><td>「アクセスが拒否されました」</td><td>predict.xlsx・入力ファイル・holidays.csv を Excel で開いたまま</td><td>Excel を閉じてやり直す</td></tr>
+  <tr><td>メイン画面が開かない</td><td>原因は <code>out/gui_error.log</code></td><td>中身を見る。先に setup を1回流しているか確かめる</td></tr>
+  <tr><td>setup に ✗ が出る</td><td>原因は画面と <code>out/setup.log</code></td><td>✗ の行を直して setup をもう一度（何度流してもよい）</td></tr>
+</tbody></table></div>
+<h2 id="ts-manual">手でやり直す</h2>
+<div class="cb" data-lab="shell"><pre><span class="c-c"># 朝の予想をやり直す（手で置いたフォルダを collect で作り直すときは --force）</span>
+python -m stoppred collect --date 2026-12-08
+python -m stoppred predict --date 2026-12-08
 
-<section id="conf-strategy">
-  <h2>stop_next_day.toml</h2>
-  <div class="sig"><span class="badge file">TOML</span>strategies/stop_next_day.toml</div>
-  <p>判定の閾値はすべてここです。起動時に範囲チェックされます。</p>
-  <div class="tw"><table class="stack"><thead><tr><th>テーブル</th><th>主なキー（既定値）</th><th>意味</th></tr></thead><tbody>
-    <tr><td class="k">（先頭）</td><td><code>n = 10</code>・<code>rule_version = "v4"</code>・<code>function_name</code></td><td>銘柄数・版・Excel の「関数名」列</td></tr>
-    <tr><td class="k">[universe]</td><td><code>markets_include</code>・<code>min_base_px = 100</code>・<code>ipo_business_days = 10</code>・<code>exclude_tob</code></td><td>対象銘柄（A が読む）</td></tr>
-    <tr><td class="k">[pts]</td><td><code>night_value_min_yen = 1000000</code></td><td>夜間PTSを使う売買代金の下限</td></tr>
-    <tr><td class="k">[conditions]</td><td><code>c1_r_min = 0.90</code>・<code>c1_night_value_min_yen = 10000000</code>・<code>c3_r_min = 0.25</code>・<code>c3_material = "any"</code>・<code>c4_directions = ["down"]</code>・<code>allocation_suffix</code></td><td>条件①〜④</td></tr>
-    <tr><td class="k">[confidence]</td><td><code>top_r_min = 1.00</code>・<code>mid_r_min = 0.50</code></td><td>◎・○の r の境目</td></tr>
-    <tr><td class="k">[hit_rate]</td><td><code>combo_min_n = 10</code>・<code>day_pts_factor = 0.5</code>・<code>reference_rate = 0.024</code>、<code>[hit_rate.combo]</code>・<code>[[hit_rate.r_bands]]</code></td><td>到達率表（calibrate の更新案はここに反映する）</td></tr>
-    <tr><td class="k">[ranking]</td><td><code>sector_cap = 3</code>・<code>fill_reference = true</code></td><td>業種上限と参考の補充</td></tr>
-    <tr><td class="k">[scorers]</td><td>4つとも <code>0.0</code></td><td>補助スコアの加点幅。0 は無効</td></tr>
-    <tr><td class="k">[judge]</td><td><code>stop_tolerance = 0.001</code>・<code>lot = 100</code></td><td>答え合わせ</td></tr>
-    <tr><td class="k">[reason]</td><td><code>template</code>・<code>reference_template</code>・<code>pts_template</code></td><td>理由文の形</td></tr>
-  </tbody></table></div>
-</section>
+<span class="c-c"># 夜の答え合わせをやり直す</span>
+python -m stoppred collect --for judge --date 2026-12-08
+python -m stoppred judge --date 2026-12-08</pre></div>
+</article>
 
-<section id="conf-outputs">
-  <h3>outputs.toml</h3>
-  <div class="sig"><span class="badge file">TOML</span>config/outputs.toml</div>
-  <div class="tw"><table class="stack"><thead><tr><th>テーブル</th><th>意味</th></tr></thead><tbody>
-    <tr><td class="k">[predict] / [judge]</td><td><code>formats = ["json","xlsx","log","status"]</code>（status は必ず最後）。<code>done_on_few_candidates = true</code> で終了コード4でも <code>_DONE</code> を置く</td></tr>
-    <tr><td class="k">[files]</td><td>出力ファイル名と合図の名前</td></tr>
-    <tr><td class="k">[json]</td><td>スキーマの場所・<code>schema_version</code>・タイムゾーン</td></tr>
-    <tr><td class="k">[columns] / [judge_columns]</td><td>Excel の列見出し（内部名 → 表示名）と並び</td></tr>
-    <tr><td class="k">[labels]</td><td>方向の表示（S高／S安）</td></tr>
-  </tbody></table></div>
-</section>
+<article class="page" id="known-issues" data-tab="support" data-title="既知の課題" hidden>
+<h1>既知の課題</h1>
+<p class="lead">2026-12-11 時点で分かっている、運用上の注意と確認待ちのことです。実際に何時に何が入ったかは <code>docs/データ棚卸し_2026-12-08.md</code>（最後の章が最新）に記録しています。</p>
+<h2 id="ki-pts">前営業日の夜間PTSが朝に出ているか分からない</h2>
+<p>12/08 夜の夜間PTSは 12/09 0:30 の取得には無く、次の 18:47 の取得にありました。12/09 夜の分も 12/10 2:19 の取得には無く、18:58 と 21:06 の取得にありました。その間は取得していないので、朝6時に出ているかはまだ確かめられていません。抽出ロイド君は 6:15 まで待ってあきらめ、出ていなければ predict は終了コード 1 で止まります（<code>--allow-missing</code> なら日中PTSで判定して出します）。毎朝の自動実行が始まったら、<a href="#doctor">運用チェック</a> の「夜間PTS（…夜の分）」の時刻で、何時に取れたかが日ごとに分かります。</p>
+<h2 id="ki-judge">4本値がそろう時刻が日によって違う</h2>
+<p>12/09 分の4本値の JSON（<code>JPX株価_&lt;コード&gt;.json</code>）は 21:00 ごろから翌 0:34 ごろまで約3時間半かけて1銘柄ずつ保存され、xlsx のまとめは翌 0:31 でした。12/10 分は 16〜18時台に4,496本が保存され、xlsx のまとめも 16:53〜18:48 で、19:00 の前にそろいました。自動実行の judge は 19:00 から最大200分（22:20 まで。erume の夜の配信が 22:30 まで待つのに間に合う最後）待つので、12/09 と同じ時刻だと間に合いません。日ごとの入り終わりの時刻は <a href="#doctor">運用チェック</a> で分かります。</p>
+<h2 id="ki-jpxdetail">jpxdetail が毎日の取得に入っていない</h2>
+<p>適時開示の <code>抽出roid君1号_jpxdetail_*.xlsx</code> は 12/10 の取得にもありません（12/08 1:31 に単独で取った1,659銘柄分のブックが1本あるだけ）。材料は TDnet の一覧で見ていて、相場日の一覧があれば欠けていない扱いです。</p>
+<h2 id="ki-draft">まだ仮のもの</h2>
+<ul>
+  <li><code>hold_1week</code> と <code>long_term</code> は <code>v0-draft</code> で、閾値は検証前の仮置きです。long_term は TDnet の台帳が1年分たまるまで、上方修正・還元の点数が少なめに出ます。</li>
+  <li>補助スコア4つの加点幅はすべて 0（無効）です。バックテストで決めてから有効にします。</li>
+  <li>信用度の掛け率は、全部そろっている7日分だけで測った値です。データが増えたら測り直します。</li>
+</ul>
+</article>
 
-<section id="conf-other">
-  <h3>その他の設定</h3>
-  <div class="tw"><table class="stack"><thead><tr><th>ファイル</th><th>中身</th></tr></thead><tbody>
-    <tr><td class="k">config/features.toml</td><td>入力側の閾値。照合ゲート（<code>date_match_min = 0.50</code>）、材料の時間帯（前営業日15:00〜当日8:00）、カバー率など</td></tr>
-    <tr><td class="k">config/collect.toml</td><td>collect の設定。抽出ロイド君の output の場所（<code>extractor_out</code>。<code>collect.local.toml</code> があればそちらが優先）、使う取得の時間帯（15:30〜8:30）、必須モード、ナイトを固定する時間帯</td></tr>
-    <tr><td class="k">config/sources.toml</td><td>論理名（quote_today・limit_master・pts_night など）ごとのファイル名パターン</td></tr>
-    <tr><td class="k">config/source_info.toml</td><td>論理名ごとの取得元（サイト名・URL・ファイル名・いつ出るか）・無いときの扱い・集まり具合の重み（<code>weight</code>）・信用度の掛け率（<code>keep</code>）。メイン画面と <code>data_quality</code> に使い、予想の判定には使わない</td></tr>
-    <tr><td class="k">config/layouts/*.toml</td><td>列名の別名。レイアウトが変わったらここに足す</td></tr>
-    <tr><td class="k">config/material_keywords.toml</td><td>好材料・悪材料のキーワード辞書</td></tr>
-    <tr><td class="k">config/holidays.csv</td><td>東証休場日（平日分、今年と来年）。<code>calendar</code> が作る。UTF-8 BOM付きなので Excel で開いても化けない。臨時休場は手で足してよい</td></tr>
-    <tr><td class="k">config/setup.toml</td><td>一括セットアップの設定。自動実行の時刻（予想 06:00・答え合わせ 19:00・較正 土曜 09:00）、スリープ解除、休場日を何年先まで、抽出ロイド君を探す場所、デスクトップのショートカットと終わったあとメイン画面を開くか（<code>[gui]</code>）</td></tr>
-    <tr><td class="k">config/collect.local.toml</td><td>この PC だけの上書き（setup が見つけた抽出ロイド君の場所）。git に入れない</td></tr>
-    <tr><td class="k">config/gui.toml</td><td>メイン画面の設定。「画像」タブで見るフォルダ（<code>image_dirs</code>、既定は空）、「足りなくても代用して予想する」の最初の状態（<code>allow_missing</code>、既定 true）。無くても動く</td></tr>
-  </tbody></table></div>
-</section>
-
-<section id="plugins">
-  <h2>プラグイン（補助スコア）</h2>
-  <div class="sig"><span class="badge py">PY</span>plugins/&lt;名前&gt;.py · score(row, direction, params) → float</div>
-  <p>到達率見積りに加点するだけで、単独では銘柄を選びません。加点 = <code>score(...)</code> × <code>[scorers]</code> の加点幅。例外を出したらその銘柄の加点は0になり、警告に残ります（予想は止まらない）。</p>
-  <div class="tw"><table><thead><tr><th>引数</th><th>説明</th></tr></thead><tbody>
-    <tr><td class="k">row</td><td>候補の1行（特徴量の列＋r・conditions など）。</td></tr>
-    <tr><td class="k">direction</td><td><code>"up"</code>（S高）か <code>"down"</code>（S安）。</td></tr>
-    <tr><td class="k">params</td><td><code>[scorer_params.&lt;名前&gt;]</code> の中身。</td></tr>
-  </tbody></table></div>
-  <div class="tw"><table class="stack"><thead><tr><th>ファイル</th><th>設計書</th><th>内容</th></tr></thead><tbody>
-    <tr><td class="k">sector_strength.py</td><td>新A 業種</td><td>33業種の前日比率の上位 top_n（S安は下位）に入れば 1</td></tr>
-    <tr><td class="k">short_squeeze.py</td><td>新C 取組比率</td><td>取組比率 ≥ ratio_min かつ 売残前日比 &gt; short_change_min なら S高に 1</td></tr>
-    <tr><td class="k">lending_restricted.py</td><td>新D 貸株枯渇</td><td>日証金の貸借申込制限があれば S高に 1</td></tr>
-    <tr><td class="k">prev_stop_follow.py</td><td>新E 前日S高</td><td>前日終値S高 → S高に follow、ザラ場タッチだけ → S安に fade</td></tr>
-  </tbody></table></div>
-  <div class="cb" data-lab="plugins/my_score.py"><pre><span class="c-k">def</span> score(row, direction, params=<span class="c-n">None</span>):
-    <span class="c-k">if</span> direction != <span class="c-s">"up"</span>:
-        <span class="c-k">return</span> <span class="c-n">0.0</span>
-    p = params <span class="c-k">or</span> {}
-    <span class="c-k">return</span> <span class="c-n">1.0</span> <span class="c-k">if</span> row.get(<span class="c-s">"r"</span>, <span class="c-n">0</span>) &gt;= p.get(<span class="c-s">"r_min"</span>, <span class="c-n">0.5</span>) <span class="c-k">else</span> <span class="c-n">0.0</span>
-
-<span class="c-c"># strategies/stop_next_day.toml</span>
-<span class="c-c"># [scorers]</span>
-<span class="c-c"># my_score = 0.05</span>
-<span class="c-c"># [scorer_params.my_score]</span>
-<span class="c-c"># r_min = 0.5</span></pre></div>
-</section>
-
-<section id="strategies">
-  <h3>予想パターンの追加</h3>
-  <p>パターンは <code>strategies/&lt;名前&gt;.toml</code> と、<code>select</code>・<code>score</code>・<code>label</code>・<code>reason</code> の4つの関数で作ります。出力は <code>out/&lt;日付&gt;/&lt;名前&gt;/</code> に出ます。</p>
-  <ol>
-    <li><code>strategies/hold_1week.toml</code> のように項目（name・horizon_days・directions・n・features・label・rank・entry・exit・rule_version）を書く。</li>
-    <li><code>stoppred/strategies/&lt;名前&gt;/</code> に4つの関数を書く。</li>
-    <li><code>python -m stoppred backtest --strategy &lt;名前&gt; --from … --to …</code> で過去日を検証する。</li>
-  </ol>
-  <div class="note"><b>hold_1week</b>1週間保有のパターンは雛形（<code>rule_version = "v0-draft"</code>）です。閾値は検証前の仮置きなので、backtest の結果を見て決め直してください。</div>
-  <div class="note"><b>long_term</b>長期目線（60営業日＝約3か月保有）のパターン。<code>JPX株価_&lt;コード&gt;.json</code> の1年分の日足と投資指標（PER・PBR・ROE・配当）、TDnet を貯めた <code>data/history/long_term/tdnet.csv</code>（上方修正・増配・自己株式取得、XBRL の URL つき）から、割安・勢い・値動きの小ささ・ROE・配当・還元・上方修正の点数を足して10銘柄を出します。閾値は <code>strategies/long_term.toml</code>（v0-draft）。パターンが <code>prepare</code> を持つと、predict は特徴量の表を渡す前にそれを呼びます。</div>
-</section>
-
-<section id="exit">
-  <h2>終了コード</h2>
-  <div class="tw"><table class="stack"><thead><tr><th>コード</th><th>意味</th><th>_DONE</th><th>対応</th></tr></thead><tbody>
-    <tr><td><span class="ex ok">0</span></td><td>正常</td><td>置く</td><td>—</td></tr>
-    <tr><td><span class="ex ng">1</span></td><td>必須ファイルが無い・壊れている・<code>_READY</code> が無い（想定外のエラーも）</td><td>置かない</td><td>ログの ✗ 行のファイルを取り直す</td></tr>
-    <tr><td><span class="ex ng">2</span></td><td>日付照合に失敗（別営業日のデータ）</td><td>置かない</td><td>正しい日のファイルに差し替える</td></tr>
-    <tr><td><span class="ex w">3</span></td><td>休場日</td><td>置かない</td><td>何もしなくてよい</td></tr>
-    <tr><td><span class="ex w">4</span></td><td>条件該当が10未満（参考で補った20銘柄は出ている）</td><td>置く</td><td>参考の行を確認し、必要なら手動で差し替える</td></tr>
-    <tr><td><span class="ex ng">5</span></td><td>入力のレイアウト不一致</td><td>置かない</td><td><code>status.json</code> の列名とファイル名を見て <code>config/layouts/</code> に別名を足す</td></tr>
-  </tbody></table></div>
-  <p>終了コード4で <code>_DONE</code> を置くかは <code>outputs.toml</code> の <code>done_on_few_candidates</code> で変えられます。Python からは <code>stoppred.contracts</code> の <code>EXIT_OK</code>〜<code>EXIT_LAYOUT</code> で参照できます。</p>
-</section>
-
-<section id="auto">
-  <h2>自動実行</h2>
-  <p>抽出ロイド君側は、設定「自動取得と営業日」の <code>trigger_plan</code> に <code>[["05:30", "batch_stop_pre"], ["17:30", "batch_stop"]]</code> を入れて起動しておきます。<code>scripts/</code> に毎日の予想と答え合わせのスクリプトがあります。予想する日は日本時間の今日で、結果と終了コードは <code>out/daily.log</code> に追記されます。</p>
-  <div class="tw"><table class="stack"><thead><tr><th>スクリプト</th><th>いつ</th><th>中身</th></tr></thead><tbody>
-    <tr><td class="k">daily_predict.sh / .bat</td><td>平日 6:00</td><td>休場日カレンダーの確認（<code>calendar --quiet</code>）→ collect（「予想直前」の終わりを最大30分待つ）→ predict</td></tr>
-    <tr><td class="k">daily_judge.sh / .bat</td><td>平日 19:00</td><td>collect --for judge（「大引け後」の jpxquote の終わりを最大150分待つ）→ judge。予想が無いパターンは飛ばす</td></tr>
-    <tr><td class="k">weekly_calibrate.sh / .bat</td><td>土曜 9:00</td><td>calibrate（到達率表の更新案を出すだけ）</td></tr>
-  </tbody></table></div>
-  <p>登録は<a href="#quickstart">一括セットアップ</a>がやります。Windows はタスク スケジューラの「仲良し君 予想」「仲良し君 答え合わせ」「仲良し君 較正」（スリープ中なら起こし、止まっていた時刻の分は次に起動したときに流す）、macOS / Linux は crontab の <code># &gt;&gt;&gt; nakayoshikun</code> の区画です。時刻は <code>config/setup.toml</code> で変え、setup をもう一度実行すると登録し直します。消すときは <code>python -m stoppred setup --unschedule</code>。</p>
-  <p>Windows の <code>.bat</code> は UTF-8・CRLF で、先頭の <code>chcp 65001</code> と <code>PYTHONUTF8=1</code> で日本語とログの文字化けを防いでいます。</p>
-  <div class="tw"><table><thead><tr><th>環境変数</th><th>既定</th><th>説明</th></tr></thead><tbody>
-    <tr><td class="k">STRATEGIES</td><td class="k">stop_next_day hold_1week long_term</td><td>流すパターン（空白区切り）。終了コードは一番大きいもの。</td></tr>
-    <tr><td class="k">WAIT_MIN</td><td class="k">30</td><td>朝の collect と <code>_READY</code> を待つ分数。</td></tr>
-    <tr><td class="k">JUDGE_WAIT_MIN</td><td class="k">150</td><td>夜の collect が jpxquote を待つ分数。</td></tr>
-    <tr><td class="k">COLLECT</td><td class="k">1</td><td>0 にすると collect を飛ばす（手で置く運用。<code>_READY</code> だけ待つ）。</td></tr>
-    <tr><td class="k">ALLOW_MISSING</td><td class="k">0</td><td>1 にすると、必須データが足りなくても代用して予想する（<code>predict --allow-missing</code>）。</td></tr>
-    <tr><td class="k">PYTHON</td><td class="k">.venv の Python</td><td>使う Python（<code>.venv</code> が無ければ <code>python3</code>／Windows は <code>python</code>）。</td></tr>
-  </tbody></table></div>
-  <p>erume 側は朝 6:30 と夜 20:00 に <code>deliver.mjs --from-predictor</code> を流すと、<code>_DONE</code>／<code>_JUDGED</code> を待って予想記録シートと配信画像を作り、7:00／22:00 の配信を登録します（erume の README「仲良し君の予想から自動で配信」）。</p>
-  <h3>予想が出たらすぐ配信する</h3>
-  <p><code>config/outputs.toml</code> の <code>[notify]</code> を <code>enabled = true</code> にすると、<code>_DONE</code> を置いた直後に <code>[[notify.targets]]</code> の送り先へすぐ送ります。<code>type</code> は <code>discord</code>（Webhook に上位銘柄を文字で）・<code>slack</code>（Incoming Webhook）・<code>webhook</code>（任意の URL に JSON。<code>text</code> と predict.json の中身 <code>payload</code>）・<code>command</code>（erume の <code>deliver.mjs</code> などを起動。<code>{date}</code> <code>{strategy}</code> <code>{erume_kind}</code> <code>{json}</code> が置き換わる）。</p>
-  <p>URL・トークンは環境変数（<code>url_env</code>）か git に入らない <code>config/outputs.local.toml</code> に書きます。送れなくても予想と終了コードは変わらず、結果は <code>notify.json</code> と <code>run.log</code> に残ります。同じ日に送れた送り先には二度送りません（<code>once</code>）。一時的に止めるなら <code>NAKAYOSHI_NOTIFY=0</code>。答え合わせの後も送るなら <code>kinds = ["predict", "judge"]</code>。</p>
-  <p>手で登録する場合:</p>
-  <div class="cb" data-lab="crontab（Linux / macOS）"><pre>CRON_TZ=Asia/Tokyo
-0 6 * * 1-5  /path/to/nakayoshikun/scripts/daily_predict.sh
-0 19 * * 1-5 /path/to/nakayoshikun/scripts/daily_judge.sh
-0 9 * * 6    /path/to/nakayoshikun/scripts/weekly_calibrate.sh</pre></div>
-  <div class="cb" data-lab="Windows（コマンド プロンプト）"><pre>schtasks /Create /TN "仲良し君 予想" /TR "C:\path\to\nakayoshikun\scripts\daily_predict.bat" /SC WEEKLY /D MON,TUE,WED,THU,FRI /ST 06:00
-schtasks /Create /TN "仲良し君 答え合わせ" /TR "C:\path\to\nakayoshikun\scripts\daily_judge.bat" /SC WEEKLY /D MON,TUE,WED,THU,FRI /ST 19:00</pre></div>
-</section>
-
-<section id="tests">
-  <h2>テスト</h2>
-  <p><code>python -m pytest</code> で全部を確かめます。予想記録680件（<code>tests/fixtures/records/</code>）で確度の再現率（90%以上）と組み合わせ別到達率を、合成データ（<code>tests/synth.py</code>）で predict → judge の通しを、12/07 の実データ（<code>tests/fixtures/2026-12-07/</code>）で提供スペース20行の答え合わせを確かめています。GitHub では main への push とすべての PR で、Python 3.11 と 3.13 の両方でテストが自動で回ります。</p>
-  <p class="foot">元の資料: README.md・docs/設計書.md（rev51）・stoppred/__main__.py・stoppred/api.py・stoppred/collect.py・config/*.toml・strategies/*.toml・schemas/predict.schema.json（main は PR 32 まで、2026-12-10 時点）。</p>
-</section>
+<div class="pager" id="pager"></div>
+<p class="upd">最終更新日 2026-12-11（日本時間）。元の資料はリポジトリの README.md・docs/設計書.md・docs/データ棚卸し_2026-12-08.md・stoppred/__main__.py・config/*.toml・strategies/*.toml・schemas/predict.schema.json（main は PR 37 まで＋運用チェック）です。</p>
+</div>
+<aside class="toc" id="toc" aria-label="このページの内容"></aside>
 </main>
 </div>
 
+<footer class="ft">
+  <div class="fcols">
+    <div><h5>ドキュメント</h5><a href="#overview">概要</a><a href="#quickstart">ガイド</a><a href="#cli">リファレンス</a><a href="#contract">仕様</a><a href="#troubleshoot">サポート</a></div>
+    <div><h5>リポジトリ</h5><a href="https://github.com/yamadataroudesu432-lang/nakayoshikun">nakayoshikun</a><span>README.md・docs/設計書.md</span><span>このページ: docs/manual/index.html</span></div>
+    <div><h5>つながるツール</h5><span>抽出ロイド君（extractor-droid-no1）</span><span>erume（配信）</span></div>
+  </div>
+  <div class="fbar"><span>仲良し君 · stoppred 0.1.0 · ルール v4</span><span>predict.json schema 1.0</span></div>
+</footer>
+
 <script>
 {
-  const bands=[["1.00 以上",.847,59],["0.90〜1.00",.556,18],["0.50〜0.90",.337,104],["0.25〜0.50",.182,198],["0.00〜0.25",.093,151],["0 未満",0,23]];
-  const bandMax=Math.max(...bands.map(b=>b[1]));
-  document.getElementById('bands').innerHTML=bands.map(([b,r,n])=>`<tr><td class="k">${b}</td><td class="n">${(r*100).toFixed(1)}%（n=${n}）</td><td><div class="bar"><i style="width:${Math.max(r/bandMax*100,1)}%"></i></div></td></tr>`).join('');
+  const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const pct=v=>(v*100).toFixed(1)+'%';
 
-  for(const pre of document.querySelectorAll('.cb')){
-    const lab=document.createElement('span');lab.className='lab';lab.textContent=pre.dataset.lab||'';
-    const b=document.createElement('button');b.type='button';b.textContent='コピー';
+  const combo=[["①②③",.864,22],["①③",.625,24],["②③",.383,60],["②③④",.364,11],["②",.277,47],["③",.268,228],["②④",.091,22],["③④",.071,14],["④",.033,120]];
+  const bands=[["1.00 以上",.847,59],["0.90〜1.00",.556,18],["0.50〜0.90",.337,104],["0.25〜0.50",.182,198],["0.00〜0.25",.093,151],["0 未満",0,23]];
+  const barRows=(rows,max)=>rows.map(([k,r,n])=>`<tr><td class="k">${esc(k)}</td><td class="n">${pct(r)}</td><td class="n">${n==null?'—':n}</td><td><div class="bar"><i style="width:${Math.max(r/max*100,1)}%"></i></div></td></tr>`).join('');
+  document.getElementById('combo').innerHTML=barRows(combo,.864);
+  document.getElementById('bands').innerHTML=barRows(bands,.864);
+  const keep=[["当日の4本値（JPX株価・日報の両方）",.19],["夜間PTS",.48],["東証の空売り規制",.80],["日中PTS",.88],["そのほか",1]];
+  document.getElementById('keep').innerHTML=keep.map(([k,r])=>`<tr><td>${esc(k)}</td><td class="n">${r<1?pct(r).replace('.0%','%'):'ほぼ 100%'}</td><td><div class="bar"><i style="width:${r*100}%"></i></div></td></tr>`).join('');
+
+  const E=[["E01","別営業日のファイルを混ぜる（日報が1日古かった）","照合ゲート。一致率50%未満は不採用","警告して代替"],["E02","2倍値幅帯を掴む（r が半分になる）","東証表との幅比チェック。2.0 なら破棄","止める"],["E03","値幅表の打ち切り（50,000円以上が一律）","表を最後まで持つ＋マスター優先＋全段テスト","黙って直す"],["E04","値幅拡大を見落とす","マスターの max_px／min_px を正とする","黙って直す"],["E05","証券コード列の破損","コードがマスターに9割未満なら破棄","警告して除外"],["E06","英字コードの数値化（285A が欠ける）","全ファイルを文字列で読む","黙って直す"],["E07","文字化けで落ちる（cp932）","文字コード自動判定＋列定義で補う","黙って直す"],["E08","ヘッダ行のずれ（先頭にメタ情報）","既知の列名が出る行を見出しとして探す","黙って直す"],["E09","重複ファイル","md5 で1本に絞る","黙って直す"],["E10","古いキャッシュ","ファイル内の日付が対象日と違えば不採用","警告して除外"],["E11","列の意味が違う（前日終値の中身が当日終値）","現在値−前日終値＝前日比の検算","止める"],["E12","空ファイル・取得失敗","必須は停止、任意は空として続行","必須は止める"],["E13","ETF・REIT の混入","stock_type と市場区分の両方で除外","黙って直す"],["E14","PTS 約定なし","r = 0 とし、①③の対象外","黙って直す"],["E15","休場日に動く","休場日表で判定し終了コード 3","止める"],["E16","候補が10未満","条件外を r 順で「参考」で補い、件数をログに","警告"],["E17","Excel の日付シリアル","1899-12-30 起点で変換","黙って直す"],["E18","変換で空行が増える","全列空の行を削除","黙って直す"],["E19","適時開示のカバー不足","カバー率をログに出し、50%未満は材料判定を「不完全」と明記","警告"],["E20","同じ日で測って効果を過大に見る","検証は前日情報→翌日結果のみ","止める"],["E21","閾値の書き換えミス","起動時に toml の値を範囲チェック","止める"]];
+  document.getElementById('elist').innerHTML=E.map(r=>`<tr><td class="k">${r[0]}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(r[3])}</td></tr>`).join('');
+  const L=[["L1","列は名前で探す（別名は config/layouts/*.toml）","列の並び替え・挿入","—"],["L2","必須列がそろっているか","列名の変更・削除","必須データなら停止（終了コード 5）"],["L3","見出し行を探す（先頭10行から必須列名が最も多い行）","メタ情報行の追加・ヘッダ2行","見つからなければ停止"],["L4","型と値の範囲（コードは英数字4桁、株価は正、日付は前後7日以内）","コード列に株価が入るなどのずれ","外れが1%超なら停止"],["L5","行数が前営業日の ±20% 以内","取得の途中切れ・分割ファイルの片方欠け","警告。必須データで50%未満なら停止"],["L6","値の検算（現在値−前日終値＝前日比、jax の基準値段＝当日終値、コードがマスターに9割以上）","列名は合っているが中身が別の列","一致率90%未満なら停止"],["L7","見出し行の並びのハッシュを毎日記録して前日と比べる","気づかないうちの変更","警告し layout_diff.txt に差分"]];
+  document.getElementById('llist').innerHTML=L.map(r=>`<tr><td class="k">${r[0]}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(r[3])}</td></tr>`).join('');
+
+  const copyIcon='<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2" stroke="currentColor" stroke-width="2" fill="none"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" stroke="currentColor" stroke-width="2" fill="none"/></svg>';
+  const okIcon='<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 10 17 19 7" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  for(const cb of document.querySelectorAll('.cb')){
+    const pre=cb.querySelector('pre');
+    if(cb.dataset.lab){const l=document.createElement('span');l.className='lab';l.textContent=cb.dataset.lab;cb.prepend(l)}
+    const b=document.createElement('button');b.type='button';b.className='cp';b.title='コピー';b.setAttribute('aria-label','コードをコピー');b.innerHTML=copyIcon;
     b.addEventListener('click',async()=>{
-      try{await navigator.clipboard.writeText(pre.querySelector('pre').innerText);b.textContent='コピーしました'}
-      catch(e){b.textContent='コピーできません'}
-      setTimeout(()=>{b.textContent='コピー'},1500);
+      try{await navigator.clipboard.writeText(pre.innerText);b.innerHTML=okIcon;b.classList.add('ok');b.title='コピーしました'}
+      catch(e){b.title='コピーできませんでした'}
+      setTimeout(()=>{b.innerHTML=copyIcon;b.classList.remove('ok');b.title='コピー'},1600);
     });
-    pre.prepend(lab);pre.appendChild(b);
+    cb.appendChild(b);
   }
 
-  const links=[...document.querySelectorAll('#nav a')];
-  const byId=new Map(links.map(a=>[a.getAttribute('href').slice(1),a]));
-  const setOn=id=>{const a=byId.get(id);if(!a)return;links.forEach(x=>x.classList.toggle('on',x===a));
-    const nav=document.getElementById('nav');if(nav.scrollWidth>nav.clientWidth&&getComputedStyle(nav).whiteSpace==='nowrap'){nav.scrollTo({left:a.offsetLeft-16,behavior:'auto'})}};
-  const io=new IntersectionObserver(es=>{for(const e of es){if(e.isIntersecting)setOn(e.target.id)}},{rootMargin:'-70px 0px -70% 0px'});
-  document.querySelectorAll('main section[id]').forEach(s=>io.observe(s));
-  setOn((location.hash||'#overview').slice(1));
+  for(const g of document.querySelectorAll('.ctabs')){
+    const bs=[...g.querySelectorAll('[role=tab]')],ps=[...g.querySelectorAll('[role=tabpanel]')];
+    bs.forEach((b,i)=>b.addEventListener('click',()=>{bs.forEach((x,j)=>x.setAttribute('aria-selected',String(i===j)));ps.forEach((p,j)=>p.hidden=i!==j)}));
+  }
 
-  const q=document.getElementById('q'),empty=document.getElementById('empty');
-  const text=new Map(links.map(a=>{const s=document.getElementById(a.getAttribute('href').slice(1));return[a,(a.textContent+' '+(s?s.textContent:'')).toLowerCase()]}));
+  const pages=[...document.querySelectorAll('article.page')];
+  const navLinks=[...document.querySelectorAll('#nav .book a')];
+  const tabLinks=[...document.querySelectorAll('#tabs a')];
+  const books=[...document.querySelectorAll('#nav .book')];
+  const toc=document.getElementById('toc'),crumb=document.getElementById('crumb'),pager=document.getElementById('pager');
+  const mtabs=document.getElementById('mtabs');
+  mtabs.innerHTML=tabLinks.map(a=>`<a href="${a.getAttribute('href')}" data-tab="${a.dataset.tab}">${esc(a.textContent)}</a>`).join('');
+  const mtabLinks=[...mtabs.querySelectorAll('a')];
+  const order=navLinks.map(a=>a.getAttribute('href').slice(1));
+  const title=id=>{const p=document.getElementById(id);return p?p.dataset.title:id};
+  const chev='<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="2" fill="none"/></svg>';
+  let spy=null;
+
+  function buildToc(pg){
+    const hs=[...pg.querySelectorAll('h2[id],h3[id]')];
+    toc.innerHTML=hs.length?'<b>このページの内容</b>'+hs.map(h=>`<a href="#${h.id}"${h.tagName==='H3'?' class="l3"':''}>${esc(h.textContent)}</a>`).join(''):'';
+    const ls=[...toc.querySelectorAll('a')];
+    if(spy)spy.disconnect();
+    spy=new IntersectionObserver(es=>{for(const e of es){if(e.isIntersecting){ls.forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+e.target.id))}}},{rootMargin:'-120px 0px -70% 0px'});
+    hs.forEach(h=>spy.observe(h));
+  }
+  function show(id){
+    let el=id?document.getElementById(id):null;
+    let pg=el?el.closest('article.page'):null;
+    if(!pg){pg=pages[0];el=pg}
+    pages.forEach(p=>{p.hidden=p!==pg});
+    const tab=pg.dataset.tab;
+    tabLinks.concat(mtabLinks).forEach(a=>a.classList.toggle('on',a.dataset.tab===tab));
+    books.forEach(b=>{b.hidden=b.dataset.tab!==tab});
+    navLinks.forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+pg.id));
+    const tl=tabLinks.find(a=>a.dataset.tab===tab);
+    crumb.innerHTML=`<a href="#overview">仲良し君</a>${chev}<a href="${tl.getAttribute('href')}">${esc(tl.textContent)}</a>`+(tl.getAttribute('href')==='#'+pg.id?'':`${chev}<span>${esc(pg.dataset.title)}</span>`);
+    const i=order.indexOf(pg.id),pv=order[i-1],nx=order[i+1];
+    pager.innerHTML=(pv?`<a href="#${pv}"><span>前へ</span>${esc(title(pv))}</a>`:'')+(nx?`<a class="nx" href="#${nx}"><span>次へ</span>${esc(title(nx))}</a>`:'');
+    document.title=pg.dataset.title+' | 仲良し君 ドキュメント';
+    pg.prepend(crumb);
+    buildToc(pg);
+    document.body.classList.remove('navopen');
+    document.getElementById('menu').setAttribute('aria-expanded','false');
+    if(el===pg)window.scrollTo(0,0);else el.scrollIntoView();
+  }
+  window.addEventListener('hashchange',()=>show(location.hash.slice(1)));
+  show(location.hash.slice(1));
+
+  const menu=document.getElementById('menu');
+  menu.addEventListener('click',()=>{const o=document.body.classList.toggle('navopen');menu.setAttribute('aria-expanded',String(o))});
+  document.getElementById('scrim').addEventListener('click',()=>{document.body.classList.remove('navopen');menu.setAttribute('aria-expanded','false')});
+
+  const q=document.getElementById('q'),res=document.getElementById('res');
+  const idx=[];
+  for(const p of pages){
+    idx.push({id:p.id,t:p.dataset.title,pg:'',body:p.textContent.toLowerCase()});
+    for(const h of p.querySelectorAll('h2[id],h3[id]'))idx.push({id:h.id,t:h.textContent,pg:p.dataset.title,body:''});
+  }
+  let hits=[],sel=0;
+  const draw=()=>{res.innerHTML=hits.length?hits.map((x,i)=>`<a href="#${x.id}"${i===sel?' class="on"':''}>${esc(x.t)}<span>${x.pg?esc(x.pg):'ページ'}${x.inBody?' · 本文に一致':''}</span></a>`).join(''):'<p>一致する項目がありません</p>'};
   q.addEventListener('input',()=>{
-    const v=q.value.trim().toLowerCase();let shown=0;
-    for(const a of links){const hit=!v||text.get(a).includes(v)||a.textContent.toLowerCase().includes(v);a.classList.toggle('hide',!hit);if(hit)shown++}
-    document.querySelectorAll('#nav .grp').forEach(g=>{g.style.display=[...g.querySelectorAll('a')].some(a=>!a.classList.contains('hide'))?'':'none'});
-    empty.style.display=shown?'none':'block';
+    const v=q.value.trim().toLowerCase();
+    if(!v){res.hidden=true;return}
+    const rank=x=>(x.t.toLowerCase()===v?0:2)+(x.body?0:1);
+    const a=idx.filter(x=>x.t.toLowerCase().includes(v)).sort((x,y)=>rank(x)-rank(y));
+    const b=idx.filter(x=>x.body&&!x.t.toLowerCase().includes(v)&&x.body.includes(v)).map(x=>({...x,inBody:true}));
+    hits=a.concat(b).slice(0,9);sel=0;draw();res.hidden=false;
   });
-  q.addEventListener('keydown',e=>{if(e.key==='Enter'){const a=links.find(x=>!x.classList.contains('hide'));if(a){location.hash=a.getAttribute('href')}}});
+  q.addEventListener('keydown',e=>{
+    if(res.hidden)return;
+    if(e.key==='ArrowDown'){e.preventDefault();sel=Math.min(sel+1,hits.length-1);draw()}
+    else if(e.key==='ArrowUp'){e.preventDefault();sel=Math.max(sel-1,0);draw()}
+    else if(e.key==='Enter'&&hits[sel]){e.preventDefault();location.hash=hits[sel].id;res.hidden=true;q.blur()}
+    else if(e.key==='Escape'){res.hidden=true}
+  });
+  res.addEventListener('click',e=>{if(e.target.closest('a')){res.hidden=true;q.value=''}});
+  q.addEventListener('blur',()=>setTimeout(()=>{res.hidden=true},150));
+  q.addEventListener('focus',()=>{if(q.value.trim())res.hidden=false});
+  document.addEventListener('keydown',e=>{if(e.key==='/'&&document.activeElement!==q&&!/input|textarea/i.test(document.activeElement.tagName)){e.preventDefault();q.focus()}});
 }
 </script>
 </body>

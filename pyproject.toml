@@ -9,7 +9,7 @@ version = "0.1.0"
 description = "翌営業日のストップ高10・ストップ安10を決定的な計算だけで出すツール（AI不使用）"
 requires-python = ">=3.11"
 dependencies = [
-  "pandas>=2.0",
+  "pandas>=2.0,<4",   # pandas 4 は .xls を読む xlrd を外す予定（東証の空売り規制・権利落ちが .xls）
   "openpyxl>=3.1",
   "xlrd>=2.0",
 ]

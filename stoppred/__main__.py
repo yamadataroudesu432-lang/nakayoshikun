@@ -111,6 +111,13 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--date", default=None, help="開いたときの日付（既定は今日。休場日なら次の営業日）")
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
+    p = sub.add_parser("doctor", help="運用チェック（抽出ロイド君の取得時刻・自動実行・予想と答え合わせの結果・erume への受け渡しを確かめる）")
+    p.add_argument("--date", default=None, help="この日まで（既定は今日）")
+    p.add_argument("--days", type=int, default=5, help="さかのぼる営業日数（既定 5）")
+    p.add_argument("--json", action="store_true", help="機械向けに JSON で出す")
+    p.add_argument("--no-schedule", action="store_true", help="自動実行の登録状況（schtasks / crontab）を調べない")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+
     p = sub.add_parser("check-layout", help="抽出roid君の新しい出力を本番の前に検査する")
     p.add_argument("--raw", required=True)
     p.add_argument("--date", default=None, help="予想する日（既定はフォルダ名）")
@@ -265,6 +272,19 @@ def cmd_setup(args) -> int:
                      open_gui=not args.no_open)
 
 
+def cmd_doctor(args) -> int:
+    import json
+
+    from stoppred.tools.doctor import run_doctor
+    rep = run_doctor(_root(args), end=args.date, days=args.days,
+                     schedule_run=False if args.no_schedule else None)
+    if args.json:
+        print(json.dumps(rep.to_dict(), ensure_ascii=False, indent=1, default=str))
+    else:
+        print(rep.text())
+    return rep.exit_code
+
+
 def cmd_gui(args) -> int:
     from stoppred.gui import main as gui_main
     return gui_main(_root(args), args.date)
@@ -272,7 +292,7 @@ def cmd_gui(args) -> int:
 
 COMMANDS = {"predict": cmd_predict, "readiness": cmd_readiness, "judge": cmd_judge, "backtest": cmd_backtest,
             "calibrate": cmd_calibrate, "check-layout": cmd_check_layout, "collect": cmd_collect,
-            "calendar": cmd_calendar, "setup": cmd_setup, "gui": cmd_gui}
+            "calendar": cmd_calendar, "setup": cmd_setup, "gui": cmd_gui, "doctor": cmd_doctor}
 
 
 def _utf8_stdio() -> None:

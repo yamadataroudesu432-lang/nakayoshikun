@@ -3,7 +3,8 @@ chcp 65001 >nul
 rem 大引け後の答え合わせ（Windows のタスク スケジューラから平日 19:00 に呼ぶ。setup.bat が登録する）。予想が無いパターンは飛ばす。
 rem このファイルは UTF-8・CRLF（daily_predict.bat と同じ。chcp 65001 と PYTHONUTF8=1 で文字化けを防ぐ）。
 rem まず collect --for judge で、抽出ロイド君の「ストップ予想 大引け後」が取った当日の jpxquote・日報を足す。
-rem 終わっていなければ最大 150 分待つ（JUDGE_WAIT_MIN）。手で置く運用は COLLECT=0。
+rem 終わっていなければ最大 200 分（22:20 まで。erume の夜の配信が _JUDGED を 22:30 まで待つのに間に合う最後）待つ（JUDGE_WAIT_MIN）。
+rem 手で置く運用は COLLECT=0。
 setlocal
 cd /d "%~dp0.."
 set PYTHONUTF8=1
@@ -12,7 +13,7 @@ if "%PYTHON%"=="" set PYTHON=python
 set D=%1
 if "%D%"=="" for /f %%i in ('powershell -NoProfile -Command "[TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTime]::UtcNow,'Tokyo Standard Time').ToString('yyyy-MM-dd')"') do set D=%%i
 if not exist out mkdir out
-if "%JUDGE_WAIT_MIN%"=="" set JUDGE_WAIT_MIN=150
+if "%JUDGE_WAIT_MIN%"=="" set JUDGE_WAIT_MIN=200
 if "%COLLECT%"=="0" goto nocollect
 >> out\daily.log echo [%date% %time%] collect --for judge %D% 開始
 "%PYTHON%" -m stoppred collect --for judge --date %D% --wait-min %JUDGE_WAIT_MIN% >> out\daily.log 2>&1

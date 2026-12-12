@@ -383,6 +383,7 @@ class App:
         t.add_command(label="セットアップ（自動実行の登録し直しなど）", command=lambda: self.run_job("setup"))
         t.add_command(label="自動実行を消す", command=lambda: self.run_job("unschedule"))
         t.add_command(label="自動実行の登録状況を確認", command=self.check_schedule)
+        t.add_command(label="運用チェック（直近5営業日の流れ・つなぎ目を確かめる）", command=lambda: self.run_job("doctor"))
         t.add_separator()
         t.add_command(label="休場日カレンダー更新（足りない年を足す）", command=lambda: self.run_job("calendar"))
         t.add_command(label="休場日カレンダーを作り直す", command=lambda: self.run_job("calendar_refresh"))
@@ -525,8 +526,8 @@ class App:
         ttk.Label(lf, text="保守", font=self.fonts["bold"]).grid(row=2, column=0, sticky="w", padx=(0, 4))
         mf = ttk.Frame(lf)
         mf.grid(row=2, column=1, columnspan=3, sticky="ew")
-        for text, kind in (("較正（更新案）", "calibrate"), ("休場日カレンダー更新", "calendar"),
-                           ("入力の検査", "check_layout"), ("セットアップ", "setup")):
+        for text, kind in (("運用チェック", "doctor"), ("較正（更新案）", "calibrate"),
+                           ("休場日カレンダー更新", "calendar"), ("入力の検査", "check_layout"), ("セットアップ", "setup")):
             b = ttk.Button(mf, text=text, style="Op.TButton", command=lambda k=kind: self.run_job(k))
             b.pack(side="left", padx=3, pady=3, fill="x", expand=True)
             self.tip(b, f"btn.{kind}")
