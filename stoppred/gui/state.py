@@ -127,7 +127,10 @@ def _toml(path: Path) -> dict[str, Any]:
 
 
 def gui_config(root: Path) -> dict[str, Any]:
-    return _toml(Path(root) / "config" / "gui.toml")
+    """config/gui.toml に、画面から変えた設定 config/gui.local.toml（この PC だけ）を重ねたもの。"""
+    cfg = _toml(Path(root) / "config" / "gui.toml")
+    cfg.update(_toml(Path(root) / "config" / "gui.local.toml"))
+    return cfg
 
 
 @dataclass(frozen=True)
@@ -823,6 +826,10 @@ HELP: dict[str, str] = {
     "nav.today": "今日を表示する。休場日なら次の営業日。",
     "nav.date": "表示する日（予想する日）。YYYY-MM-DD で打って Enter でも移れる。",
     "nav.strategy": "予想パターン。stop_next_day は翌日のストップ高・安、hold_1week は1週間持つ予想、long_term は3か月持つ長期目線の予想。",
+    "stats.bar": "直近1週間・1カ月・1年（今日から数えた日数、予想した日で数える）の成績。"
+                 "件数は結果の出た予想の数、利益は予想した方向に前日終値で建てて当日終値で決済したときの騰落率の平均"
+                 "（S安予想は下がれば +）。◎☆〇× は結果の記号の割合、△ は確度△で出した予想のうち方向が当たった割合。"
+                 "材料は data/history/<パターン>/records.csv。メニュー「表示」で出す・出さないを切り替えられる。",
     "nav.refresh": "フォルダを読み直して表示を新しくする（数秒ごとに自動でも読み直している）。",
     # 左の一覧
     "list.dates": "日付ごとの状態。入力＝データが集まったか（_READY）、予想＝予想ができたか（_DONE）、"

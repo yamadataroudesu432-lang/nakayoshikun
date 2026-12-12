@@ -10,3 +10,7 @@ image_dirs = []
 # 止めずに代わりのもので予想する（predict --allow-missing。どれを代用したかと信用度は predict.json に残る）。
 # 毎朝の自動実行（scripts/daily_predict）はこの設定を見ない（ALLOW_MISSING=1 のときだけ代用する）。
 allow_missing = true
+
+# メイン画面の上に、期間別の成績（直近1週間・1カ月・1年の 件数・利益%・◎☆〇×の割合・確度△の当たり率）を出す。
+# メニュー「表示 → 期間別の成績を上に出す」で切り替えると config/gui.local.toml に残り、次に開いたときも同じになる。
+show_stats = true
