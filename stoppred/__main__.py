@@ -6,6 +6,7 @@
   python -m stoppred backtest --from 2026-12-01 --to 2026-12-31
   python -m stoppred calibrate [--from D1] [--to D2]
   python -m stoppred check-layout --raw DIR [--date YYYY-MM-DD]
+  python -m stoppred diagnose --raw DIR | --file PATH [--logical NAME] [--date YYYY-MM-DD]（悪いファイルの修復プロンプト）
   python -m stoppred collect  --date 2026-12-08 [--for predict|judge] [--extractor-out DIR] [--wait-min N]
   python -m stoppred calendar [--years 2026 2027] [--refresh] [--check] [--source auto|cao|rules]
   python -m stoppred setup    [--extractor-out DIR] [--no-schedule] [--test]（初回の準備を全部やる）
@@ -122,6 +123,17 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--raw", required=True)
     p.add_argument("--date", default=None, help="予想する日（既定はフォルダ名）")
     _common(p)
+
+    p = sub.add_parser("diagnose", help="入力ファイルの中身を調べ、悪いファイルは別の AI に貼れば直せる修復プロンプトを"
+                                        " out/errors/<日付>/ に書く")
+    g = p.add_mutually_exclusive_group(required=True)
+    g.add_argument("--raw", default=None, help="調べるフォルダ（中のファイルを全部）")
+    g.add_argument("--file", default=None, help="調べるファイル1本")
+    p.add_argument("--logical", default=None, help="--file の種類（論理名。既定はファイル名から当てる）")
+    p.add_argument("--date", default=None, help="予想する日（既定はフォルダ名）")
+    p.add_argument("--only", nargs="*", default=None, help="この論理名のファイルだけ調べる（--raw のとき）")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+    p.add_argument("--out", default=None, help="書き出し先（既定は out/errors/<日付>/）")
     return ap
 
 
@@ -231,7 +243,36 @@ def cmd_check_layout(args) -> int:
     ok, lines = check_layout(args.raw, date, root=_root(args))
     for line in lines:
         print(line)
+    # ✗・⚠ が出た論理名のファイルだけ詳しく調べて、修復プロンプトを書く（core/diagnose.py）
+    import re
+    bad = list(dict.fromkeys(m.group(1) for line in lines
+                             if (m := re.match(r"^[✗⚠] ([a-z_0-9]+):", line)) and "ファイルなし" not in line))
+    if bad:
+        _write_diagnosis(args.raw, date, _root(args), logicals=bad)
     return 0 if ok else 5
+
+
+def _write_diagnosis(raw, date, root: Path, *, logicals=None, file=None, logical=None, out=None) -> int:
+    from stoppred.core.diagnose import diagnose_file, diagnose_folder, write_reports
+    if file:
+        diags = [diagnose_file(file, logical=logical, root=root, target_date=date)]
+        raw = Path(file).parent
+    else:
+        diags = diagnose_folder(raw, date, root=root, logicals=logicals)
+    for d in diags:
+        print(d.summary())
+    day = date or Path(raw).resolve().name
+    paths = write_reports(diags, Path(out) if out else root / "out" / "errors" / day, root=root, raw_dir=Path(raw))
+    for p in paths:
+        print(f"書き出し: {p}", file=sys.stderr)
+    if paths:
+        print(f"→ 悪いファイルの修復プロンプトを {paths[-1].parent} に書いた（一覧.md から開く）")
+    return 0 if all(d.ok for d in diags) else 5
+
+
+def cmd_diagnose(args) -> int:
+    return _write_diagnosis(args.raw, args.date, _root(args), logicals=args.only, file=args.file,
+                            logical=args.logical, out=args.out)
 
 
 def cmd_collect(args) -> int:
@@ -292,7 +333,8 @@ def cmd_gui(args) -> int:
 
 COMMANDS = {"predict": cmd_predict, "readiness": cmd_readiness, "judge": cmd_judge, "backtest": cmd_backtest,
             "calibrate": cmd_calibrate, "check-layout": cmd_check_layout, "collect": cmd_collect,
-            "calendar": cmd_calendar, "setup": cmd_setup, "gui": cmd_gui, "doctor": cmd_doctor}
+            "calendar": cmd_calendar, "setup": cmd_setup, "gui": cmd_gui, "doctor": cmd_doctor,
+            "diagnose": cmd_diagnose}
 
 
 def _utf8_stdio() -> None:
