@@ -376,6 +376,14 @@ def test_app_opens_and_shows_state(repo):
         t.show()
         t._watch()
         assert t.tip is None
+        # 予想データのダウンロード（項目を選ぶ窓）
+        app.set_day(date(2026, 12, 10))
+        before = set(app.tk.winfo_children())
+        app.export_dialog()
+        app.tk.update()
+        wins = [w for w in app.tk.winfo_children() if w not in before and isinstance(w, __import__("tkinter").Toplevel)]
+        assert wins and "予想データのダウンロード" in wins[0].title()
+        wins[0].destroy()
     finally:
         app.tk.destroy()
 

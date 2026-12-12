@@ -257,6 +257,26 @@ calibrate は `out/calibrate_*.toml`（更新案）と `out/calibrate_*_compare.
 `data/raw/` の入力ファイルは抽出ロイド君が置いたまま変えない。JPX・JAX の多くは Shift_JIS で Excel でそのまま開けるが、
 `tdnet_*.csv` と一部の `pts_*.csv` は BOM なしの UTF-8 なので Excel で開くと漢字が化ける（読み込みには影響しない。見るときはメモ帳か VS Code で開く）。
 
+### 予想で使ったデータのダウンロード（`python -m stoppred export`）
+
+予想に使ったデータを Excel（.xlsx）か CSV（UTF-8 BOM付き。Excel でダブルクリックしても化けない）で書き出す。
+メイン画面の「予想データのダウンロード…」（右の列。メニューの「ファイル」にもある）で項目に印を付けて「選んだ項目をダウンロード」（項目別）か、
+「一括ダウンロード（全部）」を押す。Excel と CSV は両方に印を付ければ両方できる。書き終わると書き出し先のフォルダが開く。
+
+| 項目（`--items` の名前） | 中身 | 作り方 |
+| --- | --- | --- |
+| 予想結果 `prediction`・答え合わせ `judge` | predict.json / judge.json の銘柄（全部の列） | ファイルを読むだけ |
+| 予想の概要 `overview`・警告 `warnings`・データの集まり具合 `data_quality` | 日付・終了コード・ルール版・信用度／warnings／入力ごとの有無と取得元 | ファイルを読むだけ |
+| 使った入力ファイル `files`・ゲート `gates`・特徴量（全銘柄）`features` | ファイル名・行数・md5／日付照合などの結果／計算に使った1行1銘柄の表 | 入力を読み直す |
+| 入力_当日の4本値 `input_quote_today` など10個 | 入力ファイルを予想と同じ読み方で読んだ表（4本値・値幅マスター・PTS 夜/昼・空売り規制・制限値幅・適時開示・東証のお知らせ・業種指数・信用残） | 入力を読み直す |
+
+- 書き出し先は `out/<日付>/<パターン>/export/`。Excel は `予想データ_<日付>_<パターン>_<時刻>.xlsx`（1項目1シート＋「説明」シート）、
+  CSV は同じ名前のフォルダに1項目1ファイル。無い項目（答え合わせ前の答え合わせなど）はとばして、説明シート／`00_とばした項目.csv` に理由を書く。
+- 軽さのため、押したときだけ別のプロセスで動く。「入力を読み直す」項目を選んだときだけ data/raw/<日付>/ を1回読み直し（レイアウトの記録は書き換えない）、
+  Excel は行を流し込むだけの書き方（write_only）。1シートの上限（1,048,576行）を超える表は「名前_2」… に分ける。
+- 最初に印が付いている項目・形式・書き出し先は `config/export.toml`。画面で選んだものは `config/export.local.toml`（この PC だけ。git に入れない）に残り、次に開いたときもそのまま。
+- コマンドなら `python -m stoppred export --date 2026-12-08 --list`（項目の一覧）、`--items prediction,features --format csv`（項目別）、`--all --format xlsx,csv`（一括）。
+
 ## 4. 主なオプション
 
 - `--raw <フォルダ>`: 入力フォルダを直接指定する。
@@ -295,6 +315,7 @@ calibrate は `out/calibrate_*.toml`（更新案）と `out/calibrate_*_compare.
 | `config/setup.toml` | 一括セットアップの設定（自動実行の時刻・休場日を何年先まで・抽出ロイド君を探す場所・デスクトップのショートカットと終わったあとメイン画面を開くか） | — |
 | `config/collect.local.toml` | この PC だけの上書き（setup が見つけた抽出ロイド君の場所）。git に入れない | — |
 | `config/watch.toml` | 自動読み込み（`watch`）の設定: どこまで自動でするか `level`（1 分析／2 予想／3 erume）・見る間隔・パターン・予想する時刻の終わり。この PC だけは `config/watch.local.toml` | — |
+| `config/export.toml` | 予想データのダウンロードの既定（形式・最初に印を付ける項目・書き出し先・書き出したらフォルダを開くか）。画面で選んだものは `config/export.local.toml`（git に入れない） | — |
 | `config/gui.toml` | メイン画面の設定（「画像」タブで見るフォルダ `image_dirs`・「足りなくても代用して予想する」の最初の状態 `allow_missing`）。無くても動く | — |
 | `plugins/` | 補助スコア（新A・C・D・E）。`[scorers]` の加点幅が 0 なら無効 | B |
 

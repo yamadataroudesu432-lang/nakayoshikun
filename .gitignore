@@ -12,3 +12,4 @@ __pycache__/
 *.tmp
 /config/outputs.local.toml
 /config/watch.local.toml
+/config/export.local.toml

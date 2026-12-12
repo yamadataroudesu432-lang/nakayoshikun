@@ -618,6 +618,10 @@ def build_job(kind: str, d: date, strategy: str, opts: Options, *, root: Path,
         start = shift_business_day(cal, d, -20)
         return [Step(f"バックテスト（{strategy}）",
                      ("backtest", "--from", start.isoformat(), "--to", ds, "--strategy", strategy))]
+    if kind == "export":                                # 窓を通さないときは config/export.toml の項目・形式
+        from stoppred.export import load_settings
+        c = load_settings(root)
+        return [export_step(d, strategy, c["items"] or None, c["formats"], str(c.get("dest") or ""))]
     raise ValueError(f"知らない操作: {kind}")
 
 
@@ -637,7 +641,27 @@ JOB_TITLES = {
     "doctor": "運用チェック",
     "unschedule": "自動実行を消す",
     "backtest": "バックテスト（直近20営業日）",
+    "export": "予想データのダウンロード",
 }
+
+
+def export_step(d: date, strategy: str, items: list[str] | None, formats: list[str],
+                dest: str = "") -> Step:
+    """「予想データのダウンロード」の1ステップ。items=None なら一括（全部）。"""
+    what = ("--all",) if items is None else ("--items", ",".join(items))
+    label = "予想データのダウンロード（" + ("一括" if items is None else f"{len(items)}項目") \
+        + "・" + "・".join({"xlsx": "Excel", "csv": "CSV"}.get(f, f) for f in formats) + "）"
+    extra = ("--dest", dest) if dest else ()
+    return Step(label, ("export", "--date", d.isoformat(), "--strategy", strategy, *what,
+                        "--format", ",".join(formats), *extra))
+
+
+def export_dir(root: Path, d: date, strategy: str, dest: str = "") -> Path:
+    """ダウンロードの書き出し先（config/export.toml の dest。空なら out/日付/パターン/export）。"""
+    if dest:
+        p = Path(dest)
+        return p if p.is_absolute() else Path(root) / p
+    return Path(root) / "out" / d.isoformat() / strategy / "export"
 
 
 def child_python() -> str:
@@ -863,6 +887,9 @@ HELP: dict[str, str] = {
     "btn.stop": "流している処理を止める。",
     "btn.open_out": "この日の予想の出力フォルダ（out/日付/パターン/）を開く。",
     "btn.open_raw": "この日の入力フォルダ（data/raw/日付/）を開く。",
+    "btn.export": "この日の予想で使ったデータ（予想結果・特徴量・入力の表・使ったファイルなど）を Excel / CSV で書き出す。"
+                  "項目を選んで書き出す（項目別）か、全部まとめて書き出す（一括）。CSV は UTF-8 BOM つきで Excel で文字化けしない。"
+                  "押したときだけ別に流すので、普段の動作は重くならない（python -m stoppred export）。",
     "btn.open_xlsx": "この日の予想（または答え合わせ）の Excel を開く。見たら閉じる（開いたままだと次の予想が書けない）。",
     # 選ぶもの
     "opt.allow_missing": "必須のデータが足りない・別の日のものしか無いときも止めずに、代わりのもので予想する"

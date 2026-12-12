@@ -432,6 +432,8 @@ class App:
                       command=lambda: self.open(self.root_dir / "data" / "raw", mkdir=True))
         f.add_command(label="config フォルダを開く（設定）", command=lambda: self.open(self.root_dir / "config"))
         f.add_separator()
+        f.add_command(label="予想データのダウンロード（Excel / CSV）…", command=self.export_dialog)
+        f.add_separator()
         f.add_command(label="閉じる", command=self.on_close)
         m.add_cascade(label="ファイル", menu=f)
         c = tk.Menu(m, tearoff=False)
@@ -623,6 +625,9 @@ class App:
         self.tip(ttk.Button(side, text="出力フォルダを開く", command=self.open_out), "btn.open_out").pack(fill="x", pady=2)
         self.tip(ttk.Button(side, text="入力フォルダを開く", command=self.open_raw), "btn.open_raw").pack(fill="x", pady=2)
         self.tip(ttk.Button(side, text="Excel で開く", command=self.open_xlsx), "btn.open_xlsx").pack(fill="x", pady=2)
+        self.export_btn = ttk.Button(side, text="予想データのダウンロード…", command=self.export_dialog)
+        self.tip(self.export_btn, "btn.export").pack(fill="x", pady=2)
+        self.buttons.append(self.export_btn)
         for c in (1, 2, 3):
             lf.columnconfigure(c, weight=1, uniform="op")
 
@@ -1739,6 +1744,9 @@ class App:
         except Exception as e:  # noqa: BLE001
             messagebox.showerror("仲良し君", str(e), parent=self.tk)
             return
+        self._start_job(kind, title, steps)
+
+    def _start_job(self, kind: str, title: str, steps: list[S.Step]) -> None:
         self.job_title = f"{title}（{self.day.isoformat()}）"
         self.job_kinds = {kind}
         self.job_started = datetime.now()
@@ -1811,12 +1819,104 @@ class App:
         self.append_log(f"===== 終わり: {title} =====", "head")
         if any(k in self.job_kinds for k in ("setup", "unschedule")):
             self.check_schedule()
+        if "export" in self.job_kinds:
+            target, self.export_open = getattr(self, "export_open", None), None
+            if not cancelled and worst == 0 and target is not None and target.exists():
+                self.status.configure(text=f"予想データを書き出しました: {target}")
+                self.open(target)
         self.strats = S.strategies(self.root_dir)
         self.cfg = S.gui_config(self.root_dir)
         self.refresh(force=True)
         if not cancelled and worst in (0, 4) and self.job_kinds & {"predict", "morning", "judge", "evening"} \
                 and not self.dry_var.get() and self.view[0]:
             self.nb.select(self.tab_preview)
+
+    # ---- 予想データのダウンロード ------------------------------------------
+    def export_dialog(self) -> None:
+        """項目を選ぶ小さな窓。押したときだけ作る（ファイルの有無を見るだけで、入力は読まない）。"""
+        if self.runner.running:
+            messagebox.showinfo("仲良し君", "いま別の処理が動いています。終わってから押してください。", parent=self.tk)
+            return
+        from stoppred import export as ex
+        self.set_day_from_entry()
+        day, strategy = self.day, self.strategy
+        cfg = ex.load_settings(self.root_dir)
+        avail = ex.available(day, strategy=strategy, root=self.root_dir)
+
+        win = tk.Toplevel(self.tk)
+        win.title(f"予想データのダウンロード（{day.isoformat()}・{strategy}）")
+        win.transient(self.tk)
+        frm = ttk.Frame(win, padding=10)
+        frm.pack(fill="both", expand=True)
+        ttk.Label(frm, text=f"{S.fmt_date(day)} の予想（{strategy}）で使ったデータを書き出します。",
+                  font=self.fonts["bold"]).pack(anchor="w")
+        ttk.Label(frm, text="項目別: 印を付けた項目だけ ／ 一括: 全部の項目（無いものはとばす）",
+                  foreground=DIM_FG).pack(anchor="w", pady=(0, 6))
+
+        lf = ttk.Labelframe(frm, text="項目", padding=(8, 4))
+        lf.pack(fill="both", expand=True)
+        chosen = set(cfg["items"])
+        vars_: dict[str, tk.BooleanVar] = {}
+        for i, (it, ok, why) in enumerate(avail):
+            v = tk.BooleanVar(value=it.key in chosen)
+            vars_[it.key] = v
+            text = it.label + ("" if ok else f"（{why}）")
+            cb = ttk.Checkbutton(lf, text=text, variable=v)
+            if not ok:
+                cb.state(["disabled"])
+                v.set(False)
+            cb.grid(row=i % 9, column=i // 9, sticky="w", padx=(0, 16))
+            Tooltip(cb, it.desc)
+        sel = ttk.Frame(frm)
+        sel.pack(anchor="w", pady=(4, 0))
+
+        def set_all(val: bool) -> None:
+            for (it, ok, _), v in zip(avail, vars_.values()):
+                v.set(val and ok)
+        ttk.Button(sel, text="全部に印", command=lambda: set_all(True)).pack(side="left")
+        ttk.Button(sel, text="印を全部外す", command=lambda: set_all(False)).pack(side="left", padx=(6, 0))
+
+        ff = ttk.Labelframe(frm, text="形式", padding=(8, 4))
+        ff.pack(fill="x", pady=(8, 0))
+        xl = tk.BooleanVar(value="xlsx" in cfg["formats"])
+        cs = tk.BooleanVar(value="csv" in cfg["formats"])
+        ttk.Checkbutton(ff, text="Excel（.xlsx。1項目1シート）", variable=xl).pack(side="left")
+        ttk.Checkbutton(ff, text="CSV（UTF-8 BOM つき。1項目1ファイル）", variable=cs).pack(side="left", padx=(12, 0))
+        opn = tk.BooleanVar(value=bool(cfg.get("open_after", True)))
+        ttk.Checkbutton(frm, text="書き出したらフォルダを開く", variable=opn).pack(anchor="w", pady=(6, 0))
+        dest = str(cfg.get("dest") or "")
+        ttk.Label(frm, text="書き出し先: " + str(S.export_dir(self.root_dir, day, strategy, dest)),
+                  foreground=DIM_FG).pack(anchor="w")
+
+        def go(all_items: bool) -> None:
+            fmts = [f for f, v in (("xlsx", xl), ("csv", cs)) if v.get()]
+            if not fmts:
+                messagebox.showinfo("仲良し君", "Excel か CSV のどちらか（両方でもよい）に印を付けてください。", parent=win)
+                return
+            items = [k for k, v in vars_.items() if v.get()]
+            if not all_items and not items:
+                messagebox.showinfo("仲良し君", "書き出す項目に印を付けてください（全部なら「一括ダウンロード」）。",
+                                    parent=win)
+                return
+            try:
+                ex.save_settings(self.root_dir, formats=fmts, items=items or cfg["items"], open_after=opn.get())
+            except OSError:
+                pass                                   # 設定が残せなくても書き出しはする
+            if self.runner.running:
+                messagebox.showinfo("仲良し君", "いま別の処理が動いています。終わってから押してください。", parent=win)
+                return
+            win.destroy()
+            out = S.export_dir(self.root_dir, day, strategy, dest)
+            self.export_open = out if opn.get() else None
+            step = S.export_step(day, strategy, None if all_items else items, fmts, dest)
+            self._start_job("export", S.JOB_TITLES["export"], [step])
+
+        bb = ttk.Frame(frm)
+        bb.pack(fill="x", pady=(10, 0))
+        ttk.Button(bb, text="閉じる", command=win.destroy).pack(side="right")
+        ttk.Button(bb, text="一括ダウンロード（全部）", command=lambda: go(True)).pack(side="right", padx=(0, 6))
+        ttk.Button(bb, text="選んだ項目をダウンロード", style="Op.TButton",
+                   command=lambda: go(False)).pack(side="right", padx=(0, 6))
 
     # ---- 開く ------------------------------------------------------------
     def open(self, p: Path, mkdir: bool = False) -> None:

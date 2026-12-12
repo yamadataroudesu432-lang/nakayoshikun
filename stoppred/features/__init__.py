@@ -44,7 +44,10 @@ def _strategy_toml(strategy: str, root: Path) -> dict[str, Any]:
 def build(target_date: date | str, raw_dir: str | Path | None = None, *,
           strategy: str = "stop_next_day", root: str | Path = ROOT,
           history_dir: str | Path | None = None, require_ready: bool = True,
-          strict: bool = False, allow_missing: bool = False) -> FeatureSet:
+          strict: bool = False, allow_missing: bool = False,
+          save_history: bool = True, tables_out: dict[str, pd.DataFrame] | None = None) -> FeatureSet:
+    """save_history=False なら入力レイアウトの記録（data/history/layouts.json）を書かない（export が使う）。
+    tables_out に dict を渡すと、読み込んだ入力の表（loaders の束ねたキーごと）を入れて返す。"""
     root = Path(root)
     config_dir = root / "config"
     t = to_date(target_date)
@@ -60,6 +63,8 @@ def build(target_date: date | str, raw_dir: str | Path | None = None, *,
     hist = LayoutHistory(Path(history_dir or root / "data" / "history") / "layouts.json")
     tables, ctx = load_all(inv, t, calendar=cal, history=hist, config_dir=config_dir,
                            layout_dir=config_dir / "layouts", allow_missing=allow_missing)
+    if tables_out is not None:
+        tables_out.update(tables)
     if no_ready:
         ctx.warnings.append("_READY が無く書き終わりも確かめられない（入力を集め終わっていない）まま、今あるファイルで予想した")
         ctx.gate("ready", "warn", "_READY なし・書き込み中（代用して予想）")
@@ -104,7 +109,8 @@ def build(target_date: date | str, raw_dir: str | Path | None = None, *,
         raise DateGateError("--strict: 警告のあるゲートがあるので止める "
                             + "; ".join(g["detail"] for g in ctx.gates if g["status"] == "warn"))
 
-    hist.save()
+    if save_history:
+        hist.save()
     from stoppred.core.readiness import data_quality
     dq = data_quality(inv, ctx.extra.get("substitutes", []), ctx.extra.get("dropped", []), root,
                       ready=not no_ready)
