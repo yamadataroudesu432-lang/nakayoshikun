@@ -19,6 +19,7 @@ import queue
 import subprocess
 import sys
 import threading
+import time
 import traceback
 import webbrowser
 from datetime import date, datetime, timedelta
@@ -173,14 +174,15 @@ class Tooltip:
         self.tip: tk.Toplevel | None = None
         self.after_id: str | None = None
         self.watch_id: str | None = None
-        self.had_focus = False
+        self.shown_at = 0.0
+        self.quiet = False                               # クリック後は、一度外に出るまで出さない
         self.cur = ""
         for t in self._targets(widget, recursive):
             t.bind("<Enter>", self._motion, add="+")
             t.bind("<Motion>", self._motion, add="+")
             t.bind("<Leave>", self._leave, add="+")
-            t.bind("<ButtonPress>", lambda _e: self.hide(), add="+")
-            t.bind("<MouseWheel>", lambda _e: self.hide(), add="+")
+            t.bind("<ButtonPress>", self._quiet, add="+")
+            t.bind("<MouseWheel>", self._quiet, add="+")
             Tooltip.owned.add(str(t))
 
     @staticmethod
@@ -200,12 +202,17 @@ class Tooltip:
             t = ""
         return t or ""
 
+    def _quiet(self, _e: Any = None) -> None:
+        # クリックでブラウザなど別の窓が開いても、その上に説明が出てこないようにする
+        self.hide()
+        self.quiet = True
+
     def _motion(self, e: Any) -> None:
         t = self._text_at(e)
         if t != self.cur:
             self.hide()
             self.cur = t
-        if not t or self.tip is not None or self.after_id is not None:
+        if not t or self.quiet or self.tip is not None or self.after_id is not None:
             return
         self.after_id = self.w.after(self.delay, self.show)
 
@@ -236,6 +243,7 @@ class Tooltip:
             return                                       # 中の部品に移っただけ
         self.hide()
         self.cur = ""
+        self.quiet = False
 
     def _focused(self) -> bool:
         try:
@@ -243,20 +251,35 @@ class Tooltip:
         except (tk.TclError, KeyError):
             return False
 
+    MAX_SHOW = 15.0                                      # 秒。これより長くは出さない
+
+    def _can_show(self) -> bool:
+        """この画面が前に出ていて（別のアプリを使っていない）、カーソルが部品の上にあるときだけ出す。"""
+        return self._focused() and self._inside()
+
     def _watch(self) -> None:
-        """出ている間は見張り、カーソルが外れた・別のアプリに切り替えた・最小化したら消す。"""
+        """出ている間は見張り、カーソルが外れた・別のアプリに切り替えた・最小化した・長く出たら消す。"""
         self.watch_id = None
         if self.tip is None:
             return
-        if not self._inside() or (self.had_focus and not self._focused()):
+        try:
+            ok = self._can_show() and time.monotonic() - self.shown_at < self.MAX_SHOW
+        except Exception:                                # 見張りが止まって残り続けることがないように
+            ok = False
+        if not ok:
+            leave = not self._inside()
             self.hide()
-            self.cur = ""
+            if leave:
+                self.cur = ""
+                self.quiet = False
+            else:
+                self.quiet = True                        # 外に出るまで出し直さない
             return
         self.watch_id = self.w.after(150, self._watch)
 
     def show(self) -> None:
         self.after_id = None
-        if not self.cur or self.tip is not None:
+        if not self.cur or self.quiet or self.tip is not None or not self._can_show():
             return
         try:
             x, y = self.w.winfo_pointerxy()
@@ -276,6 +299,7 @@ class Tooltip:
                       relief="solid", borderwidth=1, wraplength=self.wrap, padx=8, pady=5,
                       font=getattr(Tooltip, "font", None) or "TkDefaultFont")
         lb.pack()
+        lb.bind("<Enter>", self._quiet)                  # 説明の上にカーソルが来たら消す
         tw.update_idletasks()
         w, h = tw.winfo_reqwidth(), tw.winfo_reqheight()
         sw, sh = tw.winfo_screenwidth(), tw.winfo_screenheight()
@@ -284,7 +308,7 @@ class Tooltip:
         tw.wm_geometry(f"+{max(0, nx)}+{ny}")
         self.tip = tw
         Tooltip.active = self
-        self.had_focus = self._focused()
+        self.shown_at = time.monotonic()
         self.watch_id = self.w.after(150, self._watch)
 
     def hide(self) -> None:
