@@ -543,8 +543,13 @@ def test_main_window_vertical_scrollbar(repo):
             app.tk.update()
 
         # 大きな窓 → 収まるのでスクロールバーは出ない（中身は窓の高さに合わせて伸び縮みする）
+        # （Windows の CI のように画面が低いと窓は 1400 まで伸びないので、そのときは要る高さを 0 にして確かめる）
         app.tk.geometry("1400x1400+0+0")
         settle()
+        if sc.canvas.winfo_height() < app._need_height():
+            real_need, sc.need = sc.need, (lambda: 0)
+            settle()
+            sc.need = real_need
         assert not sc.shown
         assert app.ui.winfo_height() == sc.canvas.winfo_height()
         # 低い窓 → 出る。中身は要る高さまで伸び、いちばん下までスクロールできる
