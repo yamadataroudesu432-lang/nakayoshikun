@@ -262,13 +262,55 @@ def test_types_window_lists_toggles_and_shows_admin_data(troot, traw):
         assert w.t_types.item("L11", "values")[2] == "季節性"
         assert len(w.t_sum.get_children()) >= 27 and len(w.t_det.get_children()) > 0
         w.t_types.selection_set(["4"])
-        w._toggle()
-        w.save()
+        w._toggle()                                      # 押したらすぐ保存される
         assert P.enabled_map(troot)["4"] is False
         w._job("types_run")
         assert jobs == ["types_run"]
     finally:
         r.destroy()
+
+
+def test_types_window_on_off_buttons_save_and_survive_reopen(troot, traw):
+    """オン・オフ・全部オン・全部オフ: 押すとすぐ保存され、開き直しても残り、予想のときもそのとおりに流す。"""
+    import tkinter as tk
+    from stoppred.gui.types_window import ON_TEXT, TypesWindow
+    from stoppred.ptypes.runner import run_types
+
+    def shown(w):
+        return {i: w.t_types.item(i, "values")[0] for i in w.t_types.get_children()}
+    r = tk.Tk()
+    r.withdraw()
+    try:
+        w = TypesWindow(r, troot)
+        w.w.update()
+        assert set(shown(w).values()) == {ON_TEXT[True]}
+        w.t_types.selection_set(["2", "L3"])
+        w._set_selected(False)                            # 選んだタイプをオフ
+        assert shown(w)["2"] == shown(w)["L3"] == ON_TEXT[False] and shown(w)["1"] == ON_TEXT[True]
+        assert P.enabled_map(troot)["2"] is False and P.enabled_map(troot)["L3"] is False  # 保存を押さなくても残る
+        w._set_selected(False)                            # もう一度オフでもオンには戻らない
+        assert P.enabled_map(troot)["2"] is False
+        w._all(False)                                     # 全部オフ
+        assert set(shown(w).values()) == {ON_TEXT[False]} and not any(P.enabled_map(troot).values())
+        w._all(True)                                      # 全部オン
+        assert set(shown(w).values()) == {ON_TEXT[True]} and all(P.enabled_map(troot).values())
+        assert "27 タイプをオンにしました" in w.note.cget("text") and not w.t_types.selection()
+        w.t_types.selection_set(["15"])
+        w._set_selected(False)
+        w.w.destroy()
+        w2 = TypesWindow(r, troot)                        # 開き直す
+        w2.w.update()
+        assert shown(w2)["15"] == ON_TEXT[False] and shown(w2)["14"] == ON_TEXT[True]
+        assert "off" in w2.t_types.item("15", "tags")
+        w2._all(True)
+        w2._all(True)
+        assert "もう全部オンでした" in w2.note.cget("text")
+        w2.t_types.selection_set(["2"])
+        w2._set_selected(False)
+    finally:
+        r.destroy()
+    st = {x["id"]: x["status"] for x in run_types("2026-12-08", root=troot, only=["2", "15"]).rows}
+    assert st["2"] == "off" and st["15"] != "off"
 
 
 def test_uses_tables_that_predict_saved_without_rereading(troot, monkeypatch):
