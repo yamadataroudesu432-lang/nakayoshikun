@@ -115,3 +115,18 @@ cross_check = true
 enabled = true
 # events.jsonl がこの大きさを超えたら events.1.jsonl に回す（KB）
 events_max_kb = 1024
+
+# ---------------------------------------------------------------------------
+# 抽出ロイド君・erume とのつながりの表示（メイン画面の上の帯と、状況モニター out/monitor/gui.json の "links"）
+#   抽出ロイド君 = in（受け取る）、erume = out（渡す）。相手のアプリが今動いていれば「接続中」。
+#   メニュー「表示」か「設定 → つながり」で切り替えると config/control.local.toml に残る。
+# ---------------------------------------------------------------------------
+[links]
+# false なら表示もしないし、調べもしない（プロセスを見ない）
+enabled = true
+# 何秒ごとに調べるか（10 秒より短くはしない）。メイン画面が最小化されている間は調べない
+interval_sec = 30
+# erume のフォルダ。空なら [notify] の送り先 erume の cwd → config/gui.toml の image_dirs → 仲良し君の隣の erume の順に探す
+erume_dir = ""
+# 抽出ロイド君のフォルダ。空なら抽出ロイド君の output の1つ上（「設定 → 抽出ロイド君」の場所）
+extractor_dir = ""

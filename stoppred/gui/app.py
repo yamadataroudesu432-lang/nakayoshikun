@@ -33,6 +33,7 @@ from tkinter import font as tkfont
 from tkinter import messagebox, ttk
 
 from stoppred import control as C
+from stoppred import links as L
 from stoppred.gui import state as S
 from stoppred.gui import stats as T
 from stoppred.monitor import Monitor
@@ -45,6 +46,7 @@ OK_FG = "#137333"
 WARN_FG = "#B06000"
 NG_FG = "#C5221F"
 DIM_FG = "#6B6B6B"
+LINK_FG = {"session": "#8FE39B", "ready": "#C9D2E0", "off": "#8C97AA", "missing": "#FFA8A0"}   # 紺の帯の上の色
 MARK_FG = {"◎": "#C00000", "☆": "#C07000", "〇": "#00873C", "×": "#7F7F7F", "－": "#7F7F7F"}
 UP_BG = "#FDEDED"
 DOWN_BG = "#EAF0FB"
@@ -413,6 +415,13 @@ class App:
         self.miss_rows: dict[str, Any] = {}
         self.miss_subs: dict[str, str] = {}
         self.level_shown: dict[str, Any] | None = None
+        self.links_cfg = L.links_config(root_dir)        # 抽出ロイド君（in）・erume（out）とのつながり
+        self.links_res: dict[str, L.LinkState] = {}
+        self.links_sig: dict[str, Any] | None = None
+        self.links_busy = False
+        self.links_q: queue.Queue = queue.Queue()
+        self.links_after: str | None = None
+        self.links_detail = False
 
         self._menu()
         self._header()
@@ -432,6 +441,7 @@ class App:
         self.tk.after(300, self.check_schedule)
         self.tk.after(100, self._poll_queue)
         self.tk.after(4000, self._tick)
+        self.tk.after(800, self._links_tick)
         self._clock()
 
     # ---- 見た目 ----------------------------------------------------------
@@ -492,6 +502,7 @@ class App:
         c.add_command(label="画像の列…", command=lambda: self.open_settings("画像の列"))
         c.add_command(label="画像の文字と色…", command=lambda: self.open_settings("画像の文字と色"))
         c.add_command(label="ファクトチェック…", command=lambda: self.open_settings("ファクトチェック"))
+        c.add_command(label="つながり（抽出ロイド君・erume の表示）…", command=lambda: self.open_settings("つながり"))
         m.add_cascade(label="設定", menu=c)
         t = tk.Menu(m, tearoff=False)
         t.add_command(label="セットアップ（自動実行の登録し直しなど）", command=lambda: self.run_job("setup"))
@@ -518,6 +529,9 @@ class App:
         self.show_stats_var = tk.BooleanVar(value=bool(self.cfg.get("show_stats", True)))
         v.add_checkbutton(label="期間別の成績を上に出す（1週間・1カ月・1年）", variable=self.show_stats_var,
                           command=self._stats_toggled)
+        self.links_var = tk.BooleanVar(value=bool(self.links_cfg["enabled"]))
+        v.add_checkbutton(label="抽出ロイド君・erume とのつながりを上に出す（in / out）", variable=self.links_var,
+                          command=self._links_toggled)
         v.add_command(label="的中記号の設定（オリジナルの記号と式）…", command=self.open_marks)
         v.add_separator()
         # 下の欄（ログのモニター）と左下の受け口。切り替えると config/gui.local.toml に残る
@@ -555,6 +569,19 @@ class App:
                  font=self.fonts["sub"]).pack(side="left", pady=(4, 0))
         self.clock = tk.Label(hd, text="", bg=NAVY, fg="white", font=self.fonts["sub"])
         self.clock.pack(side="right")
+        # つながり: 抽出ロイド君（in ← 受け取る）・erume（out → 渡す）。押すと今すぐ確かめて詳しく出す
+        self.links_box = tk.Frame(hd, bg=NAVY)
+        self.links_labels: dict[str, tk.Label] = {}
+        for key in reversed(L.PEERS):
+            lb = tk.Label(self.links_box, text="", bg=NAVY, fg=LINK_FG["ready"], font=self.fonts["sub"],
+                          cursor="hand2", padx=6)
+            lb.pack(side="right")
+            lb.bind("<Button-1>", lambda _e: self.links_now(detail=True))
+            self.tip(lb, lambda _e, k=key: self._links_tip(k))
+            self.links_labels[key] = lb
+        self._links_text()
+        if self.links_cfg["enabled"]:
+            self.links_box.pack(side="right", padx=(0, 18))
 
     def _toolbar(self) -> None:
         tb = ttk.Frame(self.tk, padding=(10, 8, 10, 6))
@@ -1428,6 +1455,8 @@ class App:
         if self.runner.running and self.job_started:
             sec = int((datetime.now() - self.job_started).total_seconds())
             self.status.configure(text=f"実行中: {self.job_title}（{sec // 60:02d}:{sec % 60:02d}）")
+        if self.links_busy:
+            self._links_poll()
         if C.quit_requested(self.root_dir, "gui"):        # stop_all.bat の「閉じて」: 確かめずに止めて閉じる
             C.clear_quit(self.root_dir, "gui")
             if self.runner.running:
@@ -2695,6 +2724,7 @@ class App:
         self.split_var.set(self.split_names.get(self.ctl["image"].get("split", "both"), self.split_names["both"]))
         self.monitor.enabled = bool(self.ctl["monitor"].get("enabled", True))
         self._option_buttons()
+        self._links_reload()
         if self.runner.running:
             for b in self.opt_buttons:
                 if b.cget("text") != "分析の中断":
@@ -2739,6 +2769,114 @@ class App:
             messagebox.showinfo("仲良し君", f"デスクトップにショートカットを作りました。\n{msg}", parent=self.tk)
         else:
             messagebox.showerror("仲良し君", f"作れませんでした。\n{msg}", parent=self.tk)
+
+    # ---- 抽出ロイド君・erume とのつながり（stoppred/links.py） ----------------------
+    def _links_tick(self) -> None:
+        """[links] interval_sec ごとに別スレッドで1回調べる。オフ・最小化中は調べない。"""
+        self.links_after = None
+        if not self.links_cfg["enabled"]:
+            return
+        try:
+            iconic = self.tk.state() == "iconic"
+        except tk.TclError:
+            return
+        if not iconic:
+            self.links_now()
+        self.links_after = self.tk.after(int(self.links_cfg["interval_sec"]) * 1000, self._links_tick)
+
+    def links_now(self, detail: bool = False) -> None:
+        self.links_detail = self.links_detail or detail
+        if self.links_busy:
+            return
+        self.links_busy = True
+        cfg = dict(self.links_cfg)
+
+        def work():
+            try:
+                res, err = L.check(self.root_dir, cfg), ""
+            except Exception as e:  # noqa: BLE001
+                res, err = {}, f"{type(e).__name__}: {e}"
+            self.links_q.put((res, err))                  # 画面の部品は別スレッドから触らない（_links_poll が受け取る）
+            try:
+                self.tk.after(0, self._links_poll)       # すぐ出す（mainloop の外では効かないので、時計の1秒ごとでも見る）
+            except (RuntimeError, tk.TclError):
+                pass
+        threading.Thread(target=work, daemon=True).start()
+
+    def _links_poll(self) -> None:
+        try:
+            res, err = self.links_q.get_nowait()
+        except queue.Empty:
+            return
+        self._links_done(res, err)
+
+    def _links_done(self, res: dict[str, L.LinkState], err: str) -> None:
+        self.links_busy = False
+        detail, self.links_detail = self.links_detail, False
+        if err:
+            for lb in self.links_labels.values():
+                lb.configure(text="つながりを確かめられない", fg=LINK_FG["missing"])
+            if detail:
+                messagebox.showerror("仲良し君", f"つながりを確かめられませんでした:\n{err}", parent=self.tk)
+            return
+        prev = self.links_res
+        self.links_res = res
+        self._links_text()
+        sig = L.summary(res)
+        if sig != self.links_sig:                        # 変わったときだけ状況モニターに書く
+            self.monitor.set("links", sig)
+            for k, v in res.items():
+                old = prev.get(k)
+                if old is None or old.state != v.state:
+                    self.monitor.event("link", peer=k, direction=v.direction, state=v.state, pids=v.pids)
+            self.links_sig = sig
+        if detail:
+            text = "\n".join(line for v in res.values() for line in [*v.lines(), ""]).rstrip()
+            messagebox.showinfo("仲良し君 — 抽出ロイド君・erume とのつながり",
+                                text + f"\n\n{self.links_cfg['interval_sec']} 秒ごとに確かめています（表示 → つながりを上に出す で切り替え）。",
+                                parent=self.tk)
+
+    def _links_text(self) -> None:
+        for key, lb in self.links_labels.items():
+            v = self.links_res.get(key)
+            arrow = "in ←" if L.DIRECTION[key] == "in" else "out →"
+            if v is None:
+                lb.configure(text=f"{arrow} {L.TITLE[key]} …", fg=LINK_FG["ready"])
+                continue
+            mark = {"session": "●", "ready": "○", "off": "－", "missing": "✗"}[v.state]
+            word = {"session": "接続中", "ready": "未接続", "off": "使わない", "missing": "フォルダ無し"}[v.state]
+            lb.configure(text=f"{arrow} {v.title} {mark} {word}", fg=LINK_FG[v.state])
+
+    def _links_tip(self, key: str) -> str:
+        v = self.links_res.get(key)
+        if v is None:
+            return f"{L.TITLE[key]}: {L.DIRECTION_TEXT[L.DIRECTION[key]]}。確かめている最中です。"
+        return "\n".join(s.strip() for s in v.lines()) + "\n（押すと今すぐ確かめて詳しく出します）"
+
+    def _links_toggled(self) -> None:
+        on = bool(self.links_var.get())
+        try:
+            C.save_control(self.root_dir, {"links": {"enabled": on}})
+        except OSError as e:
+            messagebox.showerror("仲良し君", f"設定を保存できませんでした:\n{e}", parent=self.tk)
+        self._links_reload()
+
+    def _links_reload(self) -> None:
+        self.links_cfg = L.links_config(self.root_dir)
+        self.links_var.set(bool(self.links_cfg["enabled"]))
+        if self.links_after:
+            self.tk.after_cancel(self.links_after)
+            self.links_after = None
+        if self.links_cfg["enabled"]:
+            self.links_box.pack(side="right", padx=(0, 18))
+            self._links_tick()
+        else:
+            self.links_box.pack_forget()
+            if self.links_sig is not None:
+                self.monitor.set("links", None)
+                self.links_sig = None
+            self.links_res = {}
+            self._links_text()
 
     def on_close(self) -> None:
         if self.runner.running:
