@@ -36,6 +36,10 @@ echo "  必要なライブラリ（pandas・openpyxl・xlrd・pytest）を入れ
 .venv/bin/python -m pip install --disable-pip-version-check -q -e ".[dev]" \
   || { echo "✗ ライブラリを入れられませんでした。インターネットにつながっているか確かめてください"; exit 1; }
 echo "✓ ライブラリを入れました"
+# ドラッグ＆ドロップの部品（任意）。無いときだけ入れる。入れられなくても続ける
+.venv/bin/python -c "import tkinterdnd2" >/dev/null 2>&1 \
+  || .venv/bin/python -m pip install --disable-pip-version-check -q "tkinterdnd2>=0.4" \
+  || echo "⚠ tkinterdnd2 を入れられませんでした（メイン画面の左下はクリックで選ぶ形で使えます）"
 
 export PYTHONUTF8=1
 if [ $# -gt 0 ] && [ -d "$1" ]; then

@@ -71,6 +71,14 @@ echo  足りないライブラリ（pandas・openpyxl・xlrd・Pillow・pytest �
 if errorlevel 1 goto nopip
 echo  [ok] ライブラリを入れました
 :afterdeps
+rem ドラッグ＆ドロップの部品（任意）。無いときだけ入れる。入れられなくても続ける（クリックで選ぶ形で使える）
+"%VPY%" -c "import tkinterdnd2" >nul 2>&1
+if not errorlevel 1 goto afterdnd
+echo  ドラッグ＆ドロップの部品（tkinterdnd2）を入れています…
+"%VPY%" -m pip install --disable-pip-version-check -q "tkinterdnd2>=0.4"
+if errorlevel 1 echo  [!] tkinterdnd2 を入れられませんでした（ネット接続を確かめる）。メイン画面の左下はクリックで選ぶ形で使えます
+if not errorlevel 1 echo  [ok] tkinterdnd2 を入れました
+:afterdnd
 
 rem --- 3. 残りの初期設定（Python 側） -----------------------------------------
 set PYTHONUTF8=1

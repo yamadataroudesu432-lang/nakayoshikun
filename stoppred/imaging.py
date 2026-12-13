@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -58,6 +59,101 @@ COLUMN_STYLE = {
     "remark": (940, "mix", 32, "w"),
 }
 PX_PER_UNIT = 193                     # 銘柄名 3.85 → 744 と同じ比
+
+
+# ---------------------------------------------------------------------------
+# 見た目を変える（「設定」→「画像の文字と色」。config/control.toml の [image_style]）
+# 何も書かなければ上の仕様どおり。書くのは変えた項目だけ（例 head_size = 70 / body_bg = "#FFF2CC"）。
+# ---------------------------------------------------------------------------
+STYLE_CELLS = {"head": "項目（見出し行）", "date": "日時", "direction": "上昇・下落", "body": "そのほかのセル"}
+STYLE_DEFAULTS: dict[str, Any] = {
+    "head_font": "", "head_size": HEAD_SIZE, "head_bg": "#1F3864", "head_fg": "#FFFFFF",
+    "date_font": "", "date_size": 34, "date_bg": "#FFFFFF", "date_fg": "#000000",
+    "direction_font": "", "direction_size": BLOCK_SIZE, "direction_bg_up": "#FF0000", "direction_bg_down": "#0000FF",
+    "direction_fg": "#FFFFFF",
+    "body_font": "", "body_size": 0, "body_bg": "#FFFFFF", "body_fg": "#000000",
+}
+# 文字の大きさの範囲（行の高さに収まる大きさまで）。body_size 0 = 列ごとの仕様の大きさ（32〜40）
+STYLE_SIZE = {"head": (12, 110), "date": (12, 120), "direction": (12, 150), "body": (0, 56)}
+# 仕様どおりのときに使うフォントの役目（空のとき）
+STYLE_SPEC_FONT = {"head": "Noto Sans JP Black", "date": "Libre Baskerville Bold", "direction": "Noto Sans JP Black",
+                   "body": "英数字 Libre・日本語 Noto Bold"}
+_HEX = re.compile(r"^#?([0-9A-Fa-f]{6}|[0-9A-Fa-f]{3})$")
+FONT_EXT = (".ttf", ".otf", ".ttc")
+# Windows に入っていることが多い日本語・英字のフォント（あるものだけ選べる。探すのはファイルがあるかだけで軽い）
+WIN_FONTS = [("游ゴシック Bold", "YuGothB.ttc"), ("游ゴシック Medium", "YuGothM.ttc"), ("游明朝 Demibold", "yumindb.ttf"),
+             ("メイリオ Bold", "meiryob.ttc"), ("メイリオ", "meiryo.ttc"), ("BIZ UDPゴシック Bold", "BIZ-UDGothicB.ttc"),
+             ("BIZ UDPゴシック", "BIZ-UDGothicR.ttc"), ("BIZ UD明朝", "BIZ-UDMinchoM.ttc"), ("MS ゴシック", "msgothic.ttc"),
+             ("UD デジタル 教科書体 B", "UDDigiKyokashoN-B.ttc"), ("Georgia Bold", "georgiab.ttf"),
+             ("Arial Bold", "arialbd.ttf"), ("Segoe UI Bold", "segoeuib.ttf")]
+
+
+def norm_color(v: Any, default: str) -> str:
+    """"#abc"・"ABCDEF"・"#AbCdEf" → "#AABBCC" の形に。読めなければ default。"""
+    m = _HEX.match(str(v or "").strip())
+    if not m:
+        return default
+    h = m.group(1)
+    if len(h) == 3:
+        h = "".join(c * 2 for c in h)
+    return "#" + h.upper()
+
+
+def norm_style(raw: dict[str, Any] | None) -> dict[str, Any]:
+    """[image_style]（変えた項目だけ）→ 全項目そろった見た目。読めない値は仕様どおりに戻す。"""
+    raw = raw if isinstance(raw, dict) else {}
+    out = dict(STYLE_DEFAULTS)
+    for k, d in STYLE_DEFAULTS.items():
+        if k not in raw:
+            continue
+        v = raw[k]
+        if k.endswith("_font"):
+            out[k] = str(v or "").strip()
+        elif k.endswith("_size"):
+            lo, hi = STYLE_SIZE[k[:-5]]
+            try:
+                n = int(round(float(v)))
+            except (TypeError, ValueError):
+                continue
+            out[k] = d if (n == 0 and lo > 0) else max(lo, min(hi, n))
+        else:
+            out[k] = norm_color(v, d)
+    return out
+
+
+def style_changes(style: dict[str, Any]) -> dict[str, Any]:
+    """仕様と違う項目だけ（control.local.toml に書くもの）。"""
+    full = norm_style(style)
+    return {k: v for k, v in full.items() if v != STYLE_DEFAULTS[k]}
+
+
+def font_choices(root: str | Path | None) -> list[tuple[str, str]]:
+    """選べるフォント [(画面に出す名前, ファイル)]。assets/fonts/ にあるもの（足したものも）と、
+    Windows に入っている決まったフォント。ファイルは assets/fonts の中なら root からの相対で返す。"""
+    out: list[tuple[str, str]] = []
+    from stoppred.fonts import FONT_DIR
+    d = Path(root or ".") / FONT_DIR
+    try:
+        files = sorted(p for p in d.iterdir() if p.suffix.lower() in FONT_EXT and p.is_file())
+    except OSError:
+        files = []
+    for p in files:
+        out.append((f"{p.stem}（assets/fonts）", (FONT_DIR / p.name).as_posix()))
+    wins = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"
+    for label, name in WIN_FONTS:
+        if (wins / name).exists():
+            out.append((label, str(wins / name)))
+    return out
+
+
+def font_file(root: str | Path | None, v: str) -> str:
+    """設定のフォント（root からの相対でも）→ 実際のファイル。無ければ ""（仕様どおりで描く）。"""
+    if not v:
+        return ""
+    p = Path(v)
+    if not p.is_absolute():
+        p = Path(root or ".") / p
+    return str(p) if p.is_file() else ""
 
 
 def column_style(key: str, ratio: float = 2.0, anchor: str = "w") -> tuple[int, str, int, str]:
@@ -207,7 +303,8 @@ class Fonts:
         key = (role, size)
         if key not in self._cache:
             from PIL import ImageFont
-            path = self.paths[role][0] or self.paths["jp"][0]
+            # "file:<パス>" は「画像の文字と色」で選んだフォント（無ければ日本語の仕様のフォント）
+            path = role[5:] if role.startswith("file:") else (self.paths[role][0] or self.paths["jp"][0])
             try:
                 self._cache[key] = ImageFont.truetype(path, size) if path else ImageFont.load_default(size)
             except OSError:
@@ -230,10 +327,10 @@ def _runs(text: str, kind: str) -> list[tuple[str, str]]:
 
 
 def _draw_text(dr, fonts: Fonts, text: str, kind: str, size: int, box: tuple[float, float, float, float],
-               anchor: str, fill) -> None:
-    """セルの中に1行で書く（折り返さず、はみ出す分は切る）。"""
+               anchor: str, fill, own: str = "") -> None:
+    """セルの中に1行で書く（折り返さず、はみ出す分は切る）。own は選んだフォントのファイル（全部の文字をそれで書く）。"""
     x0, y0, x1, y1 = box
-    runs = _runs(text, kind)
+    runs = [("file:" + own, text)] if own and text else _runs(text, kind)
     if not runs:
         return
     avail = x1 - x0 - (0 if anchor == "c" else PAD) - 4
@@ -246,7 +343,7 @@ def _draw_text(dr, fonts: Fonts, text: str, kind: str, size: int, box: tuple[flo
         if not runs[-1][1]:
             runs.pop()
     w = width(runs)
-    jp = fonts.get("jp", size)
+    jp = fonts.get("file:" + own if own else "jp", size)
     asc, desc = jp.getmetrics()
     base = (y0 + y1) / 2 + (asc - desc) / 2          # 日本語の字面で上下の真ん中にそろえる
     if anchor == "c":
@@ -259,6 +356,10 @@ def _draw_text(dr, fonts: Fonts, text: str, kind: str, size: int, box: tuple[flo
         f = fonts.get(role, size)
         dr.text((x, base), t, font=f, fill=fill, anchor="ls")
         x += dr.textlength(t, font=f)
+
+
+def _hex_rgb(h: str) -> tuple[int, int, int]:
+    return int(h[1:3], 16), int(h[3:5], 16), int(h[5:7], 16)
 
 
 def _rgb(c: Any):
@@ -284,8 +385,10 @@ def image_size(ncols_px: int, rows_per_block: list[int], footnote: bool) -> tupl
 def render(body: dict[str, Any], *, judged: bool, spec: list[tuple[str, str, float, str]], dirs: list[str],
            day_text: str, width: int = 0, font_path: str = "", edits: dict[str, Any] | None = None,
            rows: dict[str, list[str]] | None = None, footnote: bool | None = None,
-           root: str | Path | None = None, cfg_image: dict[str, Any] | None = None, fonts: Fonts | None = None):
+           root: str | Path | None = None, cfg_image: dict[str, Any] | None = None, fonts: Fonts | None = None,
+           style: dict[str, Any] | None = None):
     """提供スペースの絵（Pillow の Image）。spec は control.image_spec（の一部でもよい）。
+    style は見た目（[image_style]。変えた項目だけでよい。None なら仕様どおり）。
     edits は見本での手直し（sheet.py）。rows を渡すと方向ごとにその行だけ（ドラッグで選んだ範囲）。
     width は昔の設定の名残で、使わない（大きさは仕様で決まる）。"""
     from PIL import Image, ImageDraw
@@ -296,6 +399,9 @@ def render(body: dict[str, Any], *, judged: bool, spec: list[tuple[str, str, flo
         if font_path and not ci.get("font"):
             ci["font"] = font_path
         fonts = Fonts(root, ci)
+    st = norm_style(style)
+    ff = {c: font_file(root, st[f"{c}_font"]) for c in STYLE_CELLS}
+    body_fg = _hex_rgb(st["body_fg"])
     keys = [k for k, *_ in spec]
     groups = build(body, judged=judged, keys=keys, edits=edits, dirs=dirs)
     if rows is not None:
@@ -317,28 +423,36 @@ def render(body: dict[str, Any], *, judged: bool, spec: list[tuple[str, str, flo
     y = OUTER_W // 2
     h_lines: list[float] = []
     for g in groups:
-        color = RED if g.direction == "up" else BLUE
-        dr.rectangle([xs[0], y, xs[-1], y + HEAD_H], fill=NAVY)
+        color = _hex_rgb(st["direction_bg_up" if g.direction == "up" else "direction_bg_down"])
+        dr.rectangle([xs[0], y, xs[-1], y + HEAD_H], fill=_hex_rgb(st["head_bg"]))
         for i, c in enumerate(cols):
-            _draw_text(dr, fonts, c[1], "jp_black", HEAD_SIZE, (xs[i], y, xs[i + 1], y + HEAD_H), "c", WHITE)
+            _draw_text(dr, fonts, c[1], "jp_black", st["head_size"], (xs[i], y, xs[i + 1], y + HEAD_H), "c",
+                       _hex_rgb(st["head_fg"]), ff["head"])
         h_lines.append(y)
         y += HEAD_H
         top = y
+        if st["body_bg"] != "#FFFFFF":
+            dr.rectangle([xs[0], top, xs[-1], top + ROW_H * len(g.rows)], fill=_hex_rgb(st["body_bg"]))
         for r in g.rows:
             h_lines.append(y)
             for i, c in enumerate(cols):
                 if c[0] in ("date", "direction"):
                     continue
                 text, fg = r.values[i]
-                _draw_text(dr, fonts, text, c[3], c[4], (xs[i], y, xs[i + 1], y + ROW_H), c[5], _rgb(fg))
+                # ふつうの黒い文字だけ「そのほかのセル」の文字の色に（的中記号・騰落率のプラス赤／マイナス青は意味があるので残す）
+                fill = body_fg if fg in ("black", BLACK) else _rgb(fg)
+                _draw_text(dr, fonts, text, c[3], st["body_size"] or c[4], (xs[i], y, xs[i + 1], y + ROW_H), c[5],
+                           fill, ff["body"])
             y += ROW_H
         for i, c in enumerate(cols):            # 日付・予想（上昇／下落）は10行を縦に1つのセルに
             if c[0] == "date":
-                dr.rectangle([xs[i], top, xs[i + 1], y], fill=WHITE)
-                _draw_text(dr, fonts, day_text, "latin", c[4], (xs[i], top, xs[i + 1], y), "c", BLACK)
+                dr.rectangle([xs[i], top, xs[i + 1], y], fill=_hex_rgb(st["date_bg"]))
+                _draw_text(dr, fonts, day_text, "latin", st["date_size"], (xs[i], top, xs[i + 1], y), "c",
+                           _hex_rgb(st["date_fg"]), ff["date"])
             elif c[0] == "direction":
                 dr.rectangle([xs[i], top, xs[i + 1], y], fill=color)
-                _draw_text(dr, fonts, g.title, "jp_black", c[4], (xs[i], top, xs[i + 1], y), "c", WHITE)
+                _draw_text(dr, fonts, g.title, "jp_black", st["direction_size"], (xs[i], top, xs[i + 1], y), "c",
+                           _hex_rgb(st["direction_fg"]), ff["direction"])
         # 罫線（内側 2px #808080）。日付・予想のまとめたセルの中には横線を引かない
         merged = [i for i, c in enumerate(cols) if c[0] in ("date", "direction")]
         for yy in h_lines[-len(g.rows):][1:]:
@@ -360,6 +474,31 @@ def render(body: dict[str, Any], *, judged: bool, spec: list[tuple[str, str, flo
         table_bottom = H - OUTER_W // 2
     # 外枠 4px #404040
     dr.rectangle([0, 0, W - 1, table_bottom + OUTER_W // 2 - 1], outline=OUTER, width=OUTER_W)
+    return img
+
+
+PREVIEW_BODY = {
+    "target_date": "2026-12-14",
+    "stop_high": [{"rank": 1, "code": "7203", "name": "見本の銘柄A", "base": 2834.5, "prev_close": 2834.5,
+                   "mark": "◎", "return": 0.1616, "remark": ""},
+                  {"rank": 2, "code": "6758", "name": "見本の銘柄B", "base": 3120, "prev_close": 3120,
+                   "mark": "〇", "return": 0.0525, "remark": ""}],
+    "stop_low": [{"rank": 1, "code": "9984", "name": "見本の銘柄C", "base": 8920, "prev_close": 8920,
+                  "mark": "☆", "return": -0.0313, "remark": "10:42 解除"},
+                 {"rank": 2, "code": "4755", "name": "見本の銘柄D", "base": 612, "prev_close": 612,
+                  "mark": "×", "return": 0.0, "remark": ""}],
+}
+
+
+def preview(root: str | Path | None, spec: list[tuple[str, str, float, str]], style: dict[str, Any] | None, *,
+            judged: bool = True, cfg_image: dict[str, Any] | None = None, fonts: Fonts | None = None,
+            max_w: int = 0):
+    """設定画面の見本（上昇・下落 2行ずつ）。max_w を渡すとその幅まで縮める（縮めるだけ・保存しない）。"""
+    img = render(PREVIEW_BODY, judged=judged, spec=spec, dirs=["up", "down"], day_text="2026/12/14",
+                 footnote=False, root=root, cfg_image=cfg_image, fonts=fonts, style=style)
+    if max_w and img.width > max_w:
+        from PIL import Image
+        img = img.resize((max_w, max(1, round(img.height * max_w / img.width))), Image.LANCZOS)
     return img
 
 
@@ -401,7 +540,8 @@ def write_images(root: str | Path, out_dir: str | Path, *, kind: str, body: dict
     written = []
     fonts = Fonts(root, cfg["image"])
     for dirs in blocks(split):
-        img = render(body, judged=judged, spec=spec, dirs=dirs, day_text=day_text, edits=edits, fonts=fonts)
+        img = render(body, judged=judged, spec=spec, dirs=dirs, day_text=day_text, edits=edits, fonts=fonts,
+                     root=root, style=cfg.get("image_style"))
         p = out_dir / file_name(kind, dirs)
         tmp = p.with_name(p.stem + ".tmp.png")
         img.save(tmp, "PNG", optimize=True)
@@ -437,12 +577,13 @@ def write_selection(root: str | Path, out_dir: str | Path, *, kind: str, cols: l
     td = str(body.get("target_date") or "")
     img = render(body, judged=judged, spec=spec, dirs=[d for d in ("up", "down") if rows.get(d)],
                  day_text=td.replace("-", "/"), edits=load_edits(out_dir, kind), rows=rows, footnote=False,
-                 fonts=Fonts(root, cfg["image"]))
+                 fonts=Fonts(root, cfg["image"]), root=root, style=cfg.get("image_style"))
     p = out_dir / f"image_{kind}_select_{datetime.now():%H%M%S}.png"
     out_dir.mkdir(parents=True, exist_ok=True)
     img.save(p, "PNG", optimize=True)
     return p, ""
 
 
-__all__ = ["write_selection", "SPLITS", "Fonts", "blocks", "cell_values", "check_image", "file_name", "image_size", "layout",
+__all__ = ["STYLE_CELLS", "STYLE_DEFAULTS", "font_choices", "norm_style", "style_changes", "preview",
+           "write_selection", "SPLITS", "Fonts", "blocks", "cell_values", "check_image", "file_name", "image_size", "layout",
            "render", "rows_of", "spec_name", "spec_price", "spec_remark", "spec_return", "write_images"]

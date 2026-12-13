@@ -380,6 +380,25 @@ pre{background:var(--well);padding:10px 14px;border-radius:8px;overflow:auto;fon
   <p>フォント（Libre Baskerville・Noto Sans JP）は setup.bat が1回だけ取ってきます。取れなかったときは代わりのフォントで描くため、見た目が少し変わります。</p>
 </section>
 
+<section id="image-style" data-title="画像の文字と色を変える" data-new>
+  <h2>画像の文字と色を変える</h2>
+  <p><b class="menu">設定</b> → <b>画像の文字と色…</b>（設定の窓の <b>画像の文字と色</b> タブ）で、提供スペースの画像の見た目を、セルの種類ごとに変えられます。</p>
+  <table>
+    <tr><th>セル</th><th>変えられるもの</th><th>はじめの見た目（仕様どおり）</th></tr>
+    <tr><td>項目（見出し行）</td><td rowspan="4">フォント・文字の大きさ・文字の色・セルの色</td><td>Noto Sans JP Black 78・白い文字・紺 #1F3864</td></tr>
+    <tr><td>日時</td><td>Libre Baskerville Bold 34・黒い文字・白</td></tr>
+    <tr><td>上昇・下落</td><td>Noto Sans JP Black 62・白い文字・上昇は赤 #FF0000、下落は青 #0000FF（セルの色は上昇と下落で別々に選べます）</td></tr>
+    <tr><td>そのほかのセル（コード・銘柄名・値段・的中・備考など）</td><td>列ごとの仕様の大きさ（32〜40。<b>0</b> にするとこれ）・黒い文字・白</td></tr>
+  </table>
+  <ol>
+    <li>フォントは一覧から選びます（<code>assets\fonts</code> に置いたフォントと、Windows に入っている游ゴシック・メイリオ・BIZ UD など）。<b>ファイルを選ぶ…</b> でほかのフォントのファイルも使えます。</li>
+    <li>色は色の四角を押して選ぶか、<code>#C00000</code> のように入れます。</li>
+    <li>下の <b>見本</b> にすぐ出ます（保存する前でも）。よければ <b class="btn">保存</b>。</li>
+  </ol>
+  <p>保存されるのは変えたところだけで（<code>config\control.local.toml</code> の <code>[image_style]</code>）、次に開いたときも同じです。<b>仕様に戻す</b>（行ごと）・<b>すべて仕様どおりに戻す</b> で元の見た目に戻ります。</p>
+  <div class="warn"><b>気をつけること</b>英字だけのフォントを選ぶと日本語が □ になります。そのほかのセルの文字の色を変えても、的中の記号（◎〇☆×）と騰落率のプラス赤／マイナス青は意味があるのでそのままです。画像の大きさ（列の幅・行の高さ）は変わらないので、文字を大きくしすぎるとはみ出した分が切れます。</div>
+</section>
+
 <section id="download" data-title="予想データのダウンロード（Excel / CSV）" data-new>
   <h2>予想データのダウンロード（Excel / CSV）</h2>
   <p>予想に使ったデータを Excel か CSV で取り出せます。メイン画面右の <b class="btn">予想データのダウンロード…</b>（または <b class="menu">ファイル</b> → <b>予想データのダウンロード…</b>）を押し、ほしい項目に印を付けて書き出します。<b>一括</b>を選ぶと全部の項目をまとめて書き出します。</p>
@@ -427,6 +446,21 @@ pre{background:var(--well);padding:10px 14px;border-radius:8px;overflow:auto;fon
   <p>止めたいときは <code>config\predict_types.toml</code> の <code>every_predict = false</code>（手で <b class="menu">ツール</b> → <b>予想タイプを全部流す</b> のときだけ流れます）。</p>
 </section>
 
+<section id="monitor-drop" data-title="下の欄の大きさ・タブの切り離し・ファイルを落として入れる" data-new>
+  <h2>下の欄の大きさ・タブの切り離し・ファイルを落として入れる</h2>
+  <p>メイン画面の下の欄（提供スペース・実行ログ・run.log などのタブ）は、ブラウザのタブのように扱えます。</p>
+  <table>
+    <tr><th>したいこと</th><th>やり方</th></tr>
+    <tr><td>下の欄を高くする・低くする</td><td>操作ボタンと下の欄の間の仕切り（細い線）を上下にドラッグします。仕切りをダブルクリックすると上いっぱいまで広がり、もう一度で元に戻ります</td></tr>
+    <tr><td>タブを別の窓にする（大きさ・縦横比は自由）</td><td>タブをつかんで下か横へ引き出します（タブのダブルクリック、右クリック →「別の窓に切り離す」でも同じ）。窓の × で閉じるとメイン画面のタブに戻ります</td></tr>
+    <tr><td>タブの並びを変える</td><td>タブをつかんで左右に動かします</td></tr>
+  </table>
+  <p>仕切りの位置・タブの並び・切り離した窓の位置と大きさ・メイン画面の大きさは、閉じたときに覚えて次に開いたときに戻ります。</p>
+  <p><b>ファイルを落として入れる:</b> 左下の「ここにファイルを落とす」に、zip・CSV・Excel・フォルダをエクスプローラーからドラッグ＆ドロップすると、入力フォルダ（<code>data/raw</code>）にコピーします（元のファイルは消えません）。名前が日付の zip・フォルダ（<code>2026-12-08.zip</code> など）はその日へ、それ以外は画面で表示している日のフォルダへ入ります。zip はすぐ展開します。同じ名前で中身の違うファイルがあるときは、上書きしてよいか聞きます。受け口をクリックしてファイルを選ぶこともできます。</p>
+  <p><b>エラーコード:</b> 下の欄の「エラーコード」タブで、日付の一覧や実行ログに出る数字（終了コード）、run.log の E01〜E21、入力の検査の D-○○、BAT の画面の B-○○ の意味・原因・対処を探せます（<b class="menu">ヘルプ</b> → <b>終了コードの意味</b> からも開けます）。</p>
+  <p>どれも <b class="menu">表示</b> メニューでオン／オフできます（受け口を出す・落としたらすぐ SQLite にもしまう・タブを切り離せるようにする・次回も同じ配置にする）。</p>
+</section>
+
 <section id="settings-files" data-title="設定の早見表">
   <h2>設定の早見表</h2>
   <p>設定はすべて <code>config</code> フォルダのファイルに保存され、PC を再起動しても残ります。メモ帳で開いて書き換えられます。<code>～.local.toml</code> という名前のファイルは「この PC だけ」の設定で、同じ項目があればこちらが優先されます。</p>
@@ -437,8 +471,9 @@ pre{background:var(--well);padding:10px 14px;border-radius:8px;overflow:auto;fon
     <tr><td>予想を提供する信用度の基準</td><td><code>outputs.toml</code> の <code>min_confidence</code>（<a href="#confidence">信用度と基準</a>）</td></tr>
     <tr><td>すぐ配信する送り先（erume・Discord など）</td><td><code>outputs.local.toml</code>（<a href="#erume">erume への配信</a>）</td></tr>
     <tr><td>毎日の自動実行の時刻</td><td><code>setup.toml</code>（変えたら <code>setup.bat</code> をもう一度）</td></tr>
-    <tr><td>メイン画面の初めの状態（代用の印・画像のフォルダ）</td><td><code>gui.toml</code></td></tr>
+    <tr><td>メイン画面の初めの状態（代用の印・画像のフォルダ・下の欄と受け口のオン／オフ）</td><td><code>gui.toml</code>（画面から変えた分・配置は <code>gui.local.toml</code>）</td></tr>
     <tr><td>_READY を待つか・書き終わりの待ち時間</td><td><code>sources.toml</code> の <code>ready_mode</code>・<code>settle_sec</code></td></tr>
+    <tr><td>画像の列・画像の文字と色</td><td><b class="menu">設定</b> → <b>画像の列…</b>・<b>画像の文字と色…</b>（保存先 <code>control.local.toml</code>。<a href="#image-style">画像の文字と色を変える</a>）</td></tr>
     <tr><td>読み込んだデータをデータベースにしまうか・場所・圧縮の強さ</td><td><code>store.toml</code>（<a href="#store-sql">データベース（SQL）</a>）</td></tr>
   </table>
   <div class="warn"><b>書き換えるときの注意</b>「<code>=</code>」の左側の名前や <code>[ ]</code> の行は消さないでください。文字は <code>"</code> で囲み、数字と true / false はそのまま書きます。保存はメモ帳の「上書き保存」で大丈夫です。</div>

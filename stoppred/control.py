@@ -38,6 +38,9 @@ DEFAULTS: dict[str, dict[str, Any]] = {
               "judge_columns": ["code", "name", "base", "mark", "return", "remark"],
               "split": "both", "auto": False, "width": 1400, "font": "", "labels": {},
               "font_latin": "", "font_jp": "", "font_jp_black": ""},
+    # 画像の見た目（フォント・文字の大きさ・セルの色・文字の色）。空なら仕様どおり。
+    # 書くのは変えた項目だけ（head_size = 70 など。名前と既定値は imaging.STYLE_DEFAULTS）
+    "image_style": {},
     "factcheck": {"auto": True, "gate": False, "cross_check": True},
     "monitor": {"enabled": True, "events_max_kb": 1024},
 }
@@ -56,7 +59,7 @@ IMAGE_COLUMNS: dict[str, tuple[str, float, str, bool]] = {
     "conditions": ("条件", 1.6, "c", False),
     "confidence": ("確度", 1.1, "c", False),
     "hit_rate": ("到達率見積り", 1.9, "e", False),
-    "confidence_pct": ("予想信頼度", 1.7, "e", False),   # 到達率見積りを % で（「確度」の記号とは別の列）
+    "confidence_pct": ("予想信頼度", 2.6, "e", False),   # 到達率見積りを % で（「確度」の記号とは別の列）
     "material": ("材料", 3.6, "w", False),
     "sector": ("業種", 2.2, "w", False),
     "mark": ("的中", 1.04, "c", True),
@@ -213,13 +216,16 @@ def _value(v: Any) -> str:
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
 
 
-def save_control(root: str | Path, changes: dict[str, dict[str, Any]]) -> Path:
-    """config/control.local.toml に、渡した節・項目だけ書く（手で足したほかの項目は残す）。"""
+def save_control(root: str | Path, changes: dict[str, dict[str, Any]], *, replace: tuple[str, ...] = ()) -> Path:
+    """config/control.local.toml に、渡した節・項目だけ書く（手で足したほかの項目は残す）。
+    replace に入れた節は、渡した中身で丸ごと置きかえる（既定に戻した項目を消すため。空なら節ごと消す）。"""
     path = Path(root) / "config" / LOCAL
     data = _read(path)
     for sec, body in changes.items():
-        cur = data.get(sec) if isinstance(data.get(sec), dict) else {}
+        cur = data.get(sec) if isinstance(data.get(sec), dict) and sec not in replace else {}
         data[sec] = {**cur, **body}
+        if not data[sec] and sec in replace:
+            data.pop(sec)
     lines = ["# この PC だけの設定（メイン画面の「設定」が書く。git には入れない）。",
              "# config/control.toml の同じ名前の項目を上書きする。中身の説明は control.toml を見る。", ""]
     for sec, body in data.items():

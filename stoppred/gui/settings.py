@@ -7,10 +7,11 @@
   - 出力を調べる（取得記録・データのフォルダ・予想に使う入力の揃い具合）
   - 保存（config/collect.local.toml。この PC だけの設定で、次に開いたときも同じ状態になる）
 
-タブ「トリガー」「オプション機能」「画像の列」「ファクトチェック」（config/control.local.toml に保存。stoppred/control.py）:
+タブ「トリガー」「オプション機能」「画像の列」「画像の文字と色」「ファクトチェック」（config/control.local.toml に保存。stoppred/control.py）:
   - 予想のトリガー: ファイルが入った時・メイン画面のボタン・時間設定の時間（時刻はいくつでも）
   - オプション機能: メイン画面に出すボタン・強制予想の配信・抽出ボタンのモード・削除の決まり
   - 画像の列: 提供スペース（画像）に出す列を決まった一覧から選び、並べ替える
+  - 画像の文字と色: 項目（見出し行）・日時・上昇下落・そのほかのセルごとのフォント・文字の大きさ・セルの色・文字の色
   - ファクトチェック: 答え合わせのたびに確かめるか・食い違いがあれば配信を止めるか
 
 ほかの設定を足すときは SettingsWindow.TABS にタブを作る関数を足す（Notebook のタブ1枚ずつ）。
@@ -50,7 +51,7 @@ class SettingsWindow:
         self.win = tk.Toplevel(parent)
         self.win.title("仲良し君 設定")
         self.win.transient(parent)
-        self.win.geometry("860x640")
+        self.win.geometry("960x700")
         self.win.minsize(640, 480)
         bar = ttk.Frame(self.win)                        # 先に下へ置く（窓が小さくてもボタンが消えないように）
         bar.pack(side="bottom", fill="x", padx=8, pady=(0, 8))
@@ -374,6 +375,225 @@ class SettingsWindow:
                                                  "split": self.img_split.get() or "both", "auto": self.img_auto.get()}})
         return True
 
+    # ---- タブ: 画像の文字と色 ------------------------------------------------------
+    def _tab_image_style(self) -> None:
+        from stoppred import imaging as I
+        f = ttk.Frame(self.nb, padding=10)
+        self.nb.add(f, text="画像の文字と色")
+        self.sty_tab = f
+        ttk.Label(f, text="提供スペースの画像（「画像を書き出す」・見本で選んだ範囲の画像・自動の画像）の、セルの種類ごとの"
+                          "フォント・文字の大きさ・セルの色・文字の色を変えます。変えたものだけ config/control.local.toml の "
+                          "[image_style] に残り、何も変えなければ仕様どおりの見た目です。",
+                  foreground=DIM, wraplength=900).grid(row=0, column=0, columnspan=6, sticky="w")
+        for c, t in enumerate(("セル", "フォント", "文字の大きさ", "文字の色", "セルの色", "")):
+            ttk.Label(f, text=t, font=self.fonts.get("bold")).grid(row=1, column=c, sticky="w", padx=(0, 6), pady=(10, 2))
+        self.sty_choices = I.font_choices(self.root_dir)           # [(名前, ファイル)]
+        self.sty_vars: dict[str, tk.StringVar] = {}
+        self.sty_font_boxes: dict[str, ttk.Combobox] = {}
+        self.sty_swatches: dict[str, tk.Label] = {}
+        r = 2
+        for cell, title in I.STYLE_CELLS.items():
+            ttk.Label(f, text=title).grid(row=r, column=0, sticky="w", padx=(0, 6), pady=3)
+            fv = tk.StringVar()
+            self.sty_vars[f"{cell}_font"] = fv
+            cb = ttk.Combobox(f, textvariable=fv, state="readonly", width=24)
+            cb.grid(row=r, column=1, sticky="w", padx=(0, 6))
+            cb.bind("<<ComboboxSelected>>", lambda _e, c=cell: self._sty_font_picked(c))
+            self.sty_font_boxes[cell] = cb
+            sv = tk.StringVar()
+            self.sty_vars[f"{cell}_size"] = sv
+            lo, hi = I.STYLE_SIZE[cell]
+            ttk.Spinbox(f, from_=lo, to=hi, textvariable=sv, width=5).grid(row=r, column=2, sticky="w", padx=(0, 6))
+            fgf = ttk.Frame(f)
+            fgf.grid(row=r, column=3, sticky="w", padx=(0, 6))
+            self._sty_color(fgf, f"{cell}_fg")
+            bg_keys = ["direction_bg_up", "direction_bg_down"] if cell == "direction" else [f"{cell}_bg"]
+            colf = ttk.Frame(f)
+            colf.grid(row=r, column=4, sticky="w", padx=(0, 6))
+            for k in bg_keys:
+                if cell == "direction":
+                    ttk.Label(colf, text="上昇" if k.endswith("up") else "下落").pack(side="left")
+                self._sty_color(colf, k)
+            ttk.Button(f, text="仕様に戻す", command=lambda c=cell: self._sty_reset(c)).grid(row=r, column=5, sticky="w")
+            r += 1
+        ttk.Label(f, text="・フォントは assets/fonts/ のもの（.ttf・.otf・.ttc を置けば増えます）と Windows の游ゴシック・メイリオ・"
+                          "BIZ UD など。英字だけのフォントは日本語が□になります。\n"
+                          "・色は四角を押して選ぶか #1F3864 のように入れます。そのほかのセルの大きさ 0 は列ごとの仕様の大きさ（32〜40）。\n"
+                          "・そのほかのセルの文字の色は黒い文字だけが変わり、◎〇☆× と騰落率のプラス赤／マイナス青はそのまま。"
+                          "画像の大きさ（列の幅・行の高さ）は変わりません。",
+                  foreground=DIM, wraplength=900, justify="left").grid(row=r, column=0, columnspan=6, sticky="w", pady=(6, 0))
+        pv = ttk.Labelframe(f, text="見本（上昇・下落 2行ずつ。保存しなくても変えたとおりに出ます）", padding=6)
+        pv.grid(row=r + 1, column=0, columnspan=6, sticky="nsew", pady=(8, 0))
+        self.sty_pv = pv
+        top = ttk.Frame(pv)
+        top.pack(fill="x")
+        self.sty_kind = tk.StringVar(value="judge")
+        ttk.Radiobutton(top, text="的中記録の列", value="judge", variable=self.sty_kind,
+                        command=self._sty_schedule).pack(side="left")
+        ttk.Radiobutton(top, text="予想の列", value="predict", variable=self.sty_kind,
+                        command=self._sty_schedule).pack(side="left", padx=8)
+        ttk.Button(top, text="すべて仕様どおりに戻す", command=lambda: [self._sty_reset(c) for c in I.STYLE_CELLS]).pack(
+            side="right")
+        self.sty_preview = ttk.Label(pv, text="", anchor="nw", foreground=DIM)
+        self.sty_preview.pack(fill="both", expand=True, pady=(6, 0))
+        f.rowconfigure(r + 1, weight=1)
+        f.columnconfigure(5, weight=1)
+        self._sty_after = None
+        self._sty_fonts = None                      # Pillow のフォント（見本で使い回す。見本を出すまで読まない）
+        self._sty_shown = False
+        for v in self.sty_vars.values():
+            v.trace_add("write", lambda *_a: self._sty_schedule())
+        self.nb.bind("<<NotebookTabChanged>>", lambda _e: self._sty_schedule(), add="+")
+        self.loaders.append(self._load_image_style)
+        self.savers.append(self._save_image_style)
+
+    def _sty_color(self, parent: tk.Misc, key: str) -> None:
+        v = tk.StringVar()
+        self.sty_vars[key] = v
+        sw = tk.Label(parent, text="    ", relief="solid", borderwidth=1, cursor="hand2")
+        sw.pack(side="left", padx=(2, 2))
+        sw.bind("<Button-1>", lambda _e, k=key: self._sty_pick_color(k))
+        ttk.Entry(parent, textvariable=v, width=8).pack(side="left", padx=(0, 6))
+        self.sty_swatches[key] = sw
+
+        def paint(*_a):
+            from stoppred.imaging import norm_color
+            c = norm_color(v.get(), "")
+            try:
+                sw.configure(background=c or self.win.cget("background"), text="    " if c else " ? ")
+            except tk.TclError:
+                pass
+        v.trace_add("write", paint)
+
+    def _sty_pick_color(self, key: str) -> None:
+        from tkinter import colorchooser
+
+        from stoppred.imaging import STYLE_DEFAULTS, norm_color
+        cur = norm_color(self.sty_vars[key].get(), STYLE_DEFAULTS[key])
+        rgb, hx = colorchooser.askcolor(color=cur, parent=self.win, title="色を選ぶ")
+        if hx:
+            self.sty_vars[key].set(hx.upper())
+
+    def _sty_font_label(self, path: str, cell: str) -> str:
+        from stoppred.imaging import STYLE_SPEC_FONT
+        if not path:
+            return f"仕様どおり（{STYLE_SPEC_FONT[cell]}）"
+        for label, p in self.sty_choices:
+            if p == path:
+                return label
+        return Path(path).name + ("" if (self.root_dir / path).is_file() or Path(path).is_file() else "（見つからない）")
+
+    def _sty_font_values(self, cell: str) -> list[str]:
+        return [self._sty_font_label("", cell)] + [lab for lab, _ in self.sty_choices] + ["ファイルを選ぶ…"]
+
+    def _sty_set_font(self, cell: str, path: str) -> None:
+        self.sty_font_path = getattr(self, "sty_font_path", {})
+        self.sty_font_path[cell] = path
+        label = self._sty_font_label(path, cell)
+        vals = self._sty_font_values(cell)
+        if label not in vals:
+            vals.insert(1, label)
+        self.sty_font_boxes[cell].configure(values=vals)
+        self.sty_vars[f"{cell}_font"].set(label)
+
+    def _sty_font_picked(self, cell: str) -> None:
+        label = self.sty_vars[f"{cell}_font"].get()
+        if label == "ファイルを選ぶ…":
+            p = filedialog.askopenfilename(parent=self.win, title="フォントのファイルを選ぶ",
+                                           initialdir=str(self.root_dir / "assets" / "fonts"),
+                                           filetypes=[("フォント", "*.ttf *.otf *.ttc"), ("すべて", "*.*")])
+            self._sty_set_font(cell, p or self.sty_font_path.get(cell, ""))
+            return
+        path = ""
+        for lab, p in self.sty_choices:
+            if lab == label:
+                path = p
+        if label == self._sty_font_label(self.sty_font_path.get(cell, ""), cell):
+            path = self.sty_font_path.get(cell, "")
+        self.sty_font_path[cell] = path
+
+    def _sty_reset(self, cell: str) -> None:
+        from stoppred.imaging import STYLE_DEFAULTS
+        for k, v in STYLE_DEFAULTS.items():
+            if k.startswith(cell + "_"):
+                if k.endswith("_font"):
+                    self._sty_set_font(cell, "")
+                else:
+                    self.sty_vars[k].set(str(v))
+
+    def _sty_current(self) -> dict[str, Any]:
+        """画面の値 → [image_style] の形（読めない値はそのまま渡し、norm_style が仕様に戻す）。"""
+        out: dict[str, Any] = {}
+        for k, v in self.sty_vars.items():
+            if k.endswith("_font"):
+                out[k] = getattr(self, "sty_font_path", {}).get(k[:-5], "")
+            else:
+                out[k] = v.get().strip()
+        return out
+
+    def _sty_schedule(self) -> None:
+        try:
+            if self.nb.select() != str(self.sty_tab):
+                return                                          # 見えていないときは描かない（軽く）
+        except tk.TclError:
+            return
+        if self._sty_after:
+            self.win.after_cancel(self._sty_after)
+        self._sty_after = self.win.after(250, self._sty_draw)
+
+    def _sty_draw(self) -> None:
+        self._sty_after = None
+        try:
+            from PIL import ImageTk
+
+            from stoppred import imaging as I
+        except ImportError:
+            self.sty_preview.configure(text="Pillow（の ImageTk）が無いので見本を出せません。setup.bat をもう一度流してください。")
+            return
+        judged = self.sty_kind.get() == "judge"
+        cfg = self.ctl                                      # 列は「画像の列」タブで選んでいる並び（保存前でも）
+        cfg = {**cfg, "image": {**cfg["image"], **{k: list(v) for k, v in getattr(self, "img_keys", {}).items()}}}
+        if self._sty_fonts is None:
+            self._sty_fonts = I.Fonts(self.root_dir, cfg["image"])
+        try:
+            w = self.sty_pv.winfo_width() - 20              # 枠の幅に合わせて縮める（見本の絵で枠が広がらないように）
+            img = I.preview(self.root_dir, C.image_spec(cfg, judged), self._sty_current(), judged=judged,
+                            fonts=self._sty_fonts, max_w=w if w > 300 else 900)
+        except Exception as e:  # noqa: BLE001
+            self.sty_preview.configure(image="", text=f"見本を描けませんでした: {e}")
+            return
+        self._sty_photo = ImageTk.PhotoImage(img)
+        self.sty_preview.configure(image=self._sty_photo, text="")
+
+    def _load_image_style(self) -> None:
+        from stoppred import imaging as I
+        st = I.norm_style(self.ctl.get("image_style"))
+        for k, v in st.items():
+            if k.endswith("_font"):
+                self._sty_set_font(k[:-5], v)
+            else:
+                self.sty_vars[k].set(str(v))
+
+    def _save_image_style(self) -> bool:
+        from stoppred import imaging as I
+        cur = self._sty_current()
+        bad = [k for k, v in cur.items() if (k.endswith("_bg") or k.endswith("_fg") or "_bg_" in k)
+               and not I.norm_color(v, "")]
+        for k, v in cur.items():
+            if k.endswith("_size"):
+                try:
+                    float(v)
+                except ValueError:
+                    bad.append(k)
+        if bad:
+            names = {"bg": "セルの色", "fg": "文字の色", "size": "文字の大きさ"}
+            msg = "、".join(f"{I.STYLE_CELLS[k.split('_')[0]]}の{names.get(k.split('_')[1], k)}" for k in bad)
+            messagebox.showwarning("仲良し君", f"読めない値があります: {msg}\n色は #1F3864 のように、大きさは数字で入れてください。",
+                                   parent=self.win)
+            return False
+        C.save_control(self.root_dir, {"image_style": I.style_changes(cur)}, replace=("image_style",))
+        return True
+
     # ---- タブ: ファクトチェック ----------------------------------------------------
     def _tab_factcheck(self) -> None:
         f = ttk.Frame(self.nb, padding=10)
@@ -405,7 +625,7 @@ class SettingsWindow:
         return True
 
     TABS: list[Callable[["SettingsWindow"], None]] = [_tab_extractor, _tab_trigger, _tab_options, _tab_image,
-                                                       _tab_factcheck]
+                                                       _tab_image_style, _tab_factcheck]
 
     # ---- 読み書き ----------------------------------------------------------
     def load(self) -> None:

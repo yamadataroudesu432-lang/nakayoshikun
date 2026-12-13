@@ -5,7 +5,9 @@
   右上: 状態のカード4枚（入力データ・予想・答え合わせ・自動実行）
   その下: データの集まり具合（レベル 0〜5・今予想したときの信用度 %。core/readiness.py）
   右中: 操作ボタン（朝・夜・保守）。押すと `python -m stoppred …` を別プロセスで流す
-  右下: タブ（提供スペースの見本・足りないデータ・予想の一覧・実行ログ・run.log・入力ファイル・画像・自動実行の記録）
+  右下: タブ（提供スペースの見本・足りないデータ・予想の一覧・実行ログ・run.log・入力ファイル・画像・自動実行の記録・エラーコード）
+        操作ボタンとの間の仕切りで高さを自由に変え、タブは別の窓に切り離せる（gui/dock.py）
+  左下: ファイルを落として入力フォルダに入れる受け口（gui/dropzone.py → core/intake.py）
 
 ボタン・項目・タブ・列にカーソルを合わせると説明が出る（文は state.HELP）。
 ボタンで流したコマンドの出力は「実行ログ」タブと out/gui.log に残る。
@@ -367,6 +369,17 @@ class App:
         w, h = min(int(1360 * self.scale), sw - 40), min(int(860 * self.scale), sh - 80)
         self.tk.geometry(f"{w}x{h}+{max(0, (sw - w) // 2)}+{max(0, (sh - h) // 3)}")
         self.tk.minsize(min(int(980 * self.scale), sw - 40), min(int(560 * self.scale), sh - 80))
+        self.cfg = S.gui_config(root_dir)
+        if self.cfg.get("remember_layout", True):          # 前に閉じたときの大きさ・位置（画面に収まるように直す）
+            from stoppred.gui.dock import fit_geometry
+            g = fit_geometry(self.tk, str(self.cfg.get("window_geometry", "")), 640, 420)
+            if g:
+                self.tk.geometry(g)
+            if self.cfg.get("window_zoomed") and sys.platform.startswith("win"):
+                try:
+                    self.tk.state("zoomed")
+                except tk.TclError:
+                    pass
         self._fonts()
         self._style()
         # 別のアプリに切り替えた・最小化したら説明を消す（中の部品のイベントは無視）
@@ -375,7 +388,6 @@ class App:
 
         self.cal = S.load_calendar(root_dir)
         self.strats = S.strategies(root_dir)
-        self.cfg = S.gui_config(root_dir)
         self.day = self._parse(start_date) or S.default_target(self.cal)
         self.runner = Runner(root_dir)
         self.ctl = S.control_config(root_dir)
@@ -416,6 +428,7 @@ class App:
 
         self.tk.protocol("WM_DELETE_WINDOW", self.on_close)
         self.tk.after(50, lambda: self.refresh(force=True))
+        self.tk.after(120, self._restore_layout)        # 窓が出てから（仕切りの位置は高さが決まってから戻す）
         self.tk.after(300, self.check_schedule)
         self.tk.after(100, self._poll_queue)
         self.tk.after(4000, self._tick)
@@ -477,6 +490,7 @@ class App:
         c.add_command(label="オプション機能（メイン画面のボタン・削除の決まり）…",
                       command=lambda: self.open_settings("オプション機能"))
         c.add_command(label="画像の列…", command=lambda: self.open_settings("画像の列"))
+        c.add_command(label="画像の文字と色…", command=lambda: self.open_settings("画像の文字と色"))
         c.add_command(label="ファクトチェック…", command=lambda: self.open_settings("ファクトチェック"))
         m.add_cascade(label="設定", menu=c)
         t = tk.Menu(m, tearoff=False)
@@ -510,6 +524,23 @@ class App:
                           command=self._stats_toggled)
         v.add_command(label="的中記号の設定（オリジナルの記号と式）…", command=self.open_marks)
         v.add_command(label="予想タイプの一覧（全タイプ・足りないデータ・集計・明細）…", command=self.open_types)
+        v.add_separator()
+        # 下の欄（ログのモニター）と左下の受け口。切り替えると config/gui.local.toml に残る
+        self.drop_var = tk.BooleanVar(value=bool(self.cfg.get("drop_enabled", True)))
+        v.add_checkbutton(label="左下にファイルの受け口を出す（ドラッグ＆ドロップ）", variable=self.drop_var,
+                          command=self._drop_toggled)
+        self.drop_store_var = tk.BooleanVar(value=bool(self.cfg.get("drop_store", False)))
+        v.add_checkbutton(label="落としたらすぐ SQLite にもしまう（切でも予想のときにしまう）",
+                          variable=self.drop_store_var, command=self._drop_store_toggled)
+        self.detach_var = tk.BooleanVar(value=bool(self.cfg.get("tab_detach", True)))
+        v.add_checkbutton(label="下の欄のタブを別の窓に切り離せるようにする", variable=self.detach_var,
+                          command=self._detach_toggled)
+        self.remember_var = tk.BooleanVar(value=bool(self.cfg.get("remember_layout", True)))
+        v.add_checkbutton(label="下の欄の高さ・切り離した窓・画面の大きさを次回も同じにする",
+                          variable=self.remember_var, command=self._remember_toggled)
+        v.add_command(label="下の欄を上いっぱいまで広げる／元に戻す", command=lambda: self.dock.toggle_wide())
+        v.add_command(label="切り離した窓を全部メイン画面に戻す", command=lambda: self.dock.dock_all())
+        v.add_command(label="エラーコードの一覧", command=lambda: self.show_code())
         v.add_separator()
         v.add_command(label="カレンダー（予想と結果の画像）をブラウザで開く", command=self.open_calendar)
         m.add_cascade(label="表示", menu=v)
@@ -573,6 +604,12 @@ class App:
                   style="Note.TLabel", justify="left").grid(row=1, column=0, columnspan=2, sticky="w", pady=(4, 0))
         lf.rowconfigure(0, weight=1)
         lf.columnconfigure(0, weight=1)
+        self.drop = None
+        if self.cfg.get("drop_enabled", True):          # 左下: ドラッグ＆ドロップでファイルを入れる（gui/dropzone.py）
+            from stoppred.gui.dropzone import DropZone
+            self.drop = DropZone(lf, self, fonts=self.fonts, scale=self.scale, on_done=self._dropped)
+            self.drop.frame.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(6, 0))
+            self.tip(self.drop.frame, "drop.zone", recursive=True)
         tv.bind("<<TreeviewSelect>>", self.on_tree_select)
         self.tip(tv, self._heading_tip(tv, {c: "list.dates" for c in cols}))
         self.tree = tv
@@ -593,8 +630,14 @@ class App:
                        (self.card_auto, "card.auto")):
             self.tip(c.frame, key, recursive=True)
         self._level_bar(rf)
-        self._ops(rf)
-        self._tabs(rf)
+        # 操作ボタンと下の欄（タブ）の間の仕切り。上下にドラッグして下の欄の高さを自由に変える（gui/dock.py）
+        self.vpane = ttk.Panedwindow(rf, orient="vertical")
+        self.vpane.pack(fill="both", expand=True)
+        top, bottom = ttk.Frame(self.vpane), ttk.Frame(self.vpane)
+        self.vpane.add(top, weight=0)
+        self.vpane.add(bottom, weight=1)
+        self._ops(top)
+        self._tabs(bottom)
 
     def _level_bar(self, parent: ttk.Frame) -> None:
         """データの集まり具合（レベル 0〜5 の目盛り・今予想したときの信用度・足りないものの要約）。"""
@@ -610,7 +653,7 @@ class App:
         self.lv_main.grid(row=0, column=2, sticky="w")
         self.lv_conf = tk.Label(bar, text="", bg="white", font=self.fonts["card"])
         self.lv_conf.grid(row=0, column=3, sticky="w", padx=(16, 0))
-        b = ttk.Button(bar, text="足りないデータを見る", command=lambda: self.nb.select(self.tab_missing))
+        b = ttk.Button(bar, text="足りないデータを見る", command=lambda: self.dock.show(self.tab_missing))
         b.grid(row=0, column=5, sticky="e")
         self.tip(b, "miss.goto")
         self.lv_detail = tk.Label(bar, text="", bg="white", fg="#333333", font=self.fonts["small"], anchor="w",
@@ -765,28 +808,27 @@ class App:
                 b.state(["!disabled"] if allowed and not self.runner.running else ["disabled"])
 
     def _tabs(self, parent: ttk.Frame) -> None:
+        from stoppred.gui.dock import TabDock
         nb = ttk.Notebook(parent)
         nb.pack(fill="both", expand=True)
         self.nb = nb
-        self.tab_help: list[str] = []
-        _add = nb.add
-
-        def add(frame: tk.Misc, text: str, key: str) -> None:
-            _add(frame, text=text)
-            self.tab_help.append(key)
+        self.dock = TabDock(self.tk, nb, self.vpane, save=lambda **v: T.save_local(self.root_dir, **v),
+                            detach=bool(self.cfg.get("tab_detach", True)),
+                            remember=bool(self.cfg.get("remember_layout", True)))
+        add = self.dock.add
 
         def tab_text(e: Any) -> str:
-            if not nb.identify(e.x, e.y):
+            k = self.dock.key_at(e.x, e.y)
+            if not k:
                 return ""
-            try:
-                i = nb.index(f"@{e.x},{e.y}")
-            except tk.TclError:
-                return ""
-            return S.HELP.get(self.tab_help[i], "") if isinstance(i, int) and i < len(self.tab_help) else ""
+            tip = S.HELP.get(k, "")
+            if self.dock.can_detach:
+                tip += "\n（タブをつかんで外へ引き出す・ダブルクリックで別の窓に。右クリックでメニュー）"
+            return tip
         self.tip(nb, tab_text)
 
         # 提供スペースの見本
-        f = ttk.Frame(nb, padding=4)
+        f = self._tab_frame(nb)
         add(f, "提供スペース", "tab.preview")
         self.preview_note = ttk.Label(f, text="", style="Note.TLabel")
         self.preview_note.pack(fill="x")
@@ -820,13 +862,13 @@ class App:
         self.tab_preview = f
 
         # 足りないデータ（取得元つき）
-        f = ttk.Frame(nb, padding=4)
+        f = self._tab_frame(nb)
         add(f, "足りないデータ", "tab.missing")
         self._missing_tab(f)
         self.tab_missing = f
 
         # 予想の一覧
-        f = ttk.Frame(nb, padding=4)
+        f = self._tab_frame(nb)
         add(f, "予想の一覧", "tab.list")
         cols = [c[0] for c in LIST_COLS]
         tv = ttk.Treeview(f, columns=cols, show="headings")
@@ -850,20 +892,20 @@ class App:
         self.list = tv
 
         # 実行ログ
-        f = ttk.Frame(nb, padding=4)
+        f = self._tab_frame(nb)
         add(f, "実行ログ", "tab.log")
         self.log = self._text(f)
         self.tab_log = f
 
         # run.log
-        f = ttk.Frame(nb, padding=4)
+        f = self._tab_frame(nb)
         add(f, "run.log", "tab.runlog")
         self.runlog_note = ttk.Label(f, text="", style="Note.TLabel")
         self.runlog_note.pack(fill="x")
         self.runlog = self._text(f)
 
         # 入力ファイル
-        f = ttk.Frame(nb, padding=4)
+        f = self._tab_frame(nb)
         add(f, "入力ファイル", "tab.files")
         pw = ttk.Panedwindow(f, orient="vertical")
         pw.pack(fill="both", expand=True)
@@ -889,7 +931,7 @@ class App:
         self.files = tv
 
         # 画像
-        f = ttk.Frame(nb, padding=4)
+        f = self._tab_frame(nb)
         add(f, "画像", "tab.images")
         self.tab_images = f
         self.img_note = ttk.Label(f, text="", style="Note.TLabel", justify="left")
@@ -913,7 +955,7 @@ class App:
         pw.add(cf, weight=4)
 
         # 自動実行の記録
-        f = ttk.Frame(nb, padding=4)
+        f = self._tab_frame(nb)
         add(f, "自動実行の記録", "tab.auto")
         bar = ttk.Frame(f)
         bar.pack(fill="x")
@@ -926,6 +968,89 @@ class App:
                             command=lambda: self.open(self.root_dir / "out" / "setup.log")),
                  "セットアップの記録（out/setup.log）を開く。").pack(side="left")
         self.auto_text = self._text(f)
+
+        # エラーコード（stoppred/errorcodes.py。終了コード・E01〜E21・入力の診断・起動の BAT）
+        f = self._tab_frame(nb)
+        add(f, "エラーコード", "tab.codes")
+        self.tab_codes = f
+        self._codes_tab(f)
+
+    def _tab_frame(self, nb: ttk.Notebook) -> tk.Frame:
+        """タブの中身の入れ物。別の窓に切り離せるように tk.Frame にする（ttk.Frame は `wm manage` できない）。"""
+        bg = ttk.Style(self.tk).lookup("TFrame", "background") or None
+        return tk.Frame(nb, padx=4, pady=4, **({"bg": bg} if bg else {}))
+
+    def _codes_tab(self, f: tk.Frame) -> None:
+        from stoppred import errorcodes as E
+        bar = ttk.Frame(f)
+        bar.pack(fill="x", pady=(0, 4))
+        ttk.Label(bar, text="さがす").pack(side="left")
+        self.codes_q = tk.StringVar()
+        e = ttk.Entry(bar, textvariable=self.codes_q, width=28)
+        e.pack(side="left", padx=(4, 10))
+        self.tip(e, "コード（1・E02・D-encoding など）や言葉（休場日・文字化け など）で絞り込む。")
+        ttk.Label(bar, text="種類").pack(side="left")
+        self.codes_g = tk.StringVar(value="すべて")
+        cb = ttk.Combobox(bar, textvariable=self.codes_g, values=["すべて", *E.GROUPS], state="readonly", width=16)
+        cb.pack(side="left", padx=(4, 10))
+        ttk.Label(bar, text="終了コードは日付の一覧・実行ログの数字、E は run.log の警告、D は入力の検査、B は BAT の画面に出る。",
+                  style="Note.TLabel").pack(side="left")
+        pw = ttk.Panedwindow(f, orient="vertical")
+        pw.pack(fill="both", expand=True)
+        top = ttk.Frame(pw)
+        pw.add(top, weight=3)
+        cols = (("code", "コード", 90, "center"), ("group", "種類", 110, "w"), ("title", "意味", 300, "w"),
+                ("todo", "対処", 560, "w"))
+        tv = ttk.Treeview(top, columns=[c[0] for c in cols], show="headings", selectmode="browse")
+        for c, t, w, a in cols:
+            tv.heading(c, text=t)
+            tv.column(c, width=int(w * self.scale), anchor=a, stretch=(c == "todo"))
+        ys = ttk.Scrollbar(top, orient="vertical", command=tv.yview)
+        tv.configure(yscrollcommand=ys.set)
+        tv.grid(row=0, column=0, sticky="nsew")
+        ys.grid(row=0, column=1, sticky="ns")
+        top.rowconfigure(0, weight=1)
+        top.columnconfigure(0, weight=1)
+        bot = ttk.Frame(pw)
+        pw.add(bot, weight=1)
+        self.codes_detail = self._text(bot, height=6)
+        self.codes_detail.configure(wrap="char")
+        self.codes_tv = tv
+
+        def fill(*_a) -> None:
+            g = self.codes_g.get()
+            tv.delete(*tv.get_children())
+            hits = E.search(self.codes_q.get(), "" if g == "すべて" else g)
+            if not hits and g != "すべて" and self.codes_q.get().strip():
+                hits = E.search(self.codes_q.get())          # 選んだ種類に無ければ全部から探す
+                if hits:
+                    self.codes_g.set("すべて")
+            for c in hits:
+                tv.insert("", "end", iid=f"{c.group}|{c.code}", values=(c.code, c.group, c.title, c.todo))
+            kids = tv.get_children()
+            if kids:
+                tv.selection_set(kids[0])
+            else:
+                self.set_text(self.codes_detail, "当てはまるコードが無い。言葉を短くするか、種類を「すべて」にする。")
+
+        def show(_e=None) -> None:
+            sel = tv.selection()
+            if not sel:
+                return
+            g, _, code = sel[0].partition("|")
+            c = next((x for x in E.CODES if x.group == g and x.code == code), None)
+            if c:
+                self.set_text(self.codes_detail, E.describe(c))
+        tv.bind("<<TreeviewSelect>>", show)
+        self.codes_q.trace_add("write", fill)
+        cb.bind("<<ComboboxSelected>>", fill)
+        fill()
+
+    def show_code(self, code: str | int | None = None) -> None:
+        """「エラーコード」タブを出し、code を選ぶ（ヘルプ → 終了コードの意味 から）。"""
+        self.codes_g.set("すべて")
+        self.codes_q.set("" if code is None else str(code))
+        self.dock.show(self.tab_codes)
 
     MISS_COLS = [("mark", "", 30, "center"), ("label", "データ", 230, "w"), ("need", "必須", 46, "center"),
                  ("status", "状態", 210, "w"), ("site", "サイト名", 200, "w"), ("url", "URL", 330, "w"),
@@ -1107,9 +1232,83 @@ class App:
         except ValueError:
             return None
 
+    def _drop_toggled(self) -> None:
+        on = bool(self.drop_var.get())
+        self.cfg["drop_enabled"] = on
+        T.save_local(self.root_dir, drop_enabled=on)
+        if on and self.drop is None:
+            from stoppred.gui.dropzone import DropZone
+            lf = self.tree.master
+            self.drop = DropZone(lf, self, fonts=self.fonts, scale=self.scale, on_done=self._dropped)
+            self.tip(self.drop.frame, "drop.zone", recursive=True)
+        if self.drop is not None:
+            if on:
+                self.drop.frame.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(6, 0))
+            else:
+                self.drop.frame.grid_remove()
+
+    def _drop_store_toggled(self) -> None:
+        self.cfg["drop_store"] = bool(self.drop_store_var.get())
+        T.save_local(self.root_dir, drop_store=self.cfg["drop_store"])
+
+    def _detach_toggled(self) -> None:
+        on = bool(self.detach_var.get())
+        self.cfg["tab_detach"] = on
+        self.dock.can_detach = on
+        if not on:
+            self.dock.dock_all()
+        T.save_local(self.root_dir, tab_detach=on)
+
+    def _remember_toggled(self) -> None:
+        on = bool(self.remember_var.get())
+        self.cfg["remember_layout"] = on
+        self.dock.remember = on
+        T.save_local(self.root_dir, remember_layout=on)
+        if on:
+            self._save_layout()
+
+    def _save_layout(self) -> None:
+        """下の欄の高さ・タブの並び・切り離した窓・画面の大きさを config/gui.local.toml に残す。"""
+        if not self.cfg.get("remember_layout", True):
+            return
+        try:
+            zoomed = self.tk.state() == "zoomed"
+            T.save_local(self.root_dir, **self.dock.state(), window_geometry=self.tk.geometry(),
+                         window_zoomed=zoomed)
+        except (OSError, tk.TclError):
+            pass
+
+    def _restore_layout(self, tries: int = 0) -> None:
+        if not self.cfg.get("remember_layout", True):
+            return
+        if self.vpane.winfo_height() < 100 and tries < 20:     # 高さが決まるまで待つ（最大2秒）
+            self.tk.after(100, lambda: self._restore_layout(tries + 1))
+            return
+        self.dock.restore(self.cfg)
+
+    def _dropped(self, res: Any) -> None:
+        """ドラッグ＆ドロップで入れ終わった。表示を数え直し、設定が入なら SQLite にもしまう。"""
+        if not res.copied:
+            return
+        self.refresh(force=True)
+        if not self.cfg.get("drop_store", False):
+            return
+        from stoppred.core.store import load_config
+        if not load_config(self.root_dir).get("enabled", True):
+            return
+        if self.runner.running:
+            self.append_log("・SQLite にしまうのは、いま動いている処理のあと（次の予想のとき）に回す", "dim")
+            return
+        days = sorted(res.dates) or [self.day]
+        steps = [S.Step(f"読み込んだデータを SQLite にしまう（{d.isoformat()}）",
+                        ("store", "import", "--from", d.isoformat(), "--to", d.isoformat())) for d in days[:31]]
+        self._start_job("store_import", "落としたファイルを SQLite にしまう", steps)
+
     def set_day(self, d: date) -> None:
         self.day = d
         self.date_var.set(d.isoformat())
+        if self.drop is not None and not self.drop.busy:
+            self.drop.idle_text()                       # 受け口の「→ data/raw/<日付>/」を表示中の日に合わせる
         self.refresh(force=True)
 
     def set_day_from_entry(self) -> None:
@@ -1935,7 +2134,7 @@ class App:
         self.status.configure(text=f"選んだところを画像にしました → {p}")
         self.sig.pop("images", None)
         self._fill_images()
-        self.nb.select(self.tab_images)
+        self.dock.show(self.tab_images)
 
     def sheet_reset(self) -> None:
         from stoppred import sheet as SH
@@ -2241,7 +2440,7 @@ class App:
         self.job_started = datetime.now()
         self.append_log("")
         self.append_log(f"===== {S.jst_now():%Y-%m-%d %H:%M:%S}　{self.job_title} =====", "head")
-        self.nb.select(self.tab_log)
+        self.dock.show(self.tab_log)
         for b in self.buttons:
             b.state(["disabled"])
         self.stop_btn.state(["!disabled"])
@@ -2363,11 +2562,11 @@ class App:
         self.refresh(force=True)
         if not cancelled and worst in (0, 4) and self.job_kinds & {"predict", "morning", "judge", "evening"} \
                 and not self.dry_var.get() and self.view[0]:
-            self.nb.select(self.tab_preview)
+            self.dock.show(self.tab_preview)
         if not cancelled and worst == 0 and any(k.startswith("image") for k in self.job_kinds):
             self.sig.pop("images", None)
             self._fill_images()
-            self.nb.select(self.tab_images)                # 書いた画像を「画像」タブで見せる
+            self.dock.show(self.tab_images)                # 書いた画像を「画像」タブで見せる
 
     # ---- 予想データのダウンロード ------------------------------------------
     def export_dialog(self) -> None:
@@ -2527,9 +2726,9 @@ class App:
         AISettings(self.tk, self.root_dir)
 
     def show_exit_codes(self) -> None:
-        text = "\n".join(f"{k}: {v}" + (f"\n    → {S.EXIT_TODO[k]}" if k in S.EXIT_TODO else "")
-                         for k, v in S.EXIT_TEXT.items())
-        messagebox.showinfo("終了コードの意味", text, parent=self.tk)
+        self.codes_g.set("終了コード")
+        self.codes_q.set("")
+        self.dock.show(self.tab_codes)
 
     def _icon(self) -> None:
         """タイトルバー・タスクバーの絵（デスクトップのショートカットと同じ「仲」）。無くても動く。"""
@@ -2560,6 +2759,7 @@ class App:
             if not messagebox.askyesno("仲良し君", "処理が動いています。止めて閉じますか？", parent=self.tk):
                 return
             self.runner.stop()
+        self._save_layout()
         self.tk.destroy()
 
 
