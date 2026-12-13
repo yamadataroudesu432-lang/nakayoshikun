@@ -210,6 +210,20 @@ class TabDock:
         except tk.TclError:
             pass
 
+    def ensure_visible(self, min_h: int = 160) -> None:
+        """下の欄が仕切りで潰れて中身が見えないとき（高さが min_h 未満）、見える高さまで広げる。"""
+        try:
+            self.root.update_idletasks()
+            h = self.vp.winfo_height()
+            cur = self.sash()
+        except tk.TclError:
+            return
+        if cur is None or h <= 2 * MIN_PANE:
+            return
+        if h - cur < min(min_h, h // 2):
+            self.set_sash(max(MIN_PANE, h - max(min_h, int(h * 0.55))))
+            self.save_soon()
+
     def toggle_wide(self) -> None:
         """下の欄を上いっぱいまで広げる ↔ 元の高さに戻す。"""
         cur = self.sash()

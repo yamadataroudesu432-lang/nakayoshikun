@@ -760,7 +760,7 @@ class App:
         self.lv_main.grid(row=0, column=2, sticky="w")
         self.lv_conf = tk.Label(bar, text="", bg="white", font=self.fonts["card"])
         self.lv_conf.grid(row=0, column=3, sticky="w", padx=(16, 0))
-        b = ttk.Button(bar, text="足りないデータを見る", command=lambda: self.dock.show(self.tab_missing))
+        b = ttk.Button(bar, text="足りないデータを見る", command=self.show_missing)
         b.grid(row=0, column=5, sticky="e")
         self.tip(b, "miss.goto")
         self.lv_detail = tk.Label(bar, text="", bg="white", fg="#333333", font=self.fonts["small"], anchor="w",
@@ -1686,15 +1686,21 @@ class App:
             head = f"{v['level_text']}・集まり具合 {S.pct(v['coverage'])}"
             if v["actual"]:
                 head += "・予想を流したときに実際に使った値（入力はそのあと変わっていない）"
+                n_unused = sum(1 for x in r.rows if x.logical in v["unused"] and x.status == "ok")
+                if n_unused and conf < v["estimate"] - 0.005:
+                    # 予想の前は「ファイルがあるか」だけで見積もる。読んでみたら使えないものがあると、押したあと下がる
+                    head += (f"・予想の前の見積もり {S.pct(v['estimate'])} より低いのは、ファイルはあるのに使えなかったものが "
+                             f"{n_unused} 件あったため（「足りないデータを見る」で中身とわけが分かる）")
             if r.note:
                 head += f"・{r.note}"
             lines.append(head)
-            req = [x for x in r.rows if x.required and (x.status in ("missing", "wrongday") or x.logical in v["subs"])]
-            rec = [x for x in r.rows if not x.required and (x.status != "ok" or x.logical in v["subs"])]
+            unused = v["unused"]
+            req = [x for x in r.rows if x.required and (x.status in ("missing", "wrongday") or x.logical in unused)]
+            rec = [x for x in r.rows if not x.required and (x.status != "ok" or x.logical in unused)]
             parts = []
             if req:
                 parts.append("必須が足りない: " + "・".join(
-                    f"{x.label}（{'読めなかった' if x.logical in v['subs'] and x.status == 'ok' else x.status_text}）"
+                    f"{x.label}（{'読めなかった' if x.logical in unused and x.status == 'ok' else x.status_text}）"
                     for x in req))
             if rec:
                 parts.append(f"推奨が {len(rec)} 件無い")
@@ -1707,7 +1713,7 @@ class App:
                 parts.append("当日の終値の元（JPX株価・日報・JAX ナイト・夜間PTS）がどれも無いので予想できない")
             lines.append("　".join(parts))
         self.lv_detail.configure(text="\n".join(lines))
-        self._fill_missing(r, subs=v["subs"])
+        self._fill_missing(r, subs=v["unused"])
 
     def _fill_missing(self, r: Any, msg: str = "", subs: dict[str, str] | None = None) -> None:
         tv = self.miss_tv
@@ -1751,7 +1757,7 @@ class App:
             if x.status == "ok" and x.files:
                 status = f"あり（{x.files[0]}" + (" ほか）" if len(x.files) > 1 else "）")
             if x.logical in subs and x.status == "ok":
-                status = f"ファイルはあるが読めなかった（{subs[x.logical]}）"
+                status = f"ファイルはあるが使えなかった（{subs[x.logical] or '中身が読めない・別の日'}）"
             keep = i.get("keep")
             mark = ("✗" if x.required else "⚠") if x.logical in subs and x.status == "ok" else x.mark
             vals = (mark, x.label, "必須" if x.required else "推奨", status, i.get("site", ""),
@@ -1773,6 +1779,23 @@ class App:
             tv.see(target)
         self.show_missing_detail()
 
+    def show_missing(self) -> None:
+        """「足りないデータを見る」: 「足りないデータ」タブを前に出し、確かに見えるようにする。
+        実行中ログの画面になっていればメイン画面に戻し、下の欄が仕切りで潰れていれば広げる。まだ数えていなければ数える。"""
+        try:
+            self.live.show(False)
+        except Exception:  # noqa: BLE001
+            pass
+        self.dock.show(self.tab_missing)
+        if not self.dock.is_out(self.tab_missing):
+            self.dock.ensure_visible()
+        if self.ready_now is None and self.ready_pending is None:
+            self.recount()
+        try:
+            self.miss_tv.focus_set()
+        except tk.TclError:
+            pass
+
     def _selected_source(self):
         sel = self.miss_tv.selection()
         return self.miss_rows.get(sel[0]) if sel else None
@@ -1789,7 +1812,8 @@ class App:
         status = x.status_text + (f"（{x.note}）" if x.note else "")
         subs = getattr(self, "miss_subs", {}) or {}
         if x.logical in subs and x.status == "ok":
-            status = f"ファイルはあるが読めなかった → 代用した（{subs[x.logical]}）"
+            status = (f"ファイルはあるが使えなかった → {'代用した' if x.required else '使わずに予想した'}"
+                      f"（{subs[x.logical] or '中身が読めない・別の日'}）")
         lines = [f"■ {x.label}　{'必須' if x.required else '推奨'}　{x.mark} {status}",
                  f"  何に使う　　: {i.get('role', '')}",
                  f"  取得元　　　: {i.get('site', '')}",

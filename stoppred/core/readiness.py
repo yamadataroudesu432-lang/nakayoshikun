@@ -223,8 +223,12 @@ def assess(raw_dir: str | Path, target_date: date, root: str | Path, *, cal=None
 # 予想を流したあとの実際（predict.json の data_quality）
 # ---------------------------------------------------------------------------
 def data_quality(inv, substitutes: list[dict], dropped: list[str], root: str | Path, *,
-                 ready: bool = True) -> dict[str, Any]:
+                 ready: bool = True, dropped_why: dict[str, str] | None = None) -> dict[str, Any]:
+    """items の status: substituted（必須を代用した）/ dropped（推奨のファイルはあるが、別の日・読めないので使わなかった）/
+    fallback / missing。substituted と dropped は、予想の前の見積もり（assess。ファイルの有無だけを見る）では
+    「あり」に見えるので、予想のあとに信用度が見積もりより下がる元になる。reason にそのわけが入る。"""
     info = load_info(root)
+    why = dropped_why or {}
     subs = {s["logical"]: s for s in substitutes}
     st: dict[str, str] = {}
     req: dict[str, bool] = {}
@@ -248,12 +252,18 @@ def data_quality(inv, substitutes: list[dict], dropped: list[str], root: str | P
         if v == "ok":
             continue
         i = info.get(k, {})
-        items.append({"logical": k, "label": i.get("label", k), "required": req[k],
-                      "status": "substituted" if k in subs else ("fallback" if v == "fallback" else "missing"),
-                      "reason": subs.get(k, {}).get("reason", ""),
+        if k in subs:
+            status = "substituted"
+        elif k in dropped and inv.get(k):
+            status = "dropped"
+        else:
+            status = "fallback" if v == "fallback" else "missing"
+        items.append({"logical": k, "label": i.get("label", k), "required": req[k], "status": status,
+                      "reason": subs.get(k, {}).get("reason", "") or (why.get(k, "") if status == "dropped" else ""),
                       "how": subs.get(k, {}).get("how", "") or i.get("substitute", ""),
                       "site": i.get("site", ""), "url": i.get("url", ""), "file": i.get("file", "")})
-    return {**sc, "ready": bool(ready), "substituted": [s["logical"] for s in substitutes], "items": items,
+    return {**sc, "ready": bool(ready), "substituted": [s["logical"] for s in substitutes],
+            "dropped": [x["logical"] for x in items if x["status"] == "dropped"], "items": items,
             "basis": "config/source_info.toml の keep（全部そろったときと同じ銘柄が残る割合の目安）"}
 
 

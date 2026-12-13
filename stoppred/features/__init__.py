@@ -113,7 +113,7 @@ def build(target_date: date | str, raw_dir: str | Path | None = None, *,
         hist.save()
     from stoppred.core.readiness import data_quality
     dq = data_quality(inv, ctx.extra.get("substitutes", []), ctx.extra.get("dropped", []), root,
-                      ready=not no_ready)
+                      ready=not no_ready, dropped_why=ctx.extra.get("dropped_why"))
     meta = {
         "files": ctx.files,
         "inventory": inv.summary_lines(),

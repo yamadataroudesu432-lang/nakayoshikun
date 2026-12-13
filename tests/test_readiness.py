@@ -130,6 +130,24 @@ def test_allow_missing_predicts_without_night_pts(synth_raw, tmp_path):
     assert st.get("data_quality", {}).get("level") == dq["level"]
 
 
+def test_unreadable_recommended_file_is_reported_after_predict(synth_raw, tmp_path):
+    """予想の前の見積もりはファイルの有無だけを見るので「あり」。読んでみて使えなかった推奨データは
+    data_quality に dropped とわけ（reason）で残り、画面（level_view）は「足りない」側に数える。"""
+    from stoppred.gui.state import level_view
+    (synth_raw / "jpx_注意喚起情報.csv").write_text("foo,bar\n1,2\n", encoding="utf-8")   # 見出しの読めない表
+    r = assess(synth_raw, T, ROOT, cal=_cal())
+    assert next(x for x in r.rows if x.logical == "alert").status == "ok"        # 見積もりでは「あり」
+    res = _predict(synth_raw, tmp_path, write=False)
+    dq = res.payload["data_quality"]
+    item = next(i for i in dq["items"] if i["logical"] == "alert")
+    assert item["status"] == "dropped" and "読めない" in item["reason"]
+    assert "alert" in dq["dropped"] and "alert" not in dq["substituted"]
+    assert dq["confidence"] <= r.confidence
+    v = level_view(r, {"data_quality": dq}, pred_mtime=1e12, raw_latest=0.0)
+    assert v["actual"] and "alert" in v["unused"] and "alert" not in v["subs"]
+    assert v["unused"]["alert"] == item["reason"] and v["estimate"] == r.confidence
+
+
 def test_allow_missing_builds_quote_from_masters(synth_raw, tmp_path):
     _drop(synth_raw, "抽出roid君1号_jpxquote_20261207_*.xlsx")
     res = _predict(synth_raw, tmp_path, allow_missing=True, write=False)
