@@ -102,7 +102,7 @@ def label_of(p: Path) -> str:
 def dirs_with_tne(root: str | Path, dirs: list[str]) -> list[str]:
     """[folders].dirs に T_N_E の取りに行く場所（あるときだけ）を足す。"""
     try:
-        from stoppred.core.tne import read_dirs
+        from stoppred.tne import read_dirs
         extra = [str(p) for p in read_dirs(root)]
     except Exception:  # noqa: BLE001
         extra = []

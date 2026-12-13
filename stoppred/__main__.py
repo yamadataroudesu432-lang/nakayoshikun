@@ -140,10 +140,11 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true", help="JSON で出す")
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
-    p = sub.add_parser("tne", help="T_N_E フォルダ（受け渡しの置き場）: show=場所を見る／set=フォルダを作る（足りない分だけ）"
-                                   "／root=場所を変える（空で既定のデスクトップ/T_N_E）")
-    p.add_argument("action", choices=["show", "set", "root"], nargs="?", default="show")
-    p.add_argument("path", nargs="?", default=None, help="root のときの新しい場所（\"\" で既定に戻す）")
+    p = sub.add_parser("tne", help="T_N_E（3つのツールの受け渡しフォルダ）: status（show）=場所と使っているか／"
+                                   "setup（set）=フォルダを作る（足りない分だけ）／root=場所を変える（空で既定のデスクトップ/T_N_E）")
+    p.add_argument("action", choices=["status", "show", "setup", "set", "root"], nargs="?", default="status")
+    p.add_argument("path", nargs="?", default=None, help="root: 新しい場所（\"\" で既定に戻す）／setup: この回だけ作る場所")
+    p.add_argument("--path", dest="path_opt", default=None, help="setup: T_N_E の場所（この回だけ。保存は「設定 → 保存先（T_N_E）」）")
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
     p = sub.add_parser("calendar", help="東証の休場日カレンダー（config/holidays.csv）を Python で作って入れる")
@@ -525,17 +526,17 @@ def cmd_links(args) -> int:
 
 
 def cmd_tne(args) -> int:
-    from stoppred.core import tne
+    from stoppred import tne as T
     root = _root(args)
     if args.action == "root":
         from stoppred.control import save_control
         save_control(root, {"tne": {"root": (args.path or "").strip()}})
         print("T_N_E の場所を保存した（config/control.local.toml）")
-    if args.action == "set":
-        res = tne.setup_folders(root)
-        print("\n".join(res.lines()))
-        return 0 if res.ok else 1
-    print("\n".join(tne.describe(root)))
+    if args.action in ("setup", "set"):
+        res = T.setup(root, tne=args.path_opt or args.path)
+        print("\n".join(T.setup_lines(res)))
+        return 1 if res["errors"] else 0
+    print("\n".join(T.describe(root)))
     return 0
 
 

@@ -105,7 +105,15 @@ def load_collect_config(root: Path) -> dict[str, Any]:
     return cfg
 
 
-def extractor_out_dir(cfg: dict[str, Any], root: Path, given: str | Path | None = None) -> Path:
+def extractor_out_dir(cfg: dict[str, Any], root: Path, given: str | Path | None = None, *, tne: bool = True) -> Path:
+    """抽出ロイド君の output（取得記録 manifest/ がある所）。tne=False なら T_N_E を見ず、設定の場所だけ
+    （設定画面に出す・保存する場所、抽出ロイド君の本体の場所を決めるとき）。"""
+    if tne and not given and not os.environ.get(ENV_EXTRACTOR_OUT):
+        # T_N_E/抽出ロイド君out に取得記録があればそこを読む（「取りに行くときはツール名out」。stoppred/tne.py）
+        from stoppred.tne import extractor_out
+        t = extractor_out(root)
+        if t is not None:
+            return t
     raw = given or os.environ.get(ENV_EXTRACTOR_OUT) or cfg.get("extractor_out") or ""
     if not raw:
         raise MissingInputError("抽出ロイド君の output フォルダが決まっていない"

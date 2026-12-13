@@ -15,7 +15,7 @@
   - 画像の文字と色: 項目（見出し行）・日時・上昇下落・そのほかのセルごとのフォント・文字の大きさ・セルの色・文字の色
   - ファクトチェック: 答え合わせのたびに確かめるか・食い違いがあれば配信を止めるか
 
-タブ「保存先（T_N_E）」（config/control.local.toml の [tne]。stoppred/core/tne.py）:
+タブ「保存先（T_N_E）」（config/control.local.toml の [tne]。stoppred/tne.py）:
   - T_N_E の場所（空ならデスクトップ/T_N_E）・取りに行く場所・保存する物のオン／オフ
   - セット: T_N_E と中のフォルダを作る（あるものはそのまま。消さない・上書きしない）
 
@@ -785,7 +785,8 @@ class SettingsWindow:
         self.nb.add(f, text="保存先（T_N_E）")
         ttk.Label(f, text="ツールどうしの受け渡しは T_N_E フォルダにまとめます。データを送るときは「ツール名in」に置き、"
                           "取りに行くときは「ツール名out」を探します（抽出ロイド君in・抽出ロイド君out・仲良し君in・"
-                          "仲良し君out・erumein・erumeout）。T_N_E が無いうちは何もしません。「セット」で作ります。",
+                          "仲良し君out・erumein・erumeout）。T_N_E が無いうちは何もしません。「セット」で作ります。"
+                          "抽出ロイド君out/manifest（取得記録）があれば、予想のデータはいつもそこから集めます。",
                   foreground=DIM, wraplength=820).grid(row=0, column=0, columnspan=4, sticky="w")
         self.tn_on = tk.BooleanVar()
         self.tn_root = tk.StringVar()
@@ -806,8 +807,8 @@ class SettingsWindow:
         for row, (var, text) in enumerate((
                 (self.tn_raw, "取りに行く: 抽出ロイド君out/Raw/<日付>原本（抽出したまま）・<日付>加工（output の Excel）"),
                 (self.tn_in, "取りに行く: 仲良し君in の日付フォルダ（ほかのツールが仲良し君に送ったデータ）"),
-                (self.tn_types, "保存する: 仲良し君out/予想銘柄タイプ<タイプ>/<予想日>/ に予想タイプ別の予想と使った値"),
-                (self.tn_imgs, "保存する: 仲良し君out/提供画像/予想画像・結果画像/<予想の日時>.png")), start=4):
+                (self.tn_types, "保存する: 仲良し君out/予想銘柄タイプ<番号>_<名前>/<予想日>/ に予想タイプ別の予想・使った値・使ったデータ"),
+                (self.tn_imgs, "保存する: 仲良し君out/提供画像/予想画像・結果画像/<予想日>.png（erume が読む）と <予想日>_<予想の時刻>.png")), start=4):
             ttk.Checkbutton(f, text=text, variable=var).grid(row=row, column=0, columnspan=4, sticky="w", pady=(4, 0))
         ttk.Label(f, text="取りに行くのは前日（前営業日）と当日の日付のフォルダだけです（日付は 2026-12-13 の形。"
                           "ほかの書き方も読みます）。抽出ロイド君の保存先そのものは抽出ロイド君の設定で決まり、"
@@ -829,7 +830,7 @@ class SettingsWindow:
         self.savers.append(self._save_tne)
 
     def _tn_browse(self) -> None:
-        from stoppred.core import tne
+        from stoppred import tne
         d = filedialog.askdirectory(parent=self.win, initialdir=self.tn_root.get() or str(tne.desktop()))
         if d:
             self.tn_root.set(d)
@@ -841,8 +842,8 @@ class SettingsWindow:
         self.tn_out.configure(state="disabled")
 
     def _load_tne(self) -> None:
-        from stoppred.core import tne
-        tc = tne.config(self.ctl)
+        from stoppred import tne
+        tc = tne.config(ctl=self.ctl)
         self.tn_on.set(tc["enabled"])
         self.tn_root.set(tc["root"])
         self.tn_raw.set(tc["read_raw"])
@@ -858,7 +859,7 @@ class SettingsWindow:
         return True
 
     def _tn_show(self) -> None:
-        from stoppred.core import tne
+        from stoppred import tne
         self._save_tne()
         self._tn_text("\n".join(tne.describe(self.root_dir)))
 
@@ -866,9 +867,9 @@ class SettingsWindow:
         import os
         import subprocess
         import sys
-        from stoppred.core import tne
+        from stoppred import tne
         self._save_tne()
-        p = tne.root_dir(tne.config(root=self.root_dir))
+        p = tne.tne_root(tne.config(self.root_dir))
         if not p.is_dir():
             self._tn_text(f"{p} はまだありません。「セット」で作ります。")
             return
@@ -881,15 +882,15 @@ class SettingsWindow:
             self._tn_text(f"フォルダを開けませんでした: {e}\n場所: {p}")
 
     def _tn_set(self) -> None:
-        from stoppred.core import tne
+        from stoppred import tne
         self._save_tne()
         self.tn_btn.state(["disabled"])
         self._tn_text("作っています…")
 
         def work():
             try:
-                res = tne.setup_folders(self.root_dir)
-                text = "\n".join(res.lines() + [""] + tne.describe(self.root_dir))
+                res = tne.setup(self.root_dir)
+                text = "\n".join(tne.setup_lines(res) + [""] + tne.describe(self.root_dir))
             except Exception as e:  # noqa: BLE001
                 text = f"フォルダを作れませんでした: {type(e).__name__}: {e}"
             self.q.put(("tne", text))
@@ -931,7 +932,7 @@ class SettingsWindow:
             pass
         try:
             from stoppred.collect import extractor_out_dir, load_collect_config
-            p = extractor_out_dir(load_collect_config(self.root_dir), self.root_dir)
+            p = extractor_out_dir(load_collect_config(self.root_dir), self.root_dir, tne=False)
             self.path_var.set(str(p))
         except Exception:  # noqa: BLE001
             self.path_var.set(st.extractor_out)

@@ -436,18 +436,17 @@ def _used_rows(ctx: Context, item: P.Item, picks: pd.DataFrame) -> pd.DataFrame:
 
 
 def _write_tne(root: Path, res: RunResult) -> list[Path]:
-    """T_N_E/仲良し君out/予想銘柄タイプ<タイプ>/<予想日>/ へ（T_N_E が無い・設定でオフなら何もしない）。"""
+    """T_N_E/仲良し君out/予想銘柄タイプ<番号>_<名前>/<予想日>/ へ（stoppred/tne.py。T_N_E が無い・設定でオフなら何もしない）。"""
     try:
-        from stoppred.core.tne import save_type_day
-        dirs, why = save_type_day(root, target_date=res.target_date, rows=res.rows, used=res.used,
-                                  raw_dir=res.raw_dir)
+        from stoppred.tne import save_types
+        files = save_types(root, res, res.raw_dir)
     except Exception as e:  # noqa: BLE001  T_N_E に書けなくても予想タイプの結果は変えない
-        dirs, why = [], f"{type(e).__name__}: {e}"
-    if why:
-        res.notes.append(why)
-    elif dirs:
-        res.notes.append(f"T_N_E の 仲良し君out に {len(dirs)} タイプ分を書いた（{dirs[0].parent.parent}）")
-    return dirs
+        res.notes.append(f"T_N_E に予想タイプのデータを置けなかった: {type(e).__name__}: {e}")
+        return []
+    dirs = {f.parent for f in files if f.name == "メモ.txt"}
+    if dirs:
+        res.notes.append(f"T_N_E の 仲良し君out に {len(dirs)} タイプ分を書いた（{next(iter(dirs)).parent.parent}）")
+    return files
 
 
 def _picks_of(con, t: date, tid: str) -> list[dict[str, Any]]:

@@ -568,22 +568,21 @@ def write_images(root: str | Path, out_dir: str | Path, *, kind: str, body: dict
 
 
 def _to_tne(root, out_dir: Path, kind: str, body: dict[str, Any], written: list[Path]) -> None:
-    """T_N_E/仲良し君out/提供画像/予想画像・結果画像/<予想の日時>.png にも写す（T_N_E が無い・オフなら何もしない）。
-    名前は予想の日時（予想日_予想を作った時刻）。結果画像も同じ予想の日時にして、予想画像と並ぶようにする。"""
+    """T_N_E/仲良し君out/提供画像/予想画像・結果画像 にも写す（stoppred/tne.py。T_N_E が無い・オフなら何もしない）。
+    名前は <予想日>.png（erume が読む）と <予想日>_<予想を作った時刻>.png。結果画像も予想の時刻にして、予想画像と並ぶようにする。"""
     try:
-        from stoppred.core.tne import copy_images, stamp_of
+        from stoppred.tne import save_images
         gen = body.get("generated_at")
         if kind == "judge":
             try:
                 gen = json.loads((out_dir / "predict.json").read_text(encoding="utf-8")).get("generated_at") or gen
             except (OSError, ValueError):
                 pass
-        _paths, why = copy_images(root, written, kind=kind, stamp=stamp_of(gen, body.get("target_date")))
+        save_images(root, written, kind=kind, target_date=str(body.get("target_date") or ""),
+                    strategy=out_dir.name, generated_at=gen)
     except Exception as e:  # noqa: BLE001  写せなくても out の画像はできている
-        why = f"{type(e).__name__}: {e}"
-    if why:
         import sys
-        print(f"⚠ {why}", file=sys.stderr)
+        print(f"⚠ T_N_E に画像を写せなかった: {type(e).__name__}: {e}", file=sys.stderr)
 
 
 def write_selection(root: str | Path, out_dir: str | Path, *, kind: str, cols: list[str],

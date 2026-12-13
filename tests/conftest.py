@@ -14,6 +14,8 @@ FIXTURES = Path(__file__).parent / "fixtures"
 def _no_store_in_repo(monkeypatch):
     """予想のテストがこのリポジトリの data/store にデータベースを作らないように（tests/test_store.py は自分で戻す）。"""
     monkeypatch.setenv("NAKAYOSHI_STORE", "0")
+    # 本物のデスクトップの T_N_E を読み書きさせない（stoppred/tne.py。tests/test_tne.py は自分で戻す）
+    monkeypatch.setenv("NAKAYOSHI_TNE", "0")
 
 
 @pytest.fixture(autouse=True)

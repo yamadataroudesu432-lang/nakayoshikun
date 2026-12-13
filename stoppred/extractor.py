@@ -260,7 +260,7 @@ def search(root: Path, *, deep: bool = False, names: list[str] | None = None, ba
     # 1. いまの設定の場所
     try:
         from stoppred.collect import extractor_out_dir, load_collect_config
-        cur = extractor_out_dir(load_collect_config(root), root)
+        cur = extractor_out_dir(load_collect_config(root), root, tne=False)
         if (cur / "manifest").is_dir():
             add(cur, "設定")
     except Exception:  # noqa: BLE001
@@ -509,6 +509,14 @@ def extractor_app_dir(out_dir: Path, cfg: dict[str, Any] | None = None, root: Pa
     if raw:
         p = Path(raw).expanduser()
         return p if p.is_absolute() or root is None else (Path(root) / p).resolve()
+    from stoppred.tne import is_extractor_out
+    if root is not None and is_extractor_out(out_dir):
+        # T_N_E/抽出ロイド君out から読んでいるときは、本体の場所は設定の output の1つ上（T_N_E の1つ上ではない）
+        try:
+            from stoppred.collect import extractor_out_dir
+            return extractor_out_dir(cfg or {}, Path(root), tne=False).parent
+        except Exception:  # noqa: BLE001
+            pass
     return Path(out_dir).parent
 
 
