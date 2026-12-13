@@ -127,20 +127,23 @@ def rank(candidates: pd.DataFrame, cfg, warnings: list[str] | None = None,
     used = set(c.loc[~c["reference"], "code"])
     out = []
     for d in cfg.directions:
+        n = cfg.n_for(d)                        # 設定の銘柄数（[count]）。0 ならこの方向は出さない
+        if n <= 0:
+            continue
         g = c.loc[c["direction"] == d]
         g = g.loc[~(g["reference"] & g["code"].isin(used))]
         sectors: dict[str, int] = {}
-        picked = _take(g.loc[~g["reference"]], cfg.n, rk["sector_cap"], sectors)
-        if len(picked) < cfg.n and rk.get("fill_reference", True):
-            picked += _take(g.loc[g["reference"]], cfg.n - len(picked), rk["sector_cap"], sectors)
+        picked = _take(g.loc[~g["reference"]], n, rk["sector_cap"], sectors)
+        if len(picked) < n and rk.get("fill_reference", True):
+            picked += _take(g.loc[g["reference"]], n - len(picked), rk["sector_cap"], sectors)
         sel = g.loc[picked].copy()
         sel["rank"] = range(1, len(sel) + 1)
         used |= set(sel["code"])
         out.append(sel)
         n_cond = int((~sel["reference"]).sum())
-        if n_cond < cfg.n:
+        if n_cond < n:
             label = "S高" if d == "up" else "S安"
-            warnings.append(f"{label}の条件該当が {n_cond} 銘柄（{cfg.n} 未満）。"
+            warnings.append(f"{label}の条件該当が {n_cond} 銘柄（{n} 未満）。"
                             f"参考で {len(sel) - n_cond} 銘柄補った")
     res = pd.concat(out) if out else c.iloc[0:0]
     suffix = rk.get("reference_name_suffix", "（参考）")
