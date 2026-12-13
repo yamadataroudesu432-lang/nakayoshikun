@@ -168,6 +168,7 @@ class Tooltip:
     """
     owned: set[str] = set()
     active: "Tooltip | None" = None
+    zoom = 1.0                                           # 表示倍率（折り返しの幅に掛ける）
 
     def __init__(self, widget: tk.Misc, text: str | Callable[[Any], str], *, wrap: int = 420, delay: int = 450,
                  recursive: bool = False):
@@ -300,7 +301,7 @@ class Tooltip:
         except tk.TclError:
             pass
         lb = tk.Label(tw, text=self.cur, justify="left", background="#FFFDE7", foreground="#202124",
-                      relief="solid", borderwidth=1, wraplength=self.wrap, padx=8, pady=5,
+                      relief="solid", borderwidth=1, wraplength=int(self.wrap * Tooltip.zoom), padx=8, pady=5,
                       font=getattr(Tooltip, "font", None) or "TkDefaultFont")
         lb.pack()
         lb.bind("<Enter>", self._quiet)                  # 説明の上にカーソルが来たら消す
@@ -384,6 +385,10 @@ class App:
                     pass
         self._fonts()
         self._style()
+        from stoppred.gui.zoom import Zoom, clamp
+        self.zoom_var = tk.StringVar(value="100%")
+        self.zoom = Zoom(self.tk, self.fonts, on_change=self._zoom_changed,
+                         save=lambda p: T.save_local(self.root_dir, zoom=p))
         # 別のアプリに切り替えた・最小化したら説明を消す（中の部品のイベントは無視）
         for ev in ("<FocusOut>", "<Unmap>"):
             self.tk.bind(ev, lambda e: Tooltip.hide_all() if e.widget is self.tk else None, add="+")
@@ -435,6 +440,13 @@ class App:
         self._left(body)
         self._right(body)
 
+        self.zoom.set(clamp(self.cfg.get("zoom", 100)), save=False)   # 前に選んだ倍率（部品ができてから掛ける）
+        for seq, d in (("<Control-plus>", 1), ("<Control-equal>", 1), ("<Control-KP_Add>", 1),
+                       ("<Control-semicolon>", 1), ("<Control-minus>", -1), ("<Control-KP_Subtract>", -1)):
+            self.tk.bind_all(seq, lambda _e, d=d: self.zoom.step(d) and "break")
+        for seq in ("<Control-0>", "<Control-KP_0>", "<Control-KP_Insert>"):
+            self.tk.bind_all(seq, lambda _e: self.zoom.reset() and "break")
+
         self.tk.protocol("WM_DELETE_WINDOW", self.on_close)
         self.tk.after(50, lambda: self.refresh(force=True))
         self.tk.after(120, self._restore_layout)        # 窓が出てから（仕切りの位置は高さが決まってから戻す）
@@ -454,11 +466,13 @@ class App:
             except tk.TclError:
                 pass
         self.ui_family = ui
+        # 名前つきフォントにしておく（表示倍率を変えたとき、大きさを書き換えるだけで全部の部品に効く。zoom.py）
+        from stoppred.gui.zoom import BASE_FONTS
         self.fonts = {
-            "base": (ui, 10), "small": (ui, 9), "bold": (ui, 10, "bold"), "card": (ui, 13, "bold"),
-            "title": (ui, 16, "bold"), "sub": (ui, 10), "big": (ui, 11, "bold"), "mono": (mono, 10),
+            k: tkfont.Font(self.tk, family=mono if k == "mono" else ui, size=pt, weight="bold" if bold else "normal")
+            for k, (pt, bold) in BASE_FONTS.items()
         }
-        Tooltip.font = (ui, 10)
+        Tooltip.font = self.fonts["base"]
 
     def tip(self, widget: tk.Misc, key: str | Callable[[Any], str], recursive: bool = False) -> tk.Misc:
         """カーソルを合わせたときの説明を付ける。key は state.HELP のキー（無ければその文字のまま）か関数。"""
@@ -470,14 +484,61 @@ class App:
         st = ttk.Style(self.tk)
         if sys.platform.startswith("linux") and "clam" in st.theme_names():
             st.theme_use("clam")
-        lh = tkfont.Font(self.tk, font=self.fonts["base"]).metrics("linespace")
-        st.configure("Treeview", rowheight=lh + 8)
+        self._rowheight(st)
         st.configure("Treeview.Heading", font=self.fonts["bold"])
         st.configure("Big.TButton", font=self.fonts["big"], padding=(10, 6))
         st.configure("Op.TButton", padding=(8, 4))
         st.configure("Stop.TButton", foreground=NG_FG, font=self.fonts["bold"])
         st.configure("Note.TLabel", foreground=DIM_FG, font=self.fonts["small"])
         st.configure("TNotebook.Tab", padding=(12, 4))
+
+    def _rowheight(self, st: ttk.Style | None = None) -> None:
+        """表の1行の高さを今の文字の大きさに合わせる（表示倍率を変えたときも呼ぶ）。"""
+        lh = self.fonts["base"].metrics("linespace")
+        (st or ttk.Style(self.tk)).configure("Treeview", rowheight=lh + max(4, int(8 * lh / 18)))
+
+    # ---- 表示倍率（−・100%・＋、Ctrl+＋ / Ctrl+− / Ctrl+0。stoppred/gui/zoom.py） ----------------
+    def _zoom_changed(self, pct: int) -> None:
+        self.zoom_var.set(f"{pct}%")
+        self._rowheight()
+        Tooltip.hide_all()
+        Tooltip.zoom = pct / 100
+        st = ttk.Style(self.tk)
+        z = pct / 100
+        st.configure("Big.TButton", padding=(int(10 * z), int(6 * z)))
+        st.configure("Op.TButton", padding=(int(8 * z), int(4 * z)))
+        st.configure("TNotebook.Tab", padding=(int(12 * z), int(4 * z)))
+        prev, self._zoom_prev = getattr(self, "_zoom_prev", 100), pct
+        body = getattr(self, "body", None)
+        if body is not None and prev != pct:             # 左の「日付の一覧」の幅も倍率に合わせる（画面の半分まで）
+            try:
+                x = int(body.sashpos(0))
+                if x > 20:
+                    from stoppred.gui.zoom import col_factor
+                    r = col_factor(pct) / col_factor(prev)
+                    body.sashpos(0, min(int(x * r), max(200, body.winfo_width() // 2)))
+            except (tk.TclError, ValueError):
+                pass
+        if hasattr(self, "zoom_minus"):
+            from stoppred.gui.zoom import MAX, MIN
+            self.zoom_minus.state(["disabled"] if pct <= MIN else ["!disabled"])
+            self.zoom_plus.state(["disabled"] if pct >= MAX else ["!disabled"])
+
+    def _zoom_box(self, parent: tk.Misc) -> None:
+        """「−」「100%」「＋」。真ん中の % を押すと 100% に戻る。"""
+        box = ttk.Frame(parent)
+        self.zoom_plus = ttk.Button(box, text="＋", width=3, command=lambda: self.zoom.step(1))
+        self.zoom_plus.pack(side="right")
+        b = ttk.Button(box, textvariable=self.zoom_var, width=5, command=self.zoom.reset)
+        b.pack(side="right", padx=1)
+        self.zoom_minus = ttk.Button(box, text="−", width=3, command=lambda: self.zoom.step(-1))
+        self.zoom_minus.pack(side="right")
+        ttk.Label(box, text="表示").pack(side="right", padx=(0, 4))
+        self.tip(self.zoom_minus, "zoom.minus")
+        self.tip(self.zoom_plus, "zoom.plus")
+        self.tip(b, "zoom.reset")
+        box.pack(side="right", padx=(12, 0))
+        self._zoom_changed(self.zoom.pct)
 
     # ---- 部品 ------------------------------------------------------------
     def _menu(self) -> None:
@@ -556,6 +617,10 @@ class App:
         v.add_command(label="切り離した窓を全部メイン画面に戻す", command=lambda: self.dock.dock_all())
         v.add_command(label="エラーコードの一覧", command=lambda: self.show_code())
         v.add_separator()
+        v.add_command(label="拡大（＋10%）", accelerator="Ctrl+＋", command=lambda: self.zoom.step(1))
+        v.add_command(label="縮小（−10%）", accelerator="Ctrl+−", command=lambda: self.zoom.step(-1))
+        v.add_command(label="100% に戻す", accelerator="Ctrl+0", command=self.zoom.reset)
+        v.add_separator()
         v.add_command(label="カレンダー（予想と結果の画像）をブラウザで開く", command=self.open_calendar)
         m.add_cascade(label="表示", menu=v)
         h = tk.Menu(m, tearoff=False)
@@ -603,6 +668,7 @@ class App:
         self.tip(ttk.Button(tb, text="今日", command=self.go_today), "nav.today").pack(side="left", padx=(6, 0))
         self.day_note = ttk.Label(tb, text="", font=self.fonts["bold"])
         self.day_note.pack(side="left", padx=10)
+        self._zoom_box(tb)
         self.tip(ttk.Button(tb, text="表示を更新", command=lambda: self.refresh(force=True)), "nav.refresh").pack(side="right")
         names = [s.name for s in self.strats]
         self.strategy_var = tk.StringVar(value=names[0])
@@ -2897,6 +2963,7 @@ class App:
             if not messagebox.askyesno("仲良し君", "処理が動いています。止めて閉じますか？", parent=self.tk):
                 return
             self.runner.stop()
+        self.zoom.flush()
         self._save_layout()
         self.tk.destroy()
 

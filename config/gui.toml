@@ -31,3 +31,7 @@ drop_enabled = true
 # 落としたらすぐ SQLite（data/store/nakayoshi.sqlite）にもしまう（python -m stoppred store import を別プロセスで流す）。
 # 表を読むので少し重い。false でも、予想（predict）が読み終えたときにしまわれる。
 drop_store = false
+
+# 画面の表示倍率（%）。50〜200 の 10 刻み。メイン画面右上の「−」「＋」（Ctrl+＋ / Ctrl+− / Ctrl+0 で 100%）で変えると
+# config/gui.local.toml に残り、次に開いたときも同じ大きさになる。文字・表・タブ・切り離した窓・設定の窓に効く。
+zoom = 100

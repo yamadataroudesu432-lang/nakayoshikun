@@ -481,6 +481,20 @@ pre{background:var(--well);padding:10px 14px;border-radius:8px;overflow:auto;fon
   <p>どれも <b class="menu">表示</b> メニューでオン／オフできます（受け口を出す・落としたらすぐ SQLite にもしまう・タブを切り離せるようにする・次回も同じ配置にする）。</p>
 </section>
 
+<section id="zoom" data-title="画面の文字を大きく・小さくする（表示倍率）" data-new>
+  <h2>画面の文字を大きく・小さくする（表示倍率）</h2>
+  <p>メイン画面の右上にある <b>表示　−　100%　＋</b> で、画面全体の文字・表・タブの大きさを <b>10% 刻み</b>で変えられます（<b>50%〜200%</b>）。</p>
+  <table>
+    <tr><th>したいこと</th><th>やり方</th></tr>
+    <tr><td>大きくする（＋10%）</td><td><b>＋</b> を押す。キーボードなら <b>Ctrl ＋ ＋</b>（テンキーの ＋ でも）</td></tr>
+    <tr><td>小さくする（−10%）</td><td><b>−</b> を押す。キーボードなら <b>Ctrl ＋ −</b></td></tr>
+    <tr><td>元の大きさ（100%）に戻す</td><td>真ん中の <b>%</b> の数字を押す。キーボードなら <b>Ctrl ＋ 0</b></td></tr>
+  </table>
+  <p><b class="menu">表示</b> メニューの「拡大」「縮小」「100% に戻す」でも同じです。選んだ倍率は覚えていて、次にメイン画面を開いたときも同じ大きさで開きます（保存先 <code>config/gui.local.toml</code> の <code>zoom</code>）。</p>
+  <p>切り離した下の欄の窓・設定・的中記号の設定・予想タイプの一覧など、メイン画面から開く窓にも同じ倍率が効きます。</p>
+  <div class="warn"><b>大きくしたとき</b> 窓が小さいままだと、ボタンの文字が途中で切れることがあります。窓を最大化するか、仕切りを動かして広げてください。配信する画像（提供スペースの PNG）の大きさは変わりません。</div>
+</section>
+
 <section id="settings-files" data-title="設定の早見表">
   <h2>設定の早見表</h2>
   <p>設定はすべて <code>config</code> フォルダのファイルに保存され、PC を再起動しても残ります。メモ帳で開いて書き換えられます。<code>～.local.toml</code> という名前のファイルは「この PC だけ」の設定で、同じ項目があればこちらが優先されます。</p>
@@ -492,6 +506,7 @@ pre{background:var(--well);padding:10px 14px;border-radius:8px;overflow:auto;fon
     <tr><td>すぐ配信する送り先（erume・Discord など）</td><td><code>outputs.local.toml</code>（<a href="#erume">erume への配信</a>）</td></tr>
     <tr><td>毎日の自動実行の時刻</td><td><code>setup.toml</code>（変えたら <code>setup.bat</code> をもう一度）</td></tr>
     <tr><td>メイン画面の初めの状態（代用の印・画像のフォルダ・下の欄と受け口のオン／オフ）</td><td><code>gui.toml</code>（画面から変えた分・配置は <code>gui.local.toml</code>）</td></tr>
+    <tr><td>画面の文字の大きさ（表示倍率 50〜200%）</td><td>メイン画面右上の <b>−</b>・<b>＋</b>（保存先 <code>gui.local.toml</code> の <code>zoom</code>。<a href="#zoom">表示倍率</a>）</td></tr>
     <tr><td>_READY を待つか・書き終わりの待ち時間</td><td><code>sources.toml</code> の <code>ready_mode</code>・<code>settle_sec</code></td></tr>
     <tr><td>画像の列・画像の文字と色</td><td><b class="menu">設定</b> → <b>画像の列…</b>・<b>画像の文字と色…</b>（保存先 <code>control.local.toml</code>。<a href="#image-style">画像の文字と色を変える</a>）</td></tr>
     <tr><td>読み込んだデータをデータベースにしまうか・場所・圧縮の強さ</td><td><code>store.toml</code>（<a href="#store-sql">データベース（SQL）</a>）</td></tr>
