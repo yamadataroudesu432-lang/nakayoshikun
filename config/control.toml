@@ -89,6 +89,14 @@ font_jp_black = ""
 width = 1400
 font = ""
 
+[image_style]
+# 画像の見た目（「設定」→「画像の文字と色」）。何も書かなければ仕様どおり。画面で変えたものだけ control.local.toml に入る。
+# セル: head 項目（見出し行）/ date 日時 / direction 上昇・下落 / body そのほかのセル
+# 項目: <セル>_font フォントのファイル（assets/fonts/xxx.ttf か C:/Windows/Fonts/YuGothB.ttc。空 = 仕様どおり）
+#       <セル>_size 文字の大きさ（画像の画素。head 78 / date 34 / direction 62 / body 0 = 列ごとの仕様 32〜40）
+#       <セル>_bg セルの色・<セル>_fg 文字の色（"#RRGGBB"）。上昇・下落のセルの色は direction_bg_up と direction_bg_down
+# 例: head_bg = "#C00000"  /  body_size = 44  /  date_font = "assets/fonts/NotoSansJP-Bold.ttf"
+
 [factcheck]
 # 結果配信のファクトチェック: 答え合わせ（judge.json）の ◎☆〇×・騰落率・100株損益・集計を数字から計算し直し、予想と銘柄が
 # 合っているかを確かめる。結果は out/<日付>/<パターン>/factcheck.json。
