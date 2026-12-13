@@ -17,6 +17,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=7"]
+dnd = ["tkinterdnd2>=0.4"]   # メイン画面の左下にファイルをドラッグ＆ドロップする（無くてもクリックで選べる）
 
 [tool.setuptools.packages.find]
 include = ["stoppred*"]

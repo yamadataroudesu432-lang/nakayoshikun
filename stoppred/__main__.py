@@ -247,6 +247,9 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--dest", default=None, help="restore 先（既定は data/raw/<日付>/）")
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
+    p = sub.add_parser("codes", help="エラーコードの一覧（終了コード・E01〜E21・入力の診断・起動の BAT）。言葉かコードで絞り込める")
+    p.add_argument("query", nargs="?", default="", help="コード（1・E02・D-encoding）か言葉（休場日 など）")
+
     p = sub.add_parser("check-layout", help="抽出roid君の新しい出力を本番の前に検査する")
     p.add_argument("--raw", required=True)
     p.add_argument("--date", default=None, help="予想する日（既定はフォルダ名）")
@@ -488,6 +491,20 @@ def cmd_store(args) -> int:
     return 0 if got else 1
 
 
+def cmd_codes(args) -> int:
+    from stoppred import errorcodes as E
+    c = E.lookup(args.query) if args.query else None
+    hits = [c] if c else E.search(args.query)
+    if not hits:
+        print(f"「{args.query}」に当てはまるコードは無い")
+        return 1
+    for i, c in enumerate(hits):
+        if i:
+            print()
+        print(E.describe(c))
+    return 0
+
+
 def cmd_watch(args) -> int:
     from stoppred.watch import run_watch
     return run_watch(_root(args), level=args.level, once=args.once, interval=args.interval)
@@ -704,7 +721,7 @@ def cmd_export(args) -> int:
 COMMANDS = {"predict": cmd_predict, "readiness": cmd_readiness, "judge": cmd_judge, "backtest": cmd_backtest,
             "calibrate": cmd_calibrate, "check-layout": cmd_check_layout, "collect": cmd_collect,
             "calendar": cmd_calendar, "setup": cmd_setup, "gui": cmd_gui, "doctor": cmd_doctor,
-            "extractor": cmd_extractor, "watch": cmd_watch, "store": cmd_store, "diagnose": cmd_diagnose, "export": cmd_export,
+            "extractor": cmd_extractor, "watch": cmd_watch, "store": cmd_store, "codes": cmd_codes, "diagnose": cmd_diagnose, "export": cmd_export,
             "calendar-html": cmd_calendar_html, "stop": cmd_stop,
             "cleanup": cmd_cleanup, "urls": cmd_urls, "factcheck": cmd_factcheck,
             "image": cmd_image, "fonts": cmd_fonts, "scout": cmd_scout, "ai": cmd_ai}

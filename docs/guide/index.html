@@ -413,6 +413,21 @@ pre{background:var(--well);padding:10px 14px;border-radius:8px;overflow:auto;fon
   <p>うまくいかないときは、出てきた「→ 対処」に従ってください。記録は <code>logs\launcher.log</code> に残ります。メイン画面だけ開くなら今までどおり <code>main.bat</code> でも大丈夫です。</p>
 </section>
 
+<section id="monitor-drop" data-title="下の欄の大きさ・タブの切り離し・ファイルを落として入れる" data-new>
+  <h2>下の欄の大きさ・タブの切り離し・ファイルを落として入れる</h2>
+  <p>メイン画面の下の欄（提供スペース・実行ログ・run.log などのタブ）は、ブラウザのタブのように扱えます。</p>
+  <table>
+    <tr><th>したいこと</th><th>やり方</th></tr>
+    <tr><td>下の欄を高くする・低くする</td><td>操作ボタンと下の欄の間の仕切り（細い線）を上下にドラッグします。仕切りをダブルクリックすると上いっぱいまで広がり、もう一度で元に戻ります</td></tr>
+    <tr><td>タブを別の窓にする（大きさ・縦横比は自由）</td><td>タブをつかんで下か横へ引き出します（タブのダブルクリック、右クリック →「別の窓に切り離す」でも同じ）。窓の × で閉じるとメイン画面のタブに戻ります</td></tr>
+    <tr><td>タブの並びを変える</td><td>タブをつかんで左右に動かします</td></tr>
+  </table>
+  <p>仕切りの位置・タブの並び・切り離した窓の位置と大きさ・メイン画面の大きさは、閉じたときに覚えて次に開いたときに戻ります。</p>
+  <p><b>ファイルを落として入れる:</b> 左下の「ここにファイルを落とす」に、zip・CSV・Excel・フォルダをエクスプローラーからドラッグ＆ドロップすると、入力フォルダ（<code>data/raw</code>）にコピーします（元のファイルは消えません）。名前が日付の zip・フォルダ（<code>2026-12-08.zip</code> など）はその日へ、それ以外は画面で表示している日のフォルダへ入ります。zip はすぐ展開します。同じ名前で中身の違うファイルがあるときは、上書きしてよいか聞きます。受け口をクリックしてファイルを選ぶこともできます。</p>
+  <p><b>エラーコード:</b> 下の欄の「エラーコード」タブで、日付の一覧や実行ログに出る数字（終了コード）、run.log の E01〜E21、入力の検査の D-○○、BAT の画面の B-○○ の意味・原因・対処を探せます（<b class="menu">ヘルプ</b> → <b>終了コードの意味</b> からも開けます）。</p>
+  <p>どれも <b class="menu">表示</b> メニューでオン／オフできます（受け口を出す・落としたらすぐ SQLite にもしまう・タブを切り離せるようにする・次回も同じ配置にする）。</p>
+</section>
+
 <section id="settings-files" data-title="設定の早見表">
   <h2>設定の早見表</h2>
   <p>設定はすべて <code>config</code> フォルダのファイルに保存され、PC を再起動しても残ります。メモ帳で開いて書き換えられます。<code>～.local.toml</code> という名前のファイルは「この PC だけ」の設定で、同じ項目があればこちらが優先されます。</p>
@@ -423,7 +438,7 @@ pre{background:var(--well);padding:10px 14px;border-radius:8px;overflow:auto;fon
     <tr><td>予想を提供する信用度の基準</td><td><code>outputs.toml</code> の <code>min_confidence</code>（<a href="#confidence">信用度と基準</a>）</td></tr>
     <tr><td>すぐ配信する送り先（erume・Discord など）</td><td><code>outputs.local.toml</code>（<a href="#erume">erume への配信</a>）</td></tr>
     <tr><td>毎日の自動実行の時刻</td><td><code>setup.toml</code>（変えたら <code>setup.bat</code> をもう一度）</td></tr>
-    <tr><td>メイン画面の初めの状態（代用の印・画像のフォルダ）</td><td><code>gui.toml</code></td></tr>
+    <tr><td>メイン画面の初めの状態（代用の印・画像のフォルダ・下の欄と受け口のオン／オフ）</td><td><code>gui.toml</code>（画面から変えた分・配置は <code>gui.local.toml</code>）</td></tr>
     <tr><td>_READY を待つか・書き終わりの待ち時間</td><td><code>sources.toml</code> の <code>ready_mode</code>・<code>settle_sec</code></td></tr>
     <tr><td>読み込んだデータをデータベースにしまうか・場所・圧縮の強さ</td><td><code>store.toml</code>（<a href="#store-sql">データベース（SQL）</a>）</td></tr>
   </table>

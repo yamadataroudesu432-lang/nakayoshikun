@@ -362,6 +362,13 @@ def check_env(root: Path, log: logging.Logger, c: Check, *, for_start: bool) -> 
         c.errors += 1
         say(log, "✗", "tkinter が無い（メイン画面が開けない）",
             "python.org の Python 3.12 を「tcl/tk and IDLE」付きで入れ直し、.venv を消して setup.bat")
+    import importlib.util
+    if importlib.util.find_spec("tkinterdnd2") is None:       # 任意（無ければクリックで選ぶ形になる）
+        c.warns += 1
+        say(log, "⚠", "tkinterdnd2 が無い（メイン画面の左下にファイルをドラッグ＆ドロップできない。クリックで選ぶのは使える）",
+            "setup.bat をもう一度ダブルクリック（無いときだけ入れる）")
+    else:
+        say(log, "✓", "ドラッグ＆ドロップの部品 tkinterdnd2")
     for d in REQUIRED_DIRS:
         p = root / d
         if not p.is_dir():
