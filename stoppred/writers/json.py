@@ -167,9 +167,14 @@ def image_columns(ctx) -> dict[str, Any] | None:
         cfg = load_control(ctx.root)
         spec = image_spec(cfg, ctx.kind == "judge")
         split = str(cfg["image"].get("split", "both"))
+        from stoppred.imaging import norm_style
+        style = norm_style(cfg.get("image_style"))
     except Exception:  # noqa: BLE001
         return None
-    return {"columns": [{"key": k, "label": label} for k, label, _, _ in spec], "split": split}
+    # style: 見た目（「設定」→「画像の文字と色」）。フォントはファイル名だけ（空 = 仕様どおり）。色は #RRGGBB、
+    # 大きさは画像の画素（body_size 0 = 列ごとの仕様の大きさ）
+    style = {k: (Path(v).name if k.endswith("_font") and v else v) for k, v in style.items()}
+    return {"columns": [{"key": k, "label": label} for k, label, _, _ in spec], "split": split, "style": style}
 
 
 def summary(pred: pd.DataFrame) -> dict[str, Any]:
