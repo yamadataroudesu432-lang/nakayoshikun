@@ -62,7 +62,13 @@ def sheet_space(ctx, p: pd.DataFrame) -> pd.DataFrame:
     cols = dict(ctx.outputs["columns"]) | {k: ctx.outputs["judge_columns"][k] for k in ("mark", "return")}
     out = p[keep].copy()
     out["direction"] = out["direction"].map(ctx.outputs["labels"])
-    return out.rename(columns={c: cols[c] for c in keep})
+    out = out.rename(columns={c: cols[c] for c in keep})
+    # 予想信頼度（%）を確度の右に並べる（到達率見積りを % にしたもの。確度の記号は変えない）
+    if "hit_rate" in p:
+        from stoppred.writers.json import confidence_pct
+        out.insert(out.columns.get_loc(cols["confidence"]) + 1, "予想信頼度（%）",
+                   [confidence_pct(v) for v in p["hit_rate"]])
+    return out
 
 
 def sheet_summary(ctx, p: pd.DataFrame) -> pd.DataFrame:

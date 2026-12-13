@@ -28,4 +28,9 @@ for st in ${STRATEGIES:-stop_next_day hold_1week long_term}; do
   echo "[$(TZ=Asia/Tokyo date '+%F %T')] judge ${DATE} ${st} 終了コード ${c}" >> "${LOG}"
   [ "${c}" -gt "${code}" ] && code=${c}
 done
+# 予想タイプの答え合わせ（決済日が来た分。日足はデータベースから読むのでファイルは読み直さない）。TYPES=0 なら流さない
+if [ "${TYPES:-1}" != "0" ]; then
+  "${PY}" -m stoppred types judge >> "${LOG}" 2>&1
+  echo "[$(TZ=Asia/Tokyo date '+%F %T')] types judge 終了コード $?" >> "${LOG}"
+fi
 exit "${code}"

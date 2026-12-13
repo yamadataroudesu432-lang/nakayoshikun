@@ -64,7 +64,7 @@ FOOTNOTE = ["＊〇は予想が的中した場合を指します。◎は大引�
 LIST_COLS = [("direction", "方向", 46, "center"), ("rank", "順位", 40, "e"), ("code", "コード", 56, "center"),
              ("name", "銘柄名", 170, "w"), ("base", "基準値段", 76, "e"), ("stop", "ストップ値段", 86, "e"),
              ("pts", "PTS値段", 76, "e"), ("pts_value", "PTS代金", 88, "e"), ("r", "r", 56, "e"),
-             ("conditions", "条件", 56, "center"), ("confidence", "確度", 40, "center"),
+             ("conditions", "条件", 56, "center"), ("confidence", "確度・予想信頼度", 96, "center"),
              ("hit_rate", "到達率見積り", 86, "e"), ("mark", "結果", 40, "center"), ("return", "騰落率", 70, "e"),
              ("pnl_100", "100株損益", 80, "e"), ("material", "材料", 170, "w"), ("sector", "業種", 90, "w"),
              ("reason", "理由文", 420, "w")]
@@ -518,6 +518,10 @@ class App:
         t.add_command(label="バックテスト（直近20営業日）", command=lambda: self.run_job("backtest"))
         t.add_command(label="較正（到達率表の更新案）", command=lambda: self.run_job("calibrate"))
         t.add_separator()
+        t.add_command(label="予想タイプを全部流す（今日の分）", command=lambda: self.run_job("types_run"))
+        t.add_command(label="予想タイプを全部流し直す（長期も）", command=lambda: self.run_job("types_run_force"))
+        t.add_command(label="予想タイプの答え合わせ", command=lambda: self.run_job("types_judge"))
+        t.add_separator()
         t.add_command(label="新しい銘柄を探す（scout）", command=lambda: self.run_job("scout"))
         t.add_command(label="新しい銘柄の結果を開く（scout.csv）", command=self.open_scout)
         t.add_command(label="ローカルAIの設定…（使う人だけ。既定はオフ）", command=self.open_ai_settings)
@@ -533,6 +537,7 @@ class App:
         v.add_checkbutton(label="抽出ロイド君・erume とのつながりを上に出す（in / out）", variable=self.links_var,
                           command=self._links_toggled)
         v.add_command(label="的中記号の設定（オリジナルの記号と式）…", command=self.open_marks)
+        v.add_command(label="予想タイプの一覧（全タイプ・足りないデータ・集計・明細）…", command=self.open_types)
         v.add_separator()
         # 下の欄（ログのモニター）と左下の受け口。切り替えると config/gui.local.toml に残る
         self.drop_var = tk.BooleanVar(value=bool(self.cfg.get("drop_enabled", True)))
@@ -1420,6 +1425,12 @@ class App:
                 cells[m].configure(text=f"{m}{T.fmt_rate(p.rates.get(m))}")
         self.stats_note.configure(text="" if recs else f"まだ答え合わせの記録がありません（{self.strategy}）")
 
+    def open_types(self) -> None:
+        """予想タイプの一覧（管理用。stoppred/gui/types_window.py）。"""
+        from stoppred.gui.types_window import TypesWindow
+        TypesWindow(self.tk, self.root_dir, fonts=self.fonts, run_job=self.run_job, open_path=self.open,
+                    day=lambda: self.day)
+
     def open_marks(self) -> None:
         from stoppred.gui.marks_dialog import MarksDialog
         MarksDialog(self.tk, self.root_dir, fonts=self.fonts, on_saved=self._marks_saved, strategy=self.strategy)
@@ -2301,6 +2312,9 @@ class App:
                     v = S.fmt_num(v, 3)
                 elif key == "hit_rate":
                     v = S.fmt_pct(v, 1).lstrip("+")
+                elif key == "confidence":               # 確度の記号に予想信頼度（%）を並べる: ◎ 84.7%
+                    pc = S.fmt_pct(r.get("hit_rate"), 0).lstrip("+")
+                    v = f"{v or ''} {pc}".strip()
                 elif key == "return":
                     v = S.fmt_pct(v)
                 elif key == "pnl_100":

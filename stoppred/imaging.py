@@ -257,6 +257,11 @@ def cell_values(r: dict[str, Any], judged: bool, keys: list[str]) -> list[tuple[
             out.append((S.fmt_num(r.get(k)), "black"))
         elif k == "hit_rate":
             out.append((S.fmt_pct(r.get(k), 0), "black"))
+        elif k == "confidence_pct":                      # 予想信頼度（%）。古い predict.json は hit_rate から作る
+            v = r.get("confidence_pct")
+            if v is None and r.get("hit_rate") is not None:
+                v = float(r["hit_rate"]) * 100
+            out.append(("" if v is None else f"{float(v):.0f}%", "black"))
         elif k == "mark":
             mark = str(r.get("mark") or "")
             out.append((mark, MARK_COLOR.get(mark, "black")))

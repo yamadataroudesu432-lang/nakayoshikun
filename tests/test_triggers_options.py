@@ -85,6 +85,7 @@ def _watcher(root, at, control=None, **cfg):
 
     now = {"t": datetime.fromisoformat(at).replace(tzinfo=JST)}
     w = Watcher(root, cfg=c, now=lambda: now["t"], log=logs.append, predict=predict, collect=collect,
+                types=lambda d: calls.append(("types", d.isoformat())) or 0,
                 analyze=lambda d, raw: {"inputs": [], "can_predict": True, "level_text": "x", "confidence": 1},
                 control=control or C.load_control(root))
     return w, logs, calls, now
@@ -97,8 +98,9 @@ def test_time_trigger_fires_once_and_survives_restart(world):
     assert w.poll() == [] and calls == []
     now["t"] = now["t"].replace(minute=0, hour=8)
     did = w.poll()
-    assert calls == [("collect", "2026-12-08"), ("predict", "2026-12-08", "stop_next_day", True)]
-    assert did == ["collect 2026-12-08 0", "timed 2026-12-08 stop_next_day 0"]
+    assert calls == [("collect", "2026-12-08"), ("predict", "2026-12-08", "stop_next_day", True),
+                     ("types", "2026-12-08")]                           # 予想のあとに予想タイプを全部
+    assert did == ["collect 2026-12-08 0", "timed 2026-12-08 stop_next_day 0", "types 2026-12-08 0"]
     assert w.poll() == []                                               # 同じ時刻では二度動かない
     fired = json.loads((world / "out" / "2026-12-08" / "trigger.json").read_text(encoding="utf-8"))
     assert fired["time_fired"] == ["08:00"]
@@ -119,7 +121,7 @@ def test_time_trigger_skips_holiday_and_collect_off(world):
     assert w.poll() == [] and calls == [] and any("休場日" in x for x in logs)
     w, logs, calls, now = _watcher(world, "2026-12-08T08:01:00", ctl)
     w.poll()
-    assert calls == [("predict", "2026-12-08", "stop_next_day", False)]
+    assert calls == [("predict", "2026-12-08", "stop_next_day", False), ("types", "2026-12-08")]
 
 
 def test_file_trigger_off_does_not_look(world):

@@ -103,6 +103,8 @@ def run_predict(target_date: date | str, strategy: str = "stop_next_day",
     if write:
         _repair_prompts(ctx, raw_dir, t, root, out_root, gates=(fs.meta or {}).get("gates"))
         ctx.warnings += _to_store(root, t, raw_dir, loaded, fs.table)
+        if callable(prepare):
+            _metrics_to_store(root, t, table)
         write_all(ctx)
     return RunResult(ctx.exit_code, payload(ctx), ctx)
 
@@ -118,6 +120,26 @@ def _to_store(root: Path, t: date, raw_dir, tables: dict[str, Any], features) ->
     except OSError:
         pass
     return after_load(root, t, raw, tables, features, used_files=files)
+
+
+def _metrics_to_store(root: Path, t: date, table) -> None:
+    """長期目線の prepare が JSON から作った指標（PER・PBR・12か月の騰落率など）を t_ptype_metrics に入れる。
+    予想タイプ（stoppred/ptypes）の長期タイプが、同じ日に JSON（約4,500本）を読み直さずに使う。失敗しても予想は止めない。"""
+    import os
+    try:
+        from stoppred.core.store import connect, load_config, save_table
+        from stoppred.strategies.long_term.history import METRIC_COLUMNS
+        cfg = load_config(root)
+        if not cfg.get("enabled", True) or os.environ.get("NAKAYOSHI_STORE", "1").strip() in ("0", "off", "false", "no"):
+            return
+        cols = [c for c in METRIC_COLUMNS if c in table.columns]
+        if len(cols) < 3 or "hist_days" not in cols or not (table["hist_days"].fillna(0) > 0).any():
+            return
+        from contextlib import closing
+        with closing(connect(root, cfg)) as con, con:
+            save_table(con, "ptype_metrics", t, table.loc[table["hist_days"].fillna(0) > 0, cols], source="long_term")
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _repair_prompts(ctx: WriteContext, raw_dir, t: date, root: Path, out_root, *,

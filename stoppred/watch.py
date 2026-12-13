@@ -89,7 +89,8 @@ class Watcher:
                  now: Callable[[], datetime] | None = None, log: Callable[[str], None] | None = None,
                  predict: Callable[..., Any] | None = None,
                  analyze: Callable[..., Any] | None = None, control: dict[str, Any] | None = None,
-                 collect: Callable[..., Any] | None = None, monitor: Monitor | None = None) -> None:
+                 collect: Callable[..., Any] | None = None, monitor: Monitor | None = None,
+                 types: Callable[..., Any] | None = None) -> None:
         self.root = Path(root)
         self.cfg = cfg or load_watch_config(self.root)
         self.now = now or (lambda: datetime.now(JST))
@@ -97,6 +98,7 @@ class Watcher:
         self._predict = predict
         self._analyze = analyze
         self._collect = collect
+        self._types = types
         self.days: dict[date, DayState] = {}
         self.sources = self.root / "config" / "sources.toml"
         self._fixed_control = control is not None            # テストで渡したときは読み直さない
@@ -311,8 +313,34 @@ class Watcher:
             i += 1
             self.log(f"{d} {s}: 時刻トリガーで予想（終了コード {code}）")
             did.append(f"timed {d} {s} {code}")
+        did += self._after_predict(d, [int(x.rsplit(" ", 1)[1]) for x in did if x.startswith("timed ")], codes)
         self.monitor.job_done(title, codes, cancelled=self.stopped)
         return did
+
+    def _after_predict(self, d: date, results: list[int], codes: list[tuple[str, int]]) -> list[str]:
+        """予想のあとに、予想タイプを全部流す（config/predict_types.toml [run] every_predict。別プロセス・低い優先度）。"""
+        if self.stopped or not any(c in (0, 4) for c in results):
+            return []
+        from stoppred.ptypes import load_catalog
+        cat = load_catalog(self.root)
+        if not cat["types"] or not cat["run"].get("every_predict", True):
+            return []
+        label = "予想タイプを全部流す"
+        self.monitor.step(len(codes), label)
+        code = self.run_types(d)
+        codes.append((label, code))
+        self.monitor.step_done(label, code)
+        self.log(f"{d}: {label}（終了コード {code}。結果は out/{d.isoformat()}/types/）")
+        return [f"types {d} {code}"]
+
+    def run_types(self, d: date) -> int:
+        if self._types:
+            return int(self._types(d))
+        code, out = self._child(["types", "run", "--date", d.isoformat()], 3600)
+        for line in out.splitlines():
+            if line.startswith(("⚠", "✗")):
+                self.log(f"  {line}")
+        return code
 
     def run_collect(self, d: date) -> int:
         if self._collect:
@@ -402,6 +430,7 @@ class Watcher:
             self.log(f"{d} {strategy}: {step if code in (0, 3, 4) else '予想が止まった'}（終了コード {code}）")
             did.append(f"predict {d} {strategy} {code}")
         if started:
+            did += self._after_predict(d, list(results.values()), codes)
             self.monitor.job_done(f"ファイルが入った（{st.path.name}）", codes, cancelled=self.stopped)
         if results:
             status["predict"] = results

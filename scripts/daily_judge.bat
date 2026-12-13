@@ -24,6 +24,11 @@ rem ログの echo は「>> ファイル」を先に書く（「コード 4>>」
 if "%STRATEGIES%"=="" set STRATEGIES=stop_next_day hold_1week long_term
 set CODE=0
 for %%s in (%STRATEGIES%) do call :one %%s
+rem 予想タイプの答え合わせ（決済日が来た分。日足はデータベースから読む）。TYPES=0 なら流さない
+if "%TYPES%"=="0" goto notypes
+"%PYTHON%" -m stoppred types judge >> out\daily.log 2>&1
+>> out\daily.log echo [%date% %time%] types judge 終了コード %ERRORLEVEL%
+:notypes
 exit /b %CODE%
 
 :one

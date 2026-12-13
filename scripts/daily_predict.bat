@@ -43,6 +43,12 @@ set AM=
 if "%ALLOW_MISSING%"=="1" set AM=--allow-missing
 set CODE=0
 for %%s in (%STRATEGIES%) do call :one %%s
+rem 予想タイプ（一覧の全タイプ。config\predict_types.toml）を全部流して残す。TYPES=0 なら流さない。終了コードには入れない
+if "%TYPES%"=="0" goto notypes
+>> out\daily.log echo [%date% %time%] types run %D% 開始
+"%PYTHON%" -m stoppred types run --date %D% >> out\daily.log 2>&1
+>> out\daily.log echo [%date% %time%] types run %D% 終了コード %ERRORLEVEL%
+:notypes
 exit /b %CODE%
 
 :one
