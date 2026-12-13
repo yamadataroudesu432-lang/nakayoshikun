@@ -16,6 +16,12 @@ def _no_store_in_repo(monkeypatch):
     monkeypatch.setenv("NAKAYOSHI_STORE", "0")
 
 
+@pytest.fixture(autouse=True)
+def _no_real_tne(monkeypatch, tmp_path_factory):
+    """デスクトップに本物の T_N_E があっても、テストは読まない・書かない（無い場所を指す。tests/test_tne.py は自分で決める）。"""
+    monkeypatch.setenv("STOPPRED_TNE_ROOT", str(tmp_path_factory.getbasetemp() / "no_T_N_E"))
+
+
 @pytest.fixture
 def synth_raw(tmp_path):
     from synth import make_raw

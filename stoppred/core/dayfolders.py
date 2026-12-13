@@ -61,11 +61,17 @@ class DatedEntry:
     is_zip: bool = False
 
 
-def scan(home: Path, dirs: list[str], *, max_depth: int = 4, ref: date | None = None) -> dict[date, list[DatedEntry]]:
+def scan(home: Path | None, dirs: list[str], *, max_depth: int = 4, ref: date | None = None) -> dict[date, list[DatedEntry]]:
     """home/<dirs>/ の下の日付フォルダと日付名の zip（日付 → 見つけた場所）。"""
     out: dict[date, list[DatedEntry]] = {}
     for name in dirs:
-        base = Path(home) / name
+        if Path(name).is_absolute():           # T_N_E（抽出ロイド君out/Raw・仲良し君in）は絶対パスで来る
+            base = Path(name)
+            name = label_of(base)
+        elif home is None:
+            continue
+        else:
+            base = Path(home) / name
         if not base.is_dir():
             continue
         # base 自体が日付の名前（date フォルダの中身がそのまま1日分）のときはそれも
@@ -82,6 +88,25 @@ def scan(home: Path, dirs: list[str], *, max_depth: int = 4, ref: date | None = 
                 if d:
                     out.setdefault(d, []).append(DatedEntry(d, z, name, True))
     return out
+
+
+def label_of(p: Path) -> str:
+    """絶対パスの見る場所の短い名前（T_N_E/抽出ロイド君out/Raw → T_N_E:抽出ロイド君out/Raw）。"""
+    parts = Path(p).parts
+    if "T_N_E" in parts:
+        i = len(parts) - 1 - parts[::-1].index("T_N_E")
+        return "T_N_E:" + "/".join(parts[i + 1:])
+    return str(p)
+
+
+def dirs_with_tne(root: str | Path, dirs: list[str]) -> list[str]:
+    """[folders].dirs に T_N_E の取りに行く場所（あるときだけ）を足す。"""
+    try:
+        from stoppred.core.tne import read_dirs
+        extra = [str(p) for p in read_dirs(root)]
+    except Exception:  # noqa: BLE001
+        extra = []
+    return list(dirs) + [x for x in extra if x not in dirs]
 
 
 def _files_in(folder: Path) -> list[Path]:
@@ -141,10 +166,13 @@ def plan(home: Path | None, target: date, trade: date, *, sources: dict, ignore:
          skip_logicals: set[str] | None = None) -> FolderPlan:
     """D・T の日付フォルダから、data/raw/T/ に入れるファイルを選ぶ（まだコピーしない）。"""
     fp = FolderPlan(home, trade, target)
+    absdirs = [x for x in dirs if Path(x).is_absolute()]
     if home is None or not Path(home).is_dir():
         fp.notes.append(f"抽出ロイド君のフォルダが見つからない: {home}" if home else "抽出ロイド君のフォルダが決まっていない")
-        return fp
-    fp.found = scan(Path(home), dirs, max_depth=max_depth, ref=target)
+        if not absdirs:
+            return fp
+        home = None
+    fp.found = scan(Path(home) if home else None, dirs, max_depth=max_depth, ref=target)
     skip = skip_logicals or set()
     s_ts = start.timestamp() if start else None
     e_ts = end.timestamp() if end else None
@@ -285,11 +313,14 @@ def check_days(root: str | Path, target: date, *, cal=None, raw_dir: str | Path 
     home = extractor_home(cfg, root) if cfg.get("use_extractor", True) else None
     dc = DayCheck(target, trade, home, raw)
     found: dict[date, list[DatedEntry]] = {}
-    if home is not None and Path(home).is_dir():
-        found = scan(Path(home), fc["dirs"], max_depth=fc["max_depth"], ref=target)
-    elif cfg.get("use_extractor", True):
+    tne_dirs = dirs_with_tne(root, [])                 # T_N_E の 抽出ロイド君out/Raw・仲良し君in（あるときだけ）
+    home_ok = home is not None and Path(home).is_dir()
+    look = fc["dirs"] if home_ok else []
+    if look or tne_dirs:
+        found = scan(Path(home) if home_ok else None, look + tne_dirs, max_depth=fc["max_depth"], ref=target)
+    if not home_ok and cfg.get("use_extractor", True):
         dc.notes.append(f"抽出ロイド君のフォルダが見つからない（{home}）。設定 → 抽出ロイド君 で場所を確かめる")
-    else:
+    elif not home_ok:
         dc.notes.append("設定で抽出ロイド君のデータを使わないことになっている（入力フォルダだけ確かめる）")
     raw_files = []
     try:
@@ -307,15 +338,15 @@ def check_days(root: str | Path, target: date, *, cal=None, raw_dir: str | Path 
         for e in ents:
             try:
                 rel.append(str(e.path.relative_to(home)))
-            except ValueError:
-                rel.append(str(e.path))
+            except (ValueError, TypeError):
+                rel.append(str(e.path) if not str(e.base).startswith("T_N_E:") else f"{e.base}/{e.path.name}")
         # 抽出ロイド君の日付フォルダが無くても、入力フォルダに名前の日付がその日のファイルがあれば「ある」
         named = [f for f in raw_files if find_date(f, ref=target, allow_no_year=False) == d]
         if not ents and named:
             rel = [f"入力フォルダの {named[0]}" + (f" ほか {len(named) - 1} 本" if len(named) > 1 else "")]
             n = len(named)
         dc.days.append({"title": title, "day": d.isoformat(), "found": bool(rel), "where": rel, "files": n,
-                        "dirs": fc["dirs"]})
+                        "dirs": fc["dirs"] + [label_of(Path(x)) for x in tne_dirs]})
     r = assess(raw, target, root, cal=cal)
     for x in r.rows:
         if x.status == "ok":
@@ -336,5 +367,5 @@ def check_days(root: str | Path, target: date, *, cal=None, raw_dir: str | Path 
     return dc
 
 
-__all__ = ["DayCheck", "DatedEntry", "FolderPlan", "Pick", "check_days", "copy_fast", "extractor_home",
+__all__ = ["DayCheck", "DatedEntry", "FolderPlan", "Pick", "check_days", "copy_fast", "dirs_with_tne", "extractor_home", "label_of",
            "folders_config", "plan", "scan"]

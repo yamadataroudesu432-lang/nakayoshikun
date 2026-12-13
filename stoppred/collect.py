@@ -471,10 +471,13 @@ def _folder_plan(cfg, root, extractor_out, t, d, sources, ignore, start, end, ch
     home = F.extractor_home(cfg, root, extractor_out)
     have = {F._logical_of(Path(e["path"]).name, sources, ignore) for e, _src in chosen}
     have.discard(None)
-    fp = F.plan(home, t, d, sources=sources, ignore=ignore, dirs=fc["dirs"], max_depth=fc["max_depth"],
+    dirs = F.dirs_with_tne(root, fc["dirs"])
+    fp = F.plan(home, t, d, sources=sources, ignore=ignore, dirs=dirs, max_depth=fc["max_depth"],
                 start=start, end=end, skip_logicals=have)
     L = res.folder_lines
     L.append(f"抽出ロイド君の日付フォルダ（{'・'.join(fc['dirs'])}）: {home}")
+    for x in dirs[len(fc["dirs"]):]:
+        L.append(f"T_N_E の日付フォルダ: {x}")
     for n in fp.notes:
         L.append(f"  ⚠ {n}")
     for title, dd in (("前日（前営業日）", d), ("当日", t)):
@@ -486,7 +489,7 @@ def _folder_plan(cfg, root, extractor_out, t, d, sources, ignore, start, end, ch
                 except (ValueError, TypeError):
                     rel = e.path
                 L.append(f"  ✓ {title} {dd.isoformat()} → {rel}")
-        elif home is not None and Path(home).is_dir():
+        elif (home is not None and Path(home).is_dir()) or len(dirs) > len(fc["dirs"]):
             L.append(f"  － {title} {dd.isoformat()} の日付のフォルダは無い")
     if fp.picks:
         L.append(f"  日付フォルダから {len(fp.picks)} 本を読む（下の ✓ の行。取得記録で集めた入力はそちらを使う）")
@@ -496,7 +499,7 @@ def _folder_plan(cfg, root, extractor_out, t, d, sources, ignore, start, end, ch
     if fp.late:
         L.append(f"  － 当日 {end:%H:%M} より後に保存した {len(fp.late)} 本は使わない（答えが混ざるため）: "
                  + "、".join(fp.late[:5]) + (" …" if len(fp.late) > 5 else ""))
-    if not fp.picks and home is not None and Path(home).is_dir():
+    if not fp.picks and ((home is not None and Path(home).is_dir()) or len(dirs) > len(fc["dirs"])):
         L.append("  （日付フォルダから足すファイルは無い）")
     return fp
 

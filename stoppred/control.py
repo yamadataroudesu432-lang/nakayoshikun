@@ -47,6 +47,8 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     "links": {"enabled": True, "interval_sec": 30, "erume_dir": "", "extractor_dir": ""},
     # 予想する銘柄数（上昇・下落それぞれ 0〜MAX_COUNT。0 はその側を出さない）。予想・画像・見本の行数がこれに合う
     "count": {"up": 10, "down": 10},
+    # T_N_E フォルダ（ツールどうしの受け渡し。stoppred/core/tne.py）。root が空なら デスクトップ/T_N_E
+    "tne": {"enabled": True, "root": "", "read_raw": True, "read_in": True, "save_types": True, "save_images": True},
 }
 MAX_COUNT = 10          # 1方向の上限（strategies/*.toml の n。今までの「上昇10・下落10」）
 

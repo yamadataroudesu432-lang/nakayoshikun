@@ -140,6 +140,12 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true", help="JSON で出す")
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
+    p = sub.add_parser("tne", help="T_N_E フォルダ（受け渡しの置き場）: show=場所を見る／set=フォルダを作る（足りない分だけ）"
+                                   "／root=場所を変える（空で既定のデスクトップ/T_N_E）")
+    p.add_argument("action", choices=["show", "set", "root"], nargs="?", default="show")
+    p.add_argument("path", nargs="?", default=None, help="root のときの新しい場所（\"\" で既定に戻す）")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+
     p = sub.add_parser("calendar", help="東証の休場日カレンダー（config/holidays.csv）を Python で作って入れる")
     p.add_argument("--years", type=int, nargs="*", default=None, help="対象の年（既定は今年と来年）")
     p.add_argument("--refresh", action="store_true", help="入っている年も作り直す（既定はまだ無い年だけ足す）")
@@ -518,6 +524,21 @@ def cmd_links(args) -> int:
     return cli(args, _root(args))
 
 
+def cmd_tne(args) -> int:
+    from stoppred.core import tne
+    root = _root(args)
+    if args.action == "root":
+        from stoppred.control import save_control
+        save_control(root, {"tne": {"root": (args.path or "").strip()}})
+        print("T_N_E の場所を保存した（config/control.local.toml）")
+    if args.action == "set":
+        res = tne.setup_folders(root)
+        print("\n".join(res.lines()))
+        return 0 if res.ok else 1
+    print("\n".join(tne.describe(root)))
+    return 0
+
+
 def cmd_store(args) -> int:
     from stoppred.core import store
     from stoppred.core.calendar import to_date
@@ -833,7 +854,7 @@ COMMANDS = {"predict": cmd_predict, "readiness": cmd_readiness, "daycheck": cmd_
             "calendar-html": cmd_calendar_html, "stop": cmd_stop,
             "cleanup": cmd_cleanup, "urls": cmd_urls, "factcheck": cmd_factcheck,
             "image": cmd_image, "fonts": cmd_fonts, "scout": cmd_scout, "ai": cmd_ai,
-            "types": cmd_types, "links": cmd_links}
+            "types": cmd_types, "links": cmd_links, "tne": cmd_tne}
 
 
 def _utf8_stdio() -> None:

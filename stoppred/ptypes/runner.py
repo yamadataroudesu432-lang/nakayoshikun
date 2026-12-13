@@ -315,6 +315,8 @@ class RunResult:
         self.notes: list[str] = []
         self.settled = 0
         self.written: list[Path] = []
+        self.used: dict[str, pd.DataFrame] = {}     # タイプ → 選んだ銘柄の、予想に使った値（T_N_E に書く）
+        self.raw_dir: Path | None = None
 
     def lines(self) -> list[str]:
         out = [f"予想タイプ（{self.target_date}・相場日 {self.trade_date}）"]
@@ -409,13 +411,43 @@ def run_types(target_date: date | str, *, root: str | Path, raw_dir: str | Path 
             row.update(status="ok", n=len(picks), note="・".join(notes))
             _save_picks(con, t, item, picks)
             _record_run(con, t, item.id, "ok", len(picks), row["note"])
+            res.used[item.id] = _used_rows(ctx, item, picks)
         _update_also(con, t)
         for row in res.rows:
             row["picks"] = _picks_of(con, t, row["id"])
         res.settled = settle(con, hit_rules(cat), flat_band=float(cat["run"]["flat_band"]))
+    res.raw_dir = raw
     if write:
         res.written = write_outputs(root, res, out_day, out_root)
+        res.written += _write_tne(root, res)
     return res
+
+
+def _used_rows(ctx: Context, item: P.Item, picks: pd.DataFrame) -> pd.DataFrame:
+    """選んだ銘柄の、予想に使った値（短期は特徴量の行、長期は長期の指標の行。どちらも無ければ空）。"""
+    if picks is None or picks.empty:
+        return pd.DataFrame()
+    codes = set(picks["code"].astype(str))
+    src = ctx._metrics if item.group == "long" and ctx._metrics is not None and len(ctx._metrics) else ctx.f
+    try:
+        return src[src["code"].astype(str).isin(codes)].reset_index(drop=True)
+    except (KeyError, AttributeError):
+        return pd.DataFrame()
+
+
+def _write_tne(root: Path, res: RunResult) -> list[Path]:
+    """T_N_E/仲良し君out/予想銘柄タイプ<タイプ>/<予想日>/ へ（T_N_E が無い・設定でオフなら何もしない）。"""
+    try:
+        from stoppred.core.tne import save_type_day
+        dirs, why = save_type_day(root, target_date=res.target_date, rows=res.rows, used=res.used,
+                                  raw_dir=res.raw_dir)
+    except Exception as e:  # noqa: BLE001  T_N_E に書けなくても予想タイプの結果は変えない
+        dirs, why = [], f"{type(e).__name__}: {e}"
+    if why:
+        res.notes.append(why)
+    elif dirs:
+        res.notes.append(f"T_N_E の 仲良し君out に {len(dirs)} タイプ分を書いた（{dirs[0].parent.parent}）")
+    return dirs
 
 
 def _picks_of(con, t: date, tid: str) -> list[dict[str, Any]]:
