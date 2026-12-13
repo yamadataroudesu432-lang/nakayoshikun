@@ -1,0 +1,131 @@
+# 設定説明書（CONFIGURATION）
+
+基準: main `4969cd2`。値は今のファイルの既定値（2026-12-13 に TOML を読んで取り出した）。各ファイルの中のコメントがいちばん詳しい説明なので、変える前にそちらも読む。
+
+## 1. 決まり
+
+- **数字はコードに書かず設定ファイルに置く**（設計書 15.2）。
+- `config/<名前>.local.toml` があれば `config/<名前>.toml` の上に重ねて読む（この PC だけの設定。画面で保存するとここに書く。git に入らない＝.gitignore）。
+- 対象の local: `collect`・`outputs`・`watch`・`export`・`gui`・`marks`・`control`・`ai`・`predict_types`・`store`。
+- 設定の書き方が壊れていないかは `health_check.bat`・`start_all.bat` が起動前に確かめる（必須の8本: sources・outputs・watch・control・gui・collect・setup・holidays.csv）。
+- 秘密（Webhook の URL など）は `*.toml` に書かず、環境変数か `outputs.local.toml` に書く（[SECURITY.md](SECURITY.md)）。
+
+## 2. ファイルの一覧
+
+| ファイル | 中身 | 画面から変える所 | 主に読むコード |
+|---|---|---|---|
+| `config/sources.toml` | ★ 入力の契約（論理名・ファイル名パターン・必須/推奨・`ready_mode`・`settle_sec`・`[ignore]`） | — | core/discover.py |
+| `config/layouts/*.toml`（20本） | 入力ごとの列名の別名・値の検証 | — | core/layout.py |
+| `config/source_info.toml` | 入力ごとの取得元・代用・重み・信用度の掛け率（判定には使わない） | — | core/readiness.py |
+| `config/features.toml` | 入力側の閾値（照合ゲート・材料の時間帯・業種の上位数） | — | features/・core/gates.py |
+| `config/material_keywords.toml` | 材料のキーワード辞書 | — | features/material.py |
+| `strategies/stop_next_day.toml` | 条件①〜④・確度・到達率表・業種上限・補助スコア（rule_version v4） | — | strategies/stop_next_day/ |
+| `strategies/hold_1week.toml`・`long_term.toml` | 点数表（v0-draft） | — | strategies/… |
+| `config/outputs.toml` | 出力形式・ファイル名・列見出し・`min_confidence`・`[notify]` | — | writers/ |
+| `config/collect.toml` | 抽出ロイド君の場所・時間窓・自動抽出 | 設定 → 抽出ロイド君 | collect.py・extractor.py |
+| `config/watch.toml` | 自動読み込み | — | watch.py |
+| `config/control.toml` | トリガー・オプションボタン・銘柄数・画像・ファクトチェック・モニター・つながり | 設定の各タブ | control.py |
+| `config/gui.toml` | メイン画面 | 表示メニュー・倍率 | gui/ |
+| `config/export.toml` | 予想データのダウンロードの既定 | ダウンロードの窓 | export.py |
+| `config/marks.toml` | オリジナルの的中記号 | 表示 → 的中記号の設定 | core/marks.py |
+| `config/predict_types.toml` | 予想タイプ（短期1〜16・L1〜L11・G1〜G11）とオン／オフ | 表示 → 予想タイプの一覧 | ptypes/ |
+| `config/ai.toml` | ローカルAI・scout の点数 | ツール → ローカルAIの設定 | ai/・scout.py |
+| `config/store.toml` | SQLite 保存 | — | core/store.py |
+| `config/setup.toml` | 自動実行の時刻・休場日・ショートカット・抽出ロイド君を探す場所 | — | tools/setup_env.py |
+| `config/backtest_compose.toml` | バックテスト専用の組み合わせ表 | — | evaluate/backtest.py |
+| `config/holidays.csv` | 休場日（calendar が作る。臨時休場は手で足してよい） | 保守「休場日カレンダー更新」 | core/calendar.py |
+| `config/price_limit_table.csv` | 東証の制限値幅表 | — | core/price_limit.py |
+| `config/stock_reference.csv` | 銘柄の参照表 | — | core/reference.py |
+| `config/outputs.local.toml.example` | すぐ配信（erume＋Discord）の見本 | — | （コピーして使う） |
+| `schemas/predict.schema.json` | predict.json の形 | — | writers/json.py |
+
+## 3. よく変える項目と既定値
+
+### config/watch.toml `[watch]`
+
+| 項目 | 既定 | 意味 |
+|---|---|---|
+| enabled | true | ログオン時に自動読み込みを動かす（false にして setup.bat） |
+| level | 2 | 1 分析／2 予想／3 erume に知らせる |
+| interval_sec | 30 | 見る間隔（秒） |
+| strategies | stop_next_day・hold_1week・long_term | 流すパターン |
+| allow_missing | false | 足りなくても代用して予想するか |
+| predict_until | "08:30" | 予想する締め |
+| days_back | 0 | 今日より前を何日見るか |
+| repredict | false | ファイルが変わったら予想し直すか |
+
+### config/control.toml
+
+| 節 | 主な項目（既定） |
+|---|---|
+| `[trigger]` | on_file=true・on_button=true・on_time=false・times=["08:00"]・time_collect=true・time_business_days_only=true・time_notify=false |
+| `[options]` | force_predict・stop_analysis・cleanup・url_analyze・url_extract・extract_button・image_columns・image_export・factcheck（すべて true＝ボタンを出す） |
+| `[force]` | notify=false |
+| `[extract]` | mode=""・collect_after=true |
+| `[urls]` | timeout_sec=8・workers=4 |
+| `[cleanup]` | raw_keep_days=60・out_keep_days=0・errors_keep_days=30・temp_files=true・log_max_mb=5 |
+| `[count]` | up=10・down=10（0〜10） |
+| `[image]` | predict_columns=[code,name,base]・judge_columns=[code,name,base,mark,return,remark]・split="both"・auto=false・width=1400・フォント指定（空＝既定） |
+| `[image_style]` | 既定は空（＝仕様どおり）。head・date・direction・body ごとに `_font`・`_size`・`_bg`・`_fg`、`direction_bg_up`・`direction_bg_down`（画面の「画像の文字と色」で変えたものだけ control.local.toml に入る） |
+| `[factcheck]` | auto=true・gate=false・cross_check=true |
+| `[monitor]` | enabled=true・events_max_kb=1024 |
+| `[links]` | enabled=true・interval_sec=30・erume_dir=""・extractor_dir="" |
+
+### config/outputs.toml
+
+| 節 | 主な項目（既定） |
+|---|---|
+| `[predict]` | formats=[json,xlsx,log,image,status]・done_on_few_candidates=true・min_confidence=0 |
+| `[judge]` | formats=[json,xlsx,log,factcheck,image,status] |
+| `[files]` | predict.json・predict.xlsx・judge.json・judge.xlsx・run.log・status.json・_DONE・_JUDGED |
+| `[json]` | schema=schemas/predict.schema.json・schema_version="1.0"・timezone="+09:00" |
+| `[columns]`・`[judge_columns]`・`[labels]` | Excel の列見出し（順位・コード・銘柄名…）・S高/S安 |
+| `[notify]` | enabled=false・kinds=[predict]・strategies=[]・on_fail=false・once=true・top=10・timeout_sec=15・`[[notify.targets]]`（type・url_env・command など） |
+
+### config/collect.toml
+
+| 項目 | 既定 | 意味 |
+|---|---|---|
+| extractor_out | "../extractor-droid-no1/output" | 抽出ロイド君の output（環境変数 STOPPRED_EXTRACTOR_OUT・`--extractor-out` が優先） |
+| use_extractor | true | 抽出ロイド君を使うか |
+| `[predict]` from / until / require_modes | 15:30 / 08:30 / [batch_stop_pre] | 予想用に使う取得の時間窓 |
+| `[judge]` from / require_modes / logicals | 15:30 / [batch_stop] / [quote_today, labels_daily] | 答え合わせ用 |
+| `[limit_master]` night_from / night_until | 16:30 / 16:00 | ナイトを値幅表に固定する時間 |
+| `[auto_extract]` enabled ほか | false・command=[{python}, cli.py, run, --mode, {mode}]・timeout_min=90 | 足りない分の自動抽出 |
+
+### config/setup.toml
+
+| 節 | 既定 |
+|---|---|
+| `[schedule]` | enabled=true・predict="06:00"・judge="19:00"・calibrate="09:00"・wake_to_run=true・start_when_available=true |
+| `[calendar]` | years_ahead=1・source="auto" |
+| `[gui]` | desktop_shortcut=true・open_after_setup=true |
+| `[extractor]` | names（extractor-droid-no1 など）・search（.. ・~・Desktop・Documents・Downloads・OneDrive …） |
+
+### config/gui.toml
+
+image_dirs=[]・allow_missing=true・show_stats=true・tab_detach=true・remember_layout=true・drop_enabled=true・drop_store=false・zoom=100
+
+### config/store.toml `[store]`
+
+enabled=true・path="data/store/nakayoshi.sqlite"・raw_files=true・tables=true・compress_level=6
+
+### config/export.toml
+
+formats=[xlsx]・items=[prediction, overview, features]・dest=""（＝out/<日付>/<パターン>/export/）・open_after=true
+
+### config/ai.toml
+
+| 節 | 既定 |
+|---|---|
+| `[ai]` | enabled=false・provider="ollama"・endpoint=""（既定の接続先）・model=""・timeout_sec=120・max_items=10・temperature=0.2・keep_alive="0"・num_thread=0・num_ctx=4096 |
+| `[scout]` | top_n=15・min_score=3.0・exclude_predicted=true・low_priority=true |
+| `[scout.weights]` | material=3.0・touched_stop=2.5・pts_r=4.0（pts_r_min=0.15）・close_near_extreme=1.5・day_change=1.0・short_squeeze=1.5・sector_strength=1.0・value_min_yen=50,000,000 ほか |
+
+### config/features.toml
+
+`[gates]` date_match_min=0.5・price_match_tolerance=0.5・known_code_min=0.9・double_band_ratio=2.0 ほか ／ `[price]` pts_price_field="close" ／ `[material]` window_start="15:00"・window_end="08:00"・coverage_min=0.5 ／ `[sector]` top_n=3 ／ `[supply]` lending_keywords ／ `[backtest]` r_bands
+
+## 4. 予想の閾値（strategies/stop_next_day.toml）
+
+[SPECIFICATION.md](SPECIFICATION.md) 2章の表のとおり。変えたら `rule_version` を上げる。較正（calibrate）は更新案を `out/calibrate_*.toml` に出すだけで、このファイルは書き換えない。

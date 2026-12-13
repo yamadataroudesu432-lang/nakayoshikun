@@ -1,0 +1,35 @@
+# 変更影響管理（CHANGE_IMPACT）
+
+何かを変えるとき、ほかにどこが動くかの早見表。コードの import と、設定・ファイルの読み書きから作った（基準 main `4969cd2`）。
+変更を出すときは、下の「変更の記録」に1行足す。
+
+## 1. 影響の大きい場所
+
+| 変えるもの | 影響する所 | 一緒に確かめるテスト | 直す資料 |
+|---|---|---|---|
+| `stoppred/contracts.py`（★） | loaders・features・strategies・writers・SQLite の t_<表>・api | 全テスト | SPECIFICATION・API_REFERENCE・DATABASE・MIGRATIONS |
+| `schemas/predict.schema.json`・`writers/json.py`（★） | **erume**（predict.json を読む）・メイン画面・export・imaging | test_writers・test_contracts | API_REFERENCE・CHANGELOG（schema_version） |
+| `writers/status.py`（_DONE・_JUDGED） | **erume**（合図を待つ）・watch・doctor・メイン画面 | test_writers・test_watch | SPECIFICATION 7章 |
+| `config/sources.toml`（論理名★）・`config/layouts/` | loaders・collect・readiness・diagnose・source_info.toml・export | test_real_1207・test_layout・test_collect | CONFIGURATION・SPECIFICATION |
+| `strategies/stop_next_day.toml`・`stoppred/strategies/stop_next_day/` | 予想の結果・到達率・calibrate・scout | test_stop_next_day・test_real_1207・test_calibrate | SPECIFICATION 2章・CHANGELOG（rule_version） |
+| `stoppred/__main__.py` のコマンド名・引数 | **BAT・scripts/*.bat・メイン画面のボタン・setup が登録するタスク・erume の [notify] command** | test_scripts・test_gui・test_setup | TECHNICAL_REFERENCE・USER_MANUAL・SCREEN_REFERENCE |
+| `stoppred/tools/launcher.py` | start_all / stop_all / health_check / setup.bat | test_launcher | USER_MANUAL 3章・TROUBLESHOOTING・TEST_REPORT |
+| `stoppred/tools/setup_env.py` | Windows のタスク スケジューラ・ショートカット・crontab | test_setup | USER_MANUAL 2章・RELEASE_CHECKLIST（Windows 実機） |
+| `*.bat` | Windows の起動・自動実行（CRLF・UTF-8・1行目 ASCII が崩れると動かない） | test_encoding・test_scripts | USER_MANUAL・TECHNICAL_REFERENCE |
+| `stoppred/watch.py` | 常駐の重さ・ログオン時のタスク・状況モニター | test_watch・test_triggers_options | SPECIFICATION 6章 |
+| `stoppred/core/store.py`・`ptypes/runner.py`・`ptypes/bars.py` | data/store/nakayoshi.sqlite の表 | test_store・test_ptypes | DATABASE・MIGRATIONS |
+| `stoppred/evaluate/judge.py`（records.csv） | 較正・期間別の成績・カレンダー・doctor | test_judge・test_calendar_stats | DATABASE 4章・MIGRATIONS |
+| `stoppred/gui/*` | 画面・ツールチップ（state.HELP） | test_gui（xvfb）・test_zoom | SCREEN_REFERENCE・USER_MANUAL・docs/guide |
+| `config/*.toml` の既定値 | その機能の既定のふるまい（*.local.toml がある PC では上書きされている） | その機能のテスト | CONFIGURATION |
+| `pyproject.toml` の依存 | setup.bat の `launcher deps`・CI・配布 | CI | DEPENDENCIES・VERSION |
+| `stoppred/errorcodes.py` | 画面のタブ「エラーコード」・`codes` | test_intake_dock_codes | TROUBLESHOOTING |
+
+外のアプリ（太字）に影響する変更は、erume・抽出ロイド君の側の確認が要る。
+
+## 2. 変更の記録
+
+変更ごとに1行。「直した資料」に、直さなかった資料とその理由も書く（[PROJECT_RULES.md](PROJECT_RULES.md)）。
+
+| 日付 | PR | 変えたもの | 影響を確かめた所 | 直した資料（直さなかった理由） |
+|---|---|---|---|---|
+| 2026-12-13 | （この PR） | docs/ に管理資料30本を追加、README.md に入口への1行 | プログラム・設定・BAT・テストは変えていない（`git diff --stat` で docs/ と README.md だけ） | 全資料を新規作成。既存の docs/*.md・manual・guide は変えていない（PR #62・#63 と重ならないように） |
