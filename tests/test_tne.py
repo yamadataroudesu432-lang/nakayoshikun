@@ -243,6 +243,24 @@ def test_result_image_for_erume_is_nine_columns(app, tmp_path):
     assert res.read_bytes() == (out / I.ERUME_JUDGE_FILE).read_bytes()
 
 
+def test_result_image_for_erume_keeps_size_with_fewer_picks(app, tmp_path):
+    """銘柄数を減らしても（上昇3・下落0）、T_N_E の結果画像は空の行で10行に埋めて同じ大きさ。"""
+    PIL = pytest.importorskip("PIL.Image")
+    from stoppred import imaging as I
+    from stoppred.control import save_control
+    T.setup(app)
+    save_control(app, {"count": {"up": 3, "down": 0}})
+    body = {"target_date": "2026-12-14", "stop_high": _judge_rows(), "stop_low": _judge_rows()}
+    out = app / "out" / "2026-12-14" / "stop_next_day"
+    paths, why = I.write_images(app, out, kind="judge", body=body)
+    assert not why and paths
+    with PIL.open(paths[0]) as im:
+        assert im.size[1] < 1638                                          # out の画像は銘柄数どおり低い
+    res = tmp_path / "desktop" / "T_N_E" / "仲良し君out" / "提供画像" / "結果画像" / "2026-12-14.png"
+    with PIL.open(res) as im:
+        assert im.size == (3756, 1638)
+
+
 def test_result_image_not_redrawn_when_already_nine_columns(app, tmp_path):
     pytest.importorskip("PIL")
     from stoppred import imaging as I
