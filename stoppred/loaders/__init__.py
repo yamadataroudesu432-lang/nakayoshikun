@@ -174,11 +174,14 @@ class LoadContext:
         self.warnings.append(f"[{logical}] 代用: {reason} → {how}")
         self.gate(f"substitute:{logical}", "warn", f"{reason} → {how}")
 
-    def dropped(self, logical: str) -> None:
-        """推奨データを使わなかった（無い・別の日・読めない）。データの集まり具合の計算に使う。"""
+    def dropped(self, logical: str, reason: str = "") -> None:
+        """推奨データを使わなかった（無い・別の日・読めない）。データの集まり具合の計算に使う。
+        reason は「ファイルはあるのに使えなかった」わけ（画面の「足りないデータ」タブに出す）。"""
         lst = self.extra.setdefault("dropped", [])
         if logical not in lst:
             lst.append(logical)
+        if reason:
+            self.extra.setdefault("dropped_why", {}).setdefault(logical, reason)
 
 
 def _call_loader(ctx: LoadContext, logical: str) -> pd.DataFrame | None:
@@ -210,7 +213,7 @@ def _call_loader(ctx: LoadContext, logical: str) -> pd.DataFrame | None:
             return None
         ctx.warnings.append(f"[{logical}] 別の日のデータのため不使用: {e}")
         ctx.gate(f"date_gate:{logical}", "warn", str(e))
-        ctx.dropped(logical)
+        ctx.dropped(logical, f"別の日のデータ（{e}）")
         return None
     except LayoutError as e:
         if src.required and not ctx.allow_missing:
@@ -220,7 +223,7 @@ def _call_loader(ctx: LoadContext, logical: str) -> pd.DataFrame | None:
             return None
         ctx.warnings.append(f"[{logical}] レイアウト不一致のため不使用: {e}")
         ctx.gate(f"layout:{logical}", "warn", str(e))
-        ctx.dropped(logical)
+        ctx.dropped(logical, f"読めない（{e}）")
         return None
     except MissingInputError as e:          # 2倍値幅帯のマスター（E02）など
         if not (src.required and ctx.allow_missing):
