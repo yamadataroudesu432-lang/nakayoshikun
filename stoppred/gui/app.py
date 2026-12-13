@@ -477,6 +477,7 @@ class App:
         c.add_command(label="オプション機能（メイン画面のボタン・削除の決まり）…",
                       command=lambda: self.open_settings("オプション機能"))
         c.add_command(label="画像の列…", command=lambda: self.open_settings("画像の列"))
+        c.add_command(label="画像の文字と色…", command=lambda: self.open_settings("画像の文字と色"))
         c.add_command(label="ファクトチェック…", command=lambda: self.open_settings("ファクトチェック"))
         m.add_cascade(label="設定", menu=c)
         t = tk.Menu(m, tearoff=False)
