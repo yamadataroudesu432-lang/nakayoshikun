@@ -43,6 +43,7 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     "image_style": {},
     "factcheck": {"auto": True, "gate": False, "cross_check": True},
     "monitor": {"enabled": True, "events_max_kb": 1024},
+    "links": {"enabled": True, "interval_sec": 30, "erume_dir": "", "extractor_dir": ""},
 }
 
 # 画像（提供スペース）に出せる列: 名前 → (見出し, 幅の比, 寄せ c/w/e, 答え合わせだけか)

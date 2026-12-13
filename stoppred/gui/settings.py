@@ -14,6 +14,10 @@
   - 画像の文字と色: 項目（見出し行）・日時・上昇下落・そのほかのセルごとのフォント・文字の大きさ・セルの色・文字の色
   - ファクトチェック: 答え合わせのたびに確かめるか・食い違いがあれば配信を止めるか
 
+タブ「つながり」（config/control.local.toml の [links]。stoppred/links.py）:
+  - メイン画面の上に抽出ロイド君（in）・erume（out）と今つながっているかを出す・出さない、何秒ごとに確かめるか
+  - erume のフォルダ・抽出ロイド君のフォルダ（空なら自動で決める）・今すぐ確かめる
+
 ほかの設定を足すときは SettingsWindow.TABS にタブを作る関数を足す（Notebook のタブ1枚ずつ）。
 タブを作る関数は、読み込み（self.loaders）と保存（self.savers。False を返すと保存をやめる）を足す。
 """
@@ -544,11 +548,11 @@ class SettingsWindow:
     def _sty_draw(self) -> None:
         self._sty_after = None
         try:
-            from PIL import ImageTk
+            import PIL  # noqa: F401
 
             from stoppred import imaging as I
         except ImportError:
-            self.sty_preview.configure(text="Pillow（の ImageTk）が無いので見本を出せません。setup.bat をもう一度流してください。")
+            self.sty_preview.configure(text="Pillow が無いので見本を出せません。setup.bat をもう一度流してください。")
             return
         judged = self.sty_kind.get() == "judge"
         cfg = self.ctl                                      # 列は「画像の列」タブで選んでいる並び（保存前でも）
@@ -562,7 +566,7 @@ class SettingsWindow:
         except Exception as e:  # noqa: BLE001
             self.sty_preview.configure(image="", text=f"見本を描けませんでした: {e}")
             return
-        self._sty_photo = ImageTk.PhotoImage(img)
+        self._sty_photo = _photo(img)
         self.sty_preview.configure(image=self._sty_photo, text="")
 
     def _load_image_style(self) -> None:
@@ -624,8 +628,81 @@ class SettingsWindow:
                                                      "cross_check": self.fc_cross.get()}})
         return True
 
+    # ---- タブ: つながり（抽出ロイド君 in・erume out） -----------------------------
+    def _tab_links(self) -> None:
+        f = ttk.Frame(self.nb, padding=10)
+        self.nb.add(f, text="つながり")
+        ttk.Label(f, text="抽出ロイド君（in: データを受け取る）と erume（out: 予想を渡す）が今動いていて、つながっているかを"
+                          "メイン画面の上に出します。相手のフォルダから動いているプロセスがあれば「接続中」です。"
+                          "調べるのは画面が開いていて最小化していないときだけで、変わったときだけ状況モニター"
+                          "（out/monitor/gui.json の links）に書きます。",
+                  foreground=DIM, wraplength=800).grid(row=0, column=0, columnspan=4, sticky="w")
+        self.lk_on = tk.BooleanVar()
+        self.lk_sec = tk.StringVar()
+        self.lk_erume = tk.StringVar()
+        self.lk_ex = tk.StringVar()
+        ttk.Checkbutton(f, text="メイン画面の上につながり（in / out）を出す（外すと調べもしない）",
+                        variable=self.lk_on).grid(row=1, column=0, columnspan=4, sticky="w", pady=(10, 0))
+        ttk.Label(f, text="確かめる間隔（秒。10 以上）:").grid(row=2, column=0, sticky="w", pady=(6, 0))
+        ttk.Spinbox(f, from_=10, to=3600, increment=10, width=8, textvariable=self.lk_sec).grid(
+            row=2, column=1, sticky="w", pady=(6, 0), padx=4)
+        for row, (label, var, hint) in enumerate((
+                ("erume のフォルダ:", self.lk_erume,
+                 "空なら [notify] の送り先 erume の cwd → config/gui.toml の image_dirs → 仲良し君の隣の erume の順に探す"),
+                ("抽出ロイド君のフォルダ:", self.lk_ex, "空なら「抽出ロイド君」タブの output フォルダの1つ上")), start=3):
+            ttk.Label(f, text=label).grid(row=row * 2 - 3, column=0, sticky="w", pady=(10, 0))
+            ttk.Entry(f, textvariable=var).grid(row=row * 2 - 3, column=1, columnspan=2, sticky="ew", pady=(10, 0), padx=4)
+            ttk.Button(f, text="参照…", command=lambda v=var: self._lk_browse(v)).grid(
+                row=row * 2 - 3, column=3, sticky="e", pady=(10, 0))
+            ttk.Label(f, text=hint, foreground=DIM, wraplength=600).grid(row=row * 2 - 2, column=1, columnspan=3, sticky="w", padx=4)
+        self.lk_btn = ttk.Button(f, text="今すぐ確かめる（保存した設定で）", command=self._lk_check)
+        self.lk_btn.grid(row=7, column=0, columnspan=4, sticky="w", pady=(12, 4))
+        self.lk_out = tk.Text(f, height=10, wrap="word", font=self.fonts.get("mono"))
+        self.lk_out.configure(state="disabled")
+        self.lk_out.grid(row=8, column=0, columnspan=4, sticky="nsew")
+        f.columnconfigure(2, weight=1)
+        f.rowconfigure(8, weight=1)
+        self.loaders.append(self._load_links)
+        self.savers.append(self._save_links)
+
+    def _lk_browse(self, var: tk.StringVar) -> None:
+        d = filedialog.askdirectory(parent=self.win, initialdir=var.get() or str(self.root_dir.parent))
+        if d:
+            var.set(d)
+
+    def _load_links(self) -> None:
+        lc = self.ctl.get("links") or {}
+        self.lk_on.set(bool(lc.get("enabled", True)))
+        self.lk_sec.set(str(lc.get("interval_sec", 30)))
+        self.lk_erume.set(str(lc.get("erume_dir", "") or ""))
+        self.lk_ex.set(str(lc.get("extractor_dir", "") or ""))
+
+    def _save_links(self) -> bool:
+        try:
+            sec = int(float(self.lk_sec.get().strip() or 30))
+        except ValueError:
+            messagebox.showerror("仲良し君", "確かめる間隔は数字（秒）で書いてください。", parent=self.win)
+            return False
+        C.save_control(self.root_dir, {"links": {"enabled": self.lk_on.get(), "interval_sec": max(10, sec),
+                                                 "erume_dir": self.lk_erume.get().strip(),
+                                                 "extractor_dir": self.lk_ex.get().strip()}})
+        return True
+
+    def _lk_check(self) -> None:
+        from stoppred import links as L
+        self.lk_btn.state(["disabled"])
+
+        def work():
+            try:
+                res = L.check(self.root_dir)
+                text = "\n".join(line for v in res.values() for line in [*v.lines(), ""])
+            except Exception as e:  # noqa: BLE001
+                text = f"確かめられませんでした: {type(e).__name__}: {e}"
+            self.q.put(("links", text))
+        threading.Thread(target=work, daemon=True).start()
+
     TABS: list[Callable[["SettingsWindow"], None]] = [_tab_extractor, _tab_trigger, _tab_options, _tab_image,
-                                                       _tab_image_style, _tab_factcheck]
+                                                       _tab_image_style, _tab_factcheck, _tab_links]
 
     # ---- 読み書き ----------------------------------------------------------
     def load(self) -> None:
@@ -767,6 +844,12 @@ class SettingsWindow:
                     else:
                         self._write("見つかりませんでした。" + ("" if msg[2] else "「ドライブ全体を深く探す」も試してください。")
                                     + "「参照…」で直接選ぶこともできます。", append=True)
+                elif msg[0] == "links":
+                    self.lk_btn.state(["!disabled"])
+                    self.lk_out.configure(state="normal")
+                    self.lk_out.delete("1.0", "end")
+                    self.lk_out.insert("1.0", msg[1])
+                    self.lk_out.configure(state="disabled")
                 elif msg[0] == "inspected":
                     self._set_busy(False)
                     self._write("\n".join(msg[1]))
@@ -776,6 +859,20 @@ class SettingsWindow:
             self.win.after(150, self._poll)
         except tk.TclError:
             pass
+
+
+def _photo(img) -> Any:
+    """Pillow の絵 → tkinter の絵。PIL.ImageTk が無い Pillow（Linux の配布物など）でも、
+    PNG にして tk.PhotoImage で読む（Tk 8.6 は PNG を読める）。"""
+    try:
+        from PIL import ImageTk
+        return ImageTk.PhotoImage(img)
+    except ImportError:
+        import base64
+        import io
+        buf = io.BytesIO()
+        img.save(buf, "PNG")
+        return tk.PhotoImage(data=base64.b64encode(buf.getvalue()))
 
 
 def open_settings(parent: tk.Misc, root_dir: Path, **kw: Any) -> SettingsWindow:

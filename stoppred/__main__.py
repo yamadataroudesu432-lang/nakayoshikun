@@ -24,6 +24,7 @@
   python -m stoppred image    --date D [--strategy S] [--kind predict|judge] [--split both|separate|up|down]（提供スペースの画像）
   python -m stoppred scout    --date 2026-12-08 [--ai | --no-ai]（新しい銘柄を探す。AI の解説は設定で有効なときだけ）
   python -m stoppred ai       [--check] [--enable | --disable]（ローカルAI の接続確認・オン／オフ。既定はオフ）
+  python -m stoppred links    [--json]（抽出ロイド君・erume と今つながっているか。in / out の向きつき）
   共通: --strategy stop_next_day（予想パターン）
 
 終了コード: 0 正常 / 1 必須ファイル欠落・破損 / 2 日付照合失敗 / 3 休場日 / 4 候補不足（出力はされる）/
@@ -128,6 +129,10 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--save", action="store_true", help="find: 一番新しい候補を設定に保存する")
     p.add_argument("--days", type=int, default=3, help="inspect: 直近何日の取得記録で入力の揃い具合を見るか")
     p.add_argument("--json", action="store_true", help="inspect: JSON で出す")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+
+    p = sub.add_parser("links", help="抽出ロイド君（in）・erume（out）と今つながっているか（動いているか）を1回だけ調べる")
+    p.add_argument("--json", action="store_true", help="JSON で出す")
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
     p = sub.add_parser("calendar", help="東証の休場日カレンダー（config/holidays.csv）を Python で作って入れる")
@@ -478,6 +483,11 @@ def cmd_extractor(args) -> int:
     return cli(args, _root(args))
 
 
+def cmd_links(args) -> int:
+    from stoppred.links import cli
+    return cli(args, _root(args))
+
+
 def cmd_store(args) -> int:
     from stoppred.core import store
     from stoppred.core.calendar import to_date
@@ -793,7 +803,7 @@ COMMANDS = {"predict": cmd_predict, "readiness": cmd_readiness, "judge": cmd_jud
             "calendar-html": cmd_calendar_html, "stop": cmd_stop,
             "cleanup": cmd_cleanup, "urls": cmd_urls, "factcheck": cmd_factcheck,
             "image": cmd_image, "fonts": cmd_fonts, "scout": cmd_scout, "ai": cmd_ai,
-            "types": cmd_types}
+            "types": cmd_types, "links": cmd_links}
 
 
 def _utf8_stdio() -> None:
