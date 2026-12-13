@@ -277,7 +277,11 @@ def write_local_collect(root: Path, out_dir: Path) -> Path:
 
 
 def setup_extractor(root: Path, cfg: dict, rep: Report, dry_run: bool, given: str | None) -> Path | None:
-    from stoppred.collect import ENV_EXTRACTOR_OUT, extractor_out_dir, load_collect_config
+    from stoppred.collect import (
+        ENV_EXTRACTOR_OUT,
+        extractor_out_dir,
+        load_collect_config,
+    )
     rep.head("4. 抽出ロイド君の output フォルダ")
     chosen: Path | None = None
     if given:
@@ -618,7 +622,8 @@ def smoke_test(root: Path, rep: Report, *, run_tests: bool, run: Runner) -> None
     if synth.exists():
         try:
             sys.path.insert(0, str(synth.parent))
-            from synth import make_raw          # type: ignore
+            from synth import make_raw  # type: ignore
+
             from stoppred.api import run_predict
             with tempfile.TemporaryDirectory() as td:
                 raw = make_raw(Path(td) / "raw" / "2026-12-08", with_result_quote=True)
@@ -659,35 +664,211 @@ def gui_python(root: Path, system: str) -> Path | None:
     return None
 
 
-def shortcut_command(root: Path, target: Path, icon: Path | None = None) -> list[str]:
-    """デスクトップに「仲良し君.lnk」（target -m stoppred gui）を作る PowerShell。最後の行に .lnk の場所を出す。
-    デスクトップの場所は Windows に聞く（OneDrive に移したデスクトップでも合う）。何度作っても上書きするだけ。"""
+DESKTOP_FOLDER_ID = "{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}"     # FOLDERID_Desktop
+SHORTCUT_OK, SHORTCUT_ERR = "NAKAYOSHI_OK", "NAKAYOSHI_ERR"
+MANUAL_SHORTCUT = "このフォルダの main.bat を右クリック →「送る」→「デスクトップ (ショートカットを作成)」でも作れます"
+
+
+def desktop_dir(system: str = "Windows", environ: dict | None = None) -> Path | None:
+    """デスクトップの実際の場所。Windows は Windows 自身に聞く（OneDrive に移したデスクトップ・日本語名でも合う）。
+    1. SHGetKnownFolderPath(FOLDERID_Desktop)  2. レジストリ User Shell Folders  3. %USERPROFILE% の下にあるもの。
+    PowerShell を起動しないので軽い。分からなければ None。"""
+    if system != "Windows":
+        return None
+    env = os.environ if environ is None else environ
+    if os.name == "nt":
+        try:
+            import ctypes
+            import uuid
+            guid = (ctypes.c_ubyte * 16).from_buffer_copy(uuid.UUID(DESKTOP_FOLDER_ID).bytes_le)
+            buf = ctypes.c_wchar_p()
+            if ctypes.windll.shell32.SHGetKnownFolderPath(ctypes.byref(guid), 0, None, ctypes.byref(buf)) == 0:
+                val = buf.value
+                ctypes.windll.ole32.CoTaskMemFree(buf)
+                if val:
+                    return Path(val)
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                                r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders") as k:
+                val = os.path.expandvars(winreg.QueryValueEx(k, "Desktop")[0])
+                if val:
+                    return Path(val)
+        except OSError:
+            pass
+    home = env.get("USERPROFILE") or env.get("HOME")
+    if home:
+        for rel in ("OneDrive/Desktop", "OneDrive/デスクトップ", "Desktop", "デスクトップ"):
+            if (Path(home) / rel).is_dir():
+                return Path(home) / rel
+    return None
+
+
+def _powershell_exe(environ: dict | None = None) -> str:
+    """PATH が壊れていても見つかるように System32 の powershell.exe を直接使う（無ければ PATH の powershell）。"""
+    env = os.environ if environ is None else environ
+    sysroot = env.get("SystemRoot") or env.get("SYSTEMROOT")
+    if sysroot:
+        p = Path(sysroot) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+        if p.exists():
+            return str(p)
+    return "powershell"
+
+
+def shortcut_command(root: Path, target: Path, icon: Path | None = None, lnk: Path | None = None,
+                     exe: str = "powershell") -> list[str]:
+    """デスクトップに「仲良し君.lnk」（target -m stoppred gui）を作る PowerShell。
+    lnk が無ければデスクトップの場所を PowerShell が Windows に聞く。
+    進み具合の表示（CLIXML）を止め、成功は NAKAYOSHI_OK <場所>、失敗は NAKAYOSHI_ERR <理由> と言語モードを出す。"""
     import base64
     q = lambda v: "'" + str(v).replace("'", "''") + "'"   # noqa: E731
-    ps = ("$ErrorActionPreference='Stop';"
-          "$d=[Environment]::GetFolderPath('Desktop');"
-          f"$p=Join-Path $d {q(SHORTCUT_NAME)};"
+    where = (f"$p={q(lnk)};" if lnk else
+             f"$d=[Environment]::GetFolderPath('Desktop');$p=[IO.Path]::Combine($d,{q(SHORTCUT_NAME)});")
+    ps = ("$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue';"
+          "try{" + where +
           "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($p);"
           f"$s.TargetPath={q(target)};$s.Arguments='-m stoppred gui';$s.WorkingDirectory={q(root)};"
           + (f"$s.IconLocation={q(str(icon) + ',0')};" if icon else "")
           + "$s.Description='仲良し君 メイン画面（予想・答え合わせをボタンで流して結果を見る）';$s.Save();"
-          "Write-Output $p")
+          f"Write-Output ('{SHORTCUT_OK} '+$p)"
+          "}catch{"
+          f"Write-Output ('{SHORTCUT_ERR} '+$_.Exception.Message);"
+          f"Write-Output ('{SHORTCUT_ERR} 言語モード='+$ExecutionContext.SessionState.LanguageMode);exit 1}}")
     enc = base64.b64encode(ps.encode("utf-16-le")).decode("ascii")
-    return ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", enc]
+    return [exe, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", enc]
 
 
-def make_desktop_shortcut(root: Path, run: Runner, *, system: str = "Windows") -> tuple[bool, str]:
-    """(作れたか, .lnk の場所 か 理由)。Windows だけ。メイン画面の「ツール」メニューからも呼ぶ。"""
+def shortcut_vbs(root: Path, target: Path, icon: Path | None, lnk: Path) -> str:
+    """PowerShell が使えないとき（組織のポリシー・見つからない）の予備: cscript で同じものを作る VBScript。"""
+    q = lambda v: '"' + str(v).replace('"', '""') + '"'   # noqa: E731
+    return "\r\n".join([
+        "On Error Resume Next",
+        "Set s = CreateObject(\"WScript.Shell\").CreateShortcut(" + q(lnk) + ")",
+        "s.TargetPath = " + q(target),
+        's.Arguments = "-m stoppred gui"',
+        "s.WorkingDirectory = " + q(root),
+        *(["s.IconLocation = " + q(str(icon) + ",0")] if icon else []),
+        's.Description = "仲良し君 メイン画面"',
+        "s.Save",
+        f'If Err.Number <> 0 Then WScript.Echo "{SHORTCUT_ERR} " & Err.Description & " (" & Err.Number & ")" : WScript.Quit 1',
+        f'WScript.Echo "{SHORTCUT_OK}"', ""])
+
+
+def shortcut_is_current(lnk: Path, root: Path) -> bool:
+    """もう同じショートカットがあるか（このフォルダを作業フォルダにしているか）。ファイルを読むだけなので軽い。
+    フォルダを動かした・別の仲良し君を指している・壊れている（0 バイト）ときは作り直す。"""
+    try:
+        data = lnk.read_bytes()
+    except OSError:
+        return False
+    return len(data) > 76 and data[:4] == b"\x4c\x00\x00\x00" and str(root).encode("utf-16-le") in data
+
+
+def _mtime(p: Path | None) -> float | None:
+    try:
+        return p.stat().st_mtime_ns if p is not None else None
+    except OSError:
+        return None
+
+
+def shortcut_fix(detail: str, code: int | None = None) -> str:
+    """失敗の理由から「対処」を1つ選ぶ。"""
+    d = (detail or "").lower()
+    if code == 127 or "見つからない" in d:
+        return f"PowerShell も cscript も見つからない（PATH が壊れている・機能が外されている）。{MANUAL_SHORTCUT}"
+    if "constrainedlanguage" in d or "言語モード=constrained" in d or "restrictedlanguage" in d:
+        return f"会社・学校のポリシーで PowerShell の機能が制限されている。{MANUAL_SHORTCUT}"
+    if any(k in d for k in ("access", "denied", "アクセス", "拒否", "0x80070005", "(70)")):
+        return ("デスクトップに書き込む許可が無い。Windows セキュリティ →「ウイルスと脅威の防止」→「ランサムウェアの防止」の"
+                "「コントロールされたフォルダー アクセス」が有効なら、powershell.exe（と python）を許可する。" + MANUAL_SHORTCUT)
+    if code == 124 or "終わらなかった" in d:
+        return f"PowerShell の起動が遅すぎた（ウイルス対策の検査中など）。少し待ってメイン画面の ツール → ショートカットを作る。{MANUAL_SHORTCUT}"
+    return f"{MANUAL_SHORTCUT}。logs/launcher.log に詳しい理由があります"
+
+
+def _shortcut_log(root: Path, level: str, text: str) -> None:
+    """logs/launcher.log（1 MB で回す）に1行。ログが書けなくても何もしない。"""
+    try:
+        from stoppred.tools.launcher import get_logger
+        getattr(get_logger(Path(root)), level)(f"shortcut: {text}")
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def ensure_desktop_shortcut(root: Path, run: Runner, *, system: str = "Windows", force: bool = False,
+                            desktop: Path | None = None, environ: dict | None = None) -> tuple[str, str, str]:
+    """("ok" | "skip" | "warn", 説明, 対処)。Windows だけ。
+    同じショートカットがもうあれば作らない（force=True ならいつも作り直す）。
+    作れたかは PowerShell の出力でなく、.lnk が本当にできたかで決める（出力の文字化け・CLIXML に左右されない）。
+    PowerShell がだめなら cscript（VBScript）で作る。失敗しても例外は出さない。理由は logs/launcher.log に残す。"""
+    root = Path(root)
     if system != "Windows":
-        return False, "デスクトップのショートカットは Windows だけ"
-    target = gui_python(Path(root), system)
+        return "skip", "デスクトップのショートカットは Windows だけ", ""
+    target = gui_python(root, system)
     if target is None:
-        return False, ".venv が無い（setup.bat をダブルクリックすると作る）"
-    code, out = run(shortcut_command(Path(root), target, GUI_ICON if GUI_ICON.exists() else None))
+        return "warn", ".venv が無い", "setup.bat をダブルクリックすると作る"
+    desk = desktop or desktop_dir(system, environ)
+    lnk = desk / SHORTCUT_NAME if desk else None
+    if desk is not None and not desk.is_dir():
+        detail = f"デスクトップのフォルダが無い: {desk}"
+        fix = ("OneDrive にデスクトップを移している場合、OneDrive が止まっている・同期が終わっていない。"
+               f"OneDrive を起動してからもう一度。{MANUAL_SHORTCUT}")
+        _shortcut_log(root, "warning", f"⚠ {detail} / 対処: {fix}")
+        return "warn", detail, fix
+    if lnk is not None and not force and shortcut_is_current(lnk, root):
+        return "skip", f"デスクトップの「{SHORTCUT_NAME[:-4]}」はもうある（作り直さない）: {lnk}", ""
+    icon = GUI_ICON if GUI_ICON.exists() else None
+    before = _mtime(lnk)
+
+    def made_now(p: Path | None) -> bool:                # 本当に .lnk ができた（作り直した）か
+        return p is not None and p.exists() and (before is None or _mtime(p) != before or p != lnk)
+
+    tries: list[str] = []
+    code, out = run(shortcut_command(root, target, icon, lnk, _powershell_exe(environ)))
     lines = [ln.strip() for ln in (out or "").splitlines() if ln.strip()]
-    if code == 0 and lines and lines[-1].lower().endswith(".lnk"):
-        return True, lines[-1]
-    return False, (" / ".join(lines)[-300:] or f"powershell の終了コード {code}")
+    said = next((ln[len(SHORTCUT_OK):].strip() for ln in lines if ln.startswith(SHORTCUT_OK)), "")
+    made = lnk or (Path(said) if said.lower().endswith(".lnk") else None)
+    if made_now(made) or (made is not None and code == 0 and said and made.exists()):
+        _shortcut_log(root, "info", f"✓ 作った: {made}")
+        return "ok", str(made), ""
+    errs = [ln[len(SHORTCUT_ERR):].strip() for ln in lines if ln.startswith(SHORTCUT_ERR)]
+    tries.append("PowerShell: " + (" / ".join(errs) or " / ".join(ln for ln in lines if not ln.startswith("<"))[-200:]
+                                   or f"終了コード {code}"))
+    last_code = code
+    if lnk is not None:                                  # 予備: cscript（VBScript）
+        vbs = Path(tempfile.gettempdir()) / "nakayoshi_shortcut.vbs"
+        try:
+            vbs.write_bytes(b"\xff\xfe" + shortcut_vbs(root, target, icon, lnk).encode("utf-16-le"))
+            sysroot = (environ or os.environ).get("SystemRoot", "")
+            cs = Path(sysroot) / "System32" / "cscript.exe" if sysroot else None
+            code2, out2 = run([str(cs) if cs and cs.exists() else "cscript", "//NoLogo", "//E:vbscript", str(vbs)])
+            if made_now(lnk):
+                _shortcut_log(root, "info", f"✓ 作った（cscript。PowerShell は {tries[0]}）: {lnk}")
+                return "ok", str(lnk), ""
+            tries.append("cscript: " + (" / ".join(ln.strip().removeprefix(SHORTCUT_ERR).strip()
+                                                   for ln in (out2 or "").splitlines() if ln.strip())[-200:]
+                                        or f"終了コード {code2}"))
+            last_code = code if code2 == 127 else code2
+        except OSError as e:
+            tries.append(f"cscript: {e}")
+        finally:
+            try:
+                vbs.unlink()
+            except OSError:
+                pass
+    detail = " ／ ".join(tries)[-400:]
+    fix = shortcut_fix(detail, last_code)
+    _shortcut_log(root, "warning", f"⚠ 作れなかった（{lnk or 'デスクトップの場所が不明'}）: {detail} / 対処: {fix}")
+    return "warn", detail, fix
+
+
+def make_desktop_shortcut(root: Path, run: Runner, *, system: str = "Windows",
+                          desktop: Path | None = None, environ: dict | None = None) -> tuple[bool, str]:
+    """(作れたか, .lnk の場所 か 理由と対処)。メイン画面の「ツール」メニューから（いつも作り直す）。"""
+    status, msg, fix = ensure_desktop_shortcut(root, run, system=system, force=True, desktop=desktop, environ=environ)
+    return status == "ok", (msg if status == "ok" else f"{msg}\n→ 対処: {fix}" if fix else msg)
 
 
 def can_open_gui(system: str, environ: dict | None = None) -> tuple[bool, str]:
@@ -744,11 +925,18 @@ def setup_main_screen(root: Path, cfg: dict, rep: Report, dry_run: bool, *, syst
         elif gui_python(root, system) is None:
             rep.info(".venv の外で動いているのでショートカットは作らない（setup.bat から実行すると作ります）")
         else:
-            made, msg = make_desktop_shortcut(root, run, system=system)
-            if made:
+            try:
+                status, msg, fix = ensure_desktop_shortcut(root, run, system=system, environ=environ)
+            except Exception as e:  # noqa: BLE001  ショートカットで setup を止めない
+                status, msg, fix = "warn", f"{type(e).__name__}: {e}", MANUAL_SHORTCUT
+            if status == "ok":
                 rep.ok(f"デスクトップに「{SHORTCUT_NAME[:-4]}」のショートカットを作りました（{msg}）")
+            elif status == "skip":
+                rep.ok(msg)
             else:
                 rep.warn(f"デスクトップのショートカットを作れなかった: {msg}（{launcher} をダブルクリックしても開けます）")
+                if fix:
+                    rep.info(f"→ 対処: {fix}")
     how = {"Windows": "デスクトップの「仲良し君」か、このフォルダの main.bat をダブルクリック",
            "Darwin": "このフォルダの main.command をダブルクリック"}.get(system, "このフォルダで bash main.sh を実行")
     rep.info(f"次からは{how}するとメイン画面が開きます")
@@ -819,6 +1007,7 @@ def _finish(root: Path, rep: Report, dry_run: bool) -> int:
     return 1 if rep.errors else 0
 
 
-__all__ = ["CRON_BEGIN", "CRON_END", "SHORTCUT_NAME", "TASKS", "Report", "cron_block", "find_extractor",
-           "load_setup_config", "make_desktop_shortcut", "normalize_extractor", "open_main_screen",
-           "replace_cron_block", "run_setup", "shortcut_command", "task_xml", "write_local_collect"]
+__all__ = ["CRON_BEGIN", "CRON_END", "SHORTCUT_NAME", "TASKS", "Report", "cron_block", "desktop_dir",
+           "ensure_desktop_shortcut", "find_extractor", "load_setup_config", "make_desktop_shortcut",
+           "normalize_extractor", "open_main_screen", "replace_cron_block", "run_setup", "shortcut_command",
+           "task_xml", "write_local_collect"]

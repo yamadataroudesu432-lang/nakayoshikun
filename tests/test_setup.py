@@ -178,20 +178,51 @@ def test_setup_calendar_locked_file_is_a_warning_when_years_are_present(repo, ex
 # ---------------------------------------------------------------------------
 # 7. メイン画面（デスクトップのショートカット・最後に開く）。R（2026-12-10）「起動 bat が無い・自動でメイン画面が開かない」
 # ---------------------------------------------------------------------------
+def _lnk_bytes(root):
+    """WScript.Shell が作る .lnk の代わり（先頭の印と作業フォルダ＝UTF-16 のパス）。"""
+    return b"\x4c\x00\x00\x00" + b"\x00" * 80 + str(root).encode("utf-16-le")
+
+
 class GuiRunner(FakeRunner):
-    """powershell（ショートカット作り）と .venv の python -c（tkinter の確認）も横取りする。"""
-    def __init__(self, tk_ok=True, ps_out="C:\\Users\\User\\Desktop\\仲良し君.lnk", **kw):
+    """powershell・cscript（ショートカット作り）と .venv の python -c（tkinter の確認）も横取りする。
+    ps_out=True なら本物と同じく .lnk を書く。False なら PowerShell も cscript も失敗する。"""
+    def __init__(self, tk_ok=True, ps_out=True, ps_err="Exception calling \"Save\": CreateShortcut で失敗",
+                 cs_ok=False, **kw):
         super().__init__(**kw)
-        self.tk_ok, self.ps_out = tk_ok, ps_out
+        self.tk_ok, self.ps_out, self.ps_err, self.cs_ok = tk_ok, ps_out, ps_err, cs_ok
 
     def __call__(self, cmd, input_text=None):
-        if cmd[0] == "powershell":
+        if Path(cmd[0]).name.lower().startswith("powershell"):
             self.calls.append(cmd)
-            return (0, self.ps_out) if self.ps_out else (1, "CreateShortcut で失敗")
+            ps = _ps_script(cmd)
+            lnk = Path(ps.split("$p='", 1)[1].split("';", 1)[0].replace("''", "'"))
+            if self.ps_out:
+                root = ps.split("$s.WorkingDirectory='", 1)[1].split("';", 1)[0].replace("''", "'")
+                lnk.write_bytes(_lnk_bytes(root))
+                return 0, "#< CLIXML\nNAKAYOSHI_OK " + str(lnk) + "\n<Objs Version=\"1.1.0.1\"><Obj S=\"progress\"/></Objs>"
+            return 1, f"NAKAYOSHI_ERR {self.ps_err}\nNAKAYOSHI_ERR 言語モード=FullLanguage"
+        if Path(cmd[0]).name.lower().startswith("cscript"):
+            self.calls.append(cmd)
+            vbs = Path(cmd[-1]).read_bytes()
+            assert vbs[:2] == b"\xff\xfe"
+            text = vbs[2:].decode("utf-16-le")
+            if self.cs_ok:
+                lnk = text.split('CreateShortcut("', 1)[1].split('")', 1)[0]
+                root = text.split('s.WorkingDirectory = "', 1)[1].split('"', 1)[0]
+                Path(lnk).write_bytes(_lnk_bytes(root))
+                return 0, "NAKAYOSHI_OK"
+            return 1, "NAKAYOSHI_ERR 書き込みできません。 (70)"
         if len(cmd) >= 3 and cmd[1] == "-c" and "tkinter" in cmd[2]:
             self.calls.append(cmd)
             return (0, "") if self.tk_ok else (1, "ModuleNotFoundError: No module named 'tkinter'")
         return super().__call__(cmd, input_text)
+
+
+def _home(tmp_path):
+    """デスクトップのある利用者フォルダ（日本語・空白入り、OneDrive に移したデスクトップ）。"""
+    desk = tmp_path / "Users" / "山田 太郎" / "OneDrive" / "デスクトップ"
+    desk.mkdir(parents=True, exist_ok=True)
+    return {"USERPROFILE": str(desk.parent.parent)}, desk
 
 
 class FakePopen:
@@ -214,18 +245,27 @@ def _ps_script(cmd):
     return base64.b64decode(cmd[cmd.index("-EncodedCommand") + 1]).decode("utf-16-le")
 
 
-def test_setup_windows_makes_desktop_shortcut_and_opens_main_screen(repo, extractor):
+def test_setup_windows_makes_desktop_shortcut_and_opens_main_screen(repo, extractor, tmp_path):
     _fake_venv(repo)
+    env, desk = _home(tmp_path)
     run, popen = GuiRunner(), FakePopen()
     rc = run_setup(repo, extractor_out=str(extractor), system="Windows", run=run, today=date(2026, 12, 10),
-                   fetch=_no_net, echo=False, open_gui=True, popen=popen, environ={"PATH": "x"})
+                   fetch=_no_net, echo=False, open_gui=True, popen=popen, environ={"PATH": "x", **env})
     log = (repo / "out" / "setup.log").read_text(encoding="utf-8")
     assert rc == 0, log
     step7 = log.split("■ 7. メイン画面")[1]
-    assert "デスクトップに「仲良し君」のショートカットを作りました（C:\\Users\\User\\Desktop\\仲良し君.lnk）" in step7
+    # PowerShell の出力に CLIXML（進み具合）が混ざっても、.lnk が本当にできていれば成功
+    assert f"デスクトップに「仲良し君」のショートカットを作りました（{desk / '仲良し君.lnk'}）" in step7
     assert "メイン画面を開きました" in step7 and "デスクトップの「仲良し君」か" in step7
     ps = _ps_script(next(c for c in run.calls if c[0] == "powershell"))
-    assert "GetFolderPath('Desktop')" in ps and "'仲良し君.lnk'" in ps
+    assert f"$p='{desk / '仲良し君.lnk'}'" in ps and "$ProgressPreference='SilentlyContinue'" in ps
+    assert "✓ 作った" in (repo / "logs" / "launcher.log").read_text(encoding="utf-8")
+    # 2回目からは作り直さない（PowerShell を起動しない＝軽い）
+    run2 = GuiRunner()
+    run_setup(repo, extractor_out=str(extractor), system="Windows", run=run2, today=date(2026, 12, 10),
+              fetch=_no_net, echo=False, open_gui=False, environ=env)
+    step7 = (repo / "out" / "setup.log").read_text(encoding="utf-8").split("■ 7. メイン画面")[-1]
+    assert "はもうある（作り直さない）" in step7 and not any(c[0] == "powershell" for c in run2.calls)
     assert f"$s.TargetPath='{repo / '.venv' / 'Scripts' / 'pythonw.exe'}'" in ps
     assert "$s.Arguments='-m stoppred gui'" in ps and f"$s.WorkingDirectory='{repo}'" in ps
     assert "nakayoshi.ico,0'" in ps
@@ -248,10 +288,15 @@ def test_setup_main_screen_is_not_opened_when_not_asked_or_not_possible(repo, ex
     rc = run_setup(repo, system="Windows", run=GuiRunner(tk_ok=False), popen=popen, open_gui=True, environ={}, **kw)
     log = (repo / "out" / "setup.log").read_text(encoding="utf-8").split("=====")[-1]
     assert rc == 0 and popen.calls == [] and "⚠ メイン画面を開けなかった" in log and "tcl/tk" in log
-    # ショートカットを作れなくても ⚠ で続ける（main.bat で開ける）
-    run_setup(repo, system="Windows", run=GuiRunner(ps_out=""), popen=popen, open_gui=True, environ={}, **kw)
+    # ショートカットを作れなくても ⚠ と原因・対処を出して続ける（main.bat で開ける）
+    env, _ = _home(repo.parent)
+    run_setup(repo, system="Windows", run=GuiRunner(ps_out=False), popen=popen, open_gui=True, environ=env, **kw)
     log = (repo / "out" / "setup.log").read_text(encoding="utf-8").split("=====")[-1]
-    assert "⚠ デスクトップのショートカットを作れなかった: CreateShortcut で失敗（main.bat" in log
+    assert "⚠ デスクトップのショートカットを作れなかった: PowerShell: " in log and "CreateShortcut で失敗" in log
+    assert "cscript: NAKAYOSHI_ERR" not in log and "(main.bat" not in log and "（main.bat をダブルクリックしても開けます）" in log
+    assert "cscript: 書き込みできません。 (70)" in log and "ランサムウェアの防止" in log        # 原因ごとの対処
+    assert "→ 対処: " in log and "「送る」→「デスクトップ (ショートカットを作成)」" in log
+    assert "作れなかった" in (repo / "logs" / "launcher.log").read_text(encoding="utf-8")
     assert len(popen.calls) == 1
     # config/setup.toml の [gui] で止められる
     cfg = repo / "config" / "setup.toml"
@@ -260,6 +305,40 @@ def test_setup_main_screen_is_not_opened_when_not_asked_or_not_possible(repo, ex
     run = GuiRunner()
     run_setup(repo, system="Windows", run=run, popen=popen, open_gui=True, environ={}, **kw)
     assert len(popen.calls) == 1 and not any(c[0] == "powershell" for c in run.calls)
+
+
+def test_shortcut_falls_back_to_cscript_and_explains_causes(repo, tmp_path):
+    from stoppred.tools.setup_env import (
+        ensure_desktop_shortcut,
+        make_desktop_shortcut,
+        shortcut_fix,
+    )
+    _fake_venv(repo)
+    env, desk = _home(tmp_path)
+    # PowerShell が組織のポリシーで使えなくても cscript で作る
+    st, msg, fix = ensure_desktop_shortcut(repo, GuiRunner(ps_out=False, cs_ok=True), environ=env)
+    assert st == "ok" and msg == str(desk / "仲良し君.lnk") and (desk / "仲良し君.lnk").exists()
+    # メイン画面のメニューからはいつも作り直す
+    assert make_desktop_shortcut(repo, GuiRunner(), environ=env)[0] is True
+    # フォルダを動かした（別の場所の仲良し君を指している）なら作り直す
+    (desk / "仲良し君.lnk").write_bytes(_lnk_bytes("C:/old/nakayoshikun"))
+    run = GuiRunner()
+    assert ensure_desktop_shortcut(repo, run, environ=env)[0] == "ok" and run.calls
+    # OneDrive のデスクトップが無い（同期していない）
+    st, msg, fix = ensure_desktop_shortcut(repo, GuiRunner(), desktop=tmp_path / "無い", environ=env)
+    assert st == "warn" and "デスクトップのフォルダが無い" in msg and "OneDrive" in fix
+    # .venv が無い
+    st, msg, fix = ensure_desktop_shortcut(tmp_path / "空", GuiRunner(), environ=env)
+    assert st == "warn" and "setup.bat" in fix
+    # 原因ごとの対処
+    assert "ポリシー" in shortcut_fix("PowerShell: x / 言語モード=ConstrainedLanguage")
+    assert "コントロールされたフォルダー アクセス" in shortcut_fix("アクセスが拒否されました。")
+    assert "コントロールされたフォルダー アクセス" in shortcut_fix("Access is denied. (0x80070005)")
+    assert "見つからない" in shortcut_fix("powershell が見つからない", 127)
+    assert "遅すぎた" in shortcut_fix("x", 124)
+    # 失敗の理由が例外でも setup は止まらない（make は bool を返すだけ）
+    ok, why = make_desktop_shortcut(repo, GuiRunner(ps_out=False, ps_err="アクセスが拒否されました。"), environ=env)
+    assert ok is False and "→ 対処: " in why and "ランサムウェアの防止" in why
 
 
 def test_setup_main_screen_on_mac_and_linux(repo, extractor):
@@ -282,6 +361,10 @@ def test_shortcut_command_quotes_paths():
     cmd = shortcut_command(Path("C:/Users/O'Neil/仲良し君"), Path("C:/Users/O'Neil/仲良し君/.venv/Scripts/pythonw.exe"))
     ps = _ps_script(cmd)
     assert cmd[:2] == ["powershell", "-NoProfile"] and "O''Neil" in ps and "IconLocation" not in ps
+    assert "GetFolderPath('Desktop')" in ps and "'仲良し君.lnk'" in ps          # 場所が分からないときは PowerShell が聞く
+    from stoppred.tools.setup_env import shortcut_vbs
+    vbs = shortcut_vbs(Path('C:/a "b"'), Path("C:/a/p.exe"), None, Path("C:/デスクトップ/仲良し君.lnk"))
+    assert 'WorkingDirectory = "C:/a ""b"""' in vbs and "\r\n" in vbs
 
 
 def test_setup_cli_opens_main_screen_unless_no_open(monkeypatch):

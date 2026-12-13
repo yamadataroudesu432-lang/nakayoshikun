@@ -2790,7 +2790,8 @@ class App:
         if ok:
             messagebox.showinfo("仲良し君", f"デスクトップにショートカットを作りました。\n{msg}", parent=self.tk)
         else:
-            messagebox.showerror("仲良し君", f"作れませんでした。\n{msg}", parent=self.tk)
+            messagebox.showerror("仲良し君", f"デスクトップにショートカットを作れませんでした。\n{msg}\n"
+                                 "（理由は logs/launcher.log にも残っています）", parent=self.tk)
 
     # ---- 抽出ロイド君・erume とのつながり（stoppred/links.py） ----------------------
     def _links_tick(self) -> None:
