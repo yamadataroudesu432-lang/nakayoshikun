@@ -74,6 +74,11 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true", help="JSON で出す")
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
+    p = sub.add_parser("daycheck", help="予想の前に、前日（前営業日）と当日の日付のファイルがあるか・足りないデータのファイル名を出す")
+    p.add_argument("--date", required=True, help="予想する日 YYYY-MM-DD")
+    p.add_argument("--raw", default=None, help="入力フォルダ（既定は data/raw/<date>/）")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+
     p = sub.add_parser("judge", help="答え合わせ（当日15:30以降）")
     p.add_argument("--date", required=True)
     p.add_argument("--raw", default=None)
@@ -131,13 +136,15 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true", help="inspect: JSON で出す")
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
-    p = sub.add_parser("tne", help="T_N_E（3つのツールの受け渡しフォルダ）: setup=セット（フォルダを作る）／status=場所と使っているか")
-    p.add_argument("action", nargs="?", choices=["setup", "status"], default="status")
-    p.add_argument("--path", default=None, help="setup: T_N_E の場所（この回だけ。保存は「設定 → T_N_E」）")
-    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
-
     p = sub.add_parser("links", help="抽出ロイド君（in）・erume（out）と今つながっているか（動いているか）を1回だけ調べる")
     p.add_argument("--json", action="store_true", help="JSON で出す")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+
+    p = sub.add_parser("tne", help="T_N_E（3つのツールの受け渡しフォルダ）: status（show）=場所と使っているか／"
+                                   "setup（set）=フォルダを作る（足りない分だけ）／root=場所を変える（空で既定のデスクトップ/T_N_E）")
+    p.add_argument("action", choices=["status", "show", "setup", "set", "root"], nargs="?", default="status")
+    p.add_argument("path", nargs="?", default=None, help="root: 新しい場所（\"\" で既定に戻す）／setup: この回だけ作る場所")
+    p.add_argument("--path", dest="path_opt", default=None, help="setup: T_N_E の場所（この回だけ。保存は「設定 → 保存先（T_N_E）」）")
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
     p = sub.add_parser("calendar", help="東証の休場日カレンダー（config/holidays.csv）を Python で作って入れる")
@@ -300,8 +307,33 @@ def _print_payload(d: dict | None) -> None:
         print(json.dumps(d, ensure_ascii=False, indent=2))
 
 
+def _daycheck_lines(root: Path, date_s: str, raw: str | None) -> tuple[bool, list[str]]:
+    from stoppred.core.calendar import to_date
+    from stoppred.core.dayfolders import check_days
+    dc = check_days(root, to_date(date_s), raw_dir=raw)
+    return dc.ok, dc.lines()
+
+
+def cmd_daycheck(args) -> int:
+    """終了コード: 0 前日・当日のファイルも必須の入力もそろっている / 1 足りないものがある。"""
+    ok, lines = _daycheck_lines(_root(args), args.date, args.raw)
+    for line in lines:
+        print(line)
+    return 0 if ok else 1
+
+
 def cmd_predict(args) -> int:
     from stoppred.api import run_predict
+    # 予想の前に、前日（前営業日）と当日の日付のファイルがそろっているかを出す（止めはしない。
+    # 設定 config/collect.toml [folders].daycheck。標準出力は --dry-run の JSON に使うので標準エラーへ）
+    try:
+        from stoppred.collect import load_collect_config
+        from stoppred.core.dayfolders import folders_config
+        if folders_config(load_collect_config(_root(args)))["daycheck"]:
+            for line in _daycheck_lines(_root(args), args.date, args.raw)[1]:
+                print(line, file=sys.stderr)
+    except Exception as e:  # noqa: BLE001
+        print(f"⚠ 前日・当日のファイルの確認ができなかった: {e}", file=sys.stderr)
     res = run_predict(args.date, args.strategy, args.raw, root=_root(args), out_root=args.out,
                       n=args.n, strict=args.strict, write=not args.dry_run, allow_missing=args.allow_missing,
                       notify=None if args.notify is None else args.notify == "on", force=args.force)
@@ -488,31 +520,24 @@ def cmd_extractor(args) -> int:
     return cli(args, _root(args))
 
 
-def cmd_tne(args) -> int:
-    from stoppred import tne as T
-    root = _root(args)
-    if args.action == "setup":
-        res = T.setup(root, tne=args.path)
-        print(f"T_N_E: {res['root']}（{'もともとあった' if res['root_existed'] else '新しく作った'}）")
-        for d in res["made"]:
-            print(f"  作った: {d}")
-        if not res["made"]:
-            print("  作るフォルダはありませんでした（全部そろっています）")
-        if not res["enabled"]:
-            print("  ※「T_N_E を使う」がオフなので、まだ使いません（設定 → T_N_E）")
-        return 0
-    cfg = T.config(root)
-    r = T.tne_root(cfg)
-    print(f"T_N_E: {r}（{'ある' if r.is_dir() else '無い。python -m stoppred tne setup で作れる'}）")
-    print(f"使う: {'はい' if T.active(root) else 'いいえ'}")
-    ex = T.extractor_out(root)
-    print(f"抽出ロイド君out の取得記録: {ex / 'manifest' if ex else '無い（今までどおり config/collect.toml の extractor_out を読む）'}")
-    return 0
-
-
 def cmd_links(args) -> int:
     from stoppred.links import cli
     return cli(args, _root(args))
+
+
+def cmd_tne(args) -> int:
+    from stoppred import tne as T
+    root = _root(args)
+    if args.action == "root":
+        from stoppred.control import save_control
+        save_control(root, {"tne": {"root": (args.path or "").strip()}})
+        print("T_N_E の場所を保存した（config/control.local.toml）")
+    if args.action in ("setup", "set"):
+        res = T.setup(root, tne=args.path_opt or args.path)
+        print("\n".join(T.setup_lines(res)))
+        return 1 if res["errors"] else 0
+    print("\n".join(T.describe(root)))
+    return 0
 
 
 def cmd_store(args) -> int:
@@ -823,7 +848,7 @@ def cmd_export(args) -> int:
     return 0
 
 
-COMMANDS = {"predict": cmd_predict, "readiness": cmd_readiness, "judge": cmd_judge, "backtest": cmd_backtest,
+COMMANDS = {"predict": cmd_predict, "readiness": cmd_readiness, "daycheck": cmd_daycheck, "judge": cmd_judge, "backtest": cmd_backtest,
             "calibrate": cmd_calibrate, "check-layout": cmd_check_layout, "collect": cmd_collect,
             "calendar": cmd_calendar, "setup": cmd_setup, "gui": cmd_gui, "doctor": cmd_doctor,
             "extractor": cmd_extractor, "watch": cmd_watch, "store": cmd_store, "codes": cmd_codes, "diagnose": cmd_diagnose, "export": cmd_export,

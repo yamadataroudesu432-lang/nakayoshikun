@@ -60,3 +60,18 @@ buyback = "batch_stop"
 distribution = "batch_stop"
 pts_night = "batch_stop_pre"
 pts_day = "batch_stop_pre"
+
+[folders]
+# 「予想用のデータを取り込む」で、取得記録（output/manifest）に加えて、抽出ロイド君のフォルダの中の
+# 日付の名前のフォルダ（と日付名の zip）からも読む（stoppred/core/dayfolders.py）。
+# フォルダ名の日付はどんな書き方でもよい（2026-12-13・20261213・2026年12月13日・令和8年12月13日・2026/12/13 の入れ子など）。
+# 使うのは前日（前営業日 D）と当日（T）のフォルダだけ。D は [predict].from 以降の保存を先に使い、
+# T は [predict].until までの保存だけ（それより後は答えが混ざるので使わない）。取得記録で集めた入力はそちらが優先。
+# ふだんはメイン画面の「設定」→「抽出ロイド君」で切り替える（config/collect.local.toml）。
+enabled = true
+# 抽出ロイド君のフォルダ（[auto_extract].app_dir、空なら output の1つ上）の中で見るフォルダ
+dirs = ["data", "output"]
+# 日付フォルダを探す深さ（output/raw/2026-12-13 は2段、output/raw/2026/12/13 は4段）
+max_depth = 4
+# 予想の前に、前日・当日の日付のファイルがあるか・足りないデータのファイル名を出す（python -m stoppred daycheck）
+daycheck = true

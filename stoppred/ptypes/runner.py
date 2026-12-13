@@ -315,6 +315,8 @@ class RunResult:
         self.notes: list[str] = []
         self.settled = 0
         self.written: list[Path] = []
+        self.used: dict[str, pd.DataFrame] = {}     # タイプ → 選んだ銘柄の、予想に使った値（T_N_E に書く）
+        self.raw_dir: Path | None = None
 
     def lines(self) -> list[str]:
         out = [f"予想タイプ（{self.target_date}・相場日 {self.trade_date}）"]
@@ -409,18 +411,42 @@ def run_types(target_date: date | str, *, root: str | Path, raw_dir: str | Path 
             row.update(status="ok", n=len(picks), note="・".join(notes))
             _save_picks(con, t, item, picks)
             _record_run(con, t, item.id, "ok", len(picks), row["note"])
+            res.used[item.id] = _used_rows(ctx, item, picks)
         _update_also(con, t)
         for row in res.rows:
             row["picks"] = _picks_of(con, t, row["id"])
         res.settled = settle(con, hit_rules(cat), flat_band=float(cat["run"]["flat_band"]))
+    res.raw_dir = raw
     if write:
         res.written = write_outputs(root, res, out_day, out_root)
-        try:                                   # T_N_E/仲良し君out/予想銘柄タイプ…/<予想日>/（stoppred/tne.py）
-            from stoppred.tne import save_types
-            res.written += save_types(root, res, raw)
-        except Exception as e:  # noqa: BLE001  写せなくても予想タイプの記録は変えない
-            res.notes.append(f"T_N_E に予想タイプのデータを置けなかった: {type(e).__name__}: {e}")
+        res.written += _write_tne(root, res)
     return res
+
+
+def _used_rows(ctx: Context, item: P.Item, picks: pd.DataFrame) -> pd.DataFrame:
+    """選んだ銘柄の、予想に使った値（短期は特徴量の行、長期は長期の指標の行。どちらも無ければ空）。"""
+    if picks is None or picks.empty:
+        return pd.DataFrame()
+    codes = set(picks["code"].astype(str))
+    src = ctx._metrics if item.group == "long" and ctx._metrics is not None and len(ctx._metrics) else ctx.f
+    try:
+        return src[src["code"].astype(str).isin(codes)].reset_index(drop=True)
+    except (KeyError, AttributeError):
+        return pd.DataFrame()
+
+
+def _write_tne(root: Path, res: RunResult) -> list[Path]:
+    """T_N_E/仲良し君out/予想銘柄タイプ<番号>_<名前>/<予想日>/ へ（stoppred/tne.py。T_N_E が無い・設定でオフなら何もしない）。"""
+    try:
+        from stoppred.tne import save_types
+        files = save_types(root, res, res.raw_dir)
+    except Exception as e:  # noqa: BLE001  T_N_E に書けなくても予想タイプの結果は変えない
+        res.notes.append(f"T_N_E に予想タイプのデータを置けなかった: {type(e).__name__}: {e}")
+        return []
+    dirs = {f.parent for f in files if f.name == "メモ.txt"}
+    if dirs:
+        res.notes.append(f"T_N_E の 仲良し君out に {len(dirs)} タイプ分を書いた（{next(iter(dirs)).parent.parent}）")
+    return files
 
 
 def _picks_of(con, t: date, tid: str) -> list[dict[str, Any]]:

@@ -801,6 +801,8 @@ r_min = <span class="c-n">0.5</span></pre></div>
 <h1>collect</h1>
 <div class="sig"><span class="badge">CLI</span>python -m stoppred collect --date YYYY-MM-DD [--for predict|judge] [--extractor-out DIR] [--raw DIR] [--wait-min N] [--dry-run] [--force]</div>
 <p class="lead">抽出ロイド君が実行ごとに残す取得記録 <code>output/manifest/&lt;開始日時&gt;_&lt;モード&gt;.json</code> だけを頼りに、予想日のフォルダを作って <code>_READY</code> を置きます。原本のフォルダ名（保存した瞬間の日付）は見ないので、0時をまたいだ取得も1回分として扱えます。</p>
+<p>あわせて、抽出ロイド君のフォルダの <code>data</code>・<code>output</code>（<code>[folders].dirs</code>）の下の日付フォルダ・日付名の zip のうち、前営業日 D と T の分からも読みます（<code>stoppred/core/dayfolders.py</code>。フォルダ名は <code>core/datefmt.py</code> でどの書き方でも読む）。D は <code>[predict].from</code> 以降の保存を優先し、T は <code>[predict].until</code> までの保存だけ。取得記録で集めた論理名はそちらが優先。取得記録が無くても、日付フォルダから必須がそろえば <code>_READY</code> を置きます。<code>[folders].enabled = false</code> で止まります。</p>
+<p>予想（<code>predict</code>）の前に、D・T の日付のフォルダ・ファイルの有無と足りない入力のファイル名（<code>source_info.toml</code> の <code>file</code>）を標準エラーに出します（止めない。<code>[folders].daycheck</code>）。単独では <code>python -m stoppred daycheck --date T</code>（終了コード 0 そろっている / 1 足りない）。</p>
 <h2 id="co-args">引数</h2>
 <div class="tw"><table><thead><tr><th>引数</th><th>既定</th><th>説明</th></tr></thead><tbody>
   <tr><td class="k">--date<span class="rq">必須</span><span class="ty">YYYY-MM-DD</span></td><td>—</td><td>予想する日 T。</td></tr>
