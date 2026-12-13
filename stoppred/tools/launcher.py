@@ -423,6 +423,26 @@ def check_local_ai(root: Path, log: logging.Logger, c: Check) -> None:
             "Ollama・LM Studio を起動する。使わないなら「設定」→「ローカルAI」でオフ")
 
 
+def check_links(root: Path, log: logging.Logger, c: Check) -> None:
+    """抽出ロイド君（in）・erume（out）が今動いていてつながっているか（stoppred/links.py。起動・終了はしない）。
+    相手が動いていないのは普通のことなので ⚠ にしない。設定したフォルダが無いときだけ ⚠。"""
+    try:
+        from stoppred import links as L
+        res = L.check(root)
+    except Exception as e:  # noqa: BLE001
+        say(log, "・", f"抽出ロイド君・erume とのつながりを確かめられない: {type(e).__name__}")
+        return
+    for v in res.values():
+        arrow = "in ←" if v.direction == "in" else "out →"
+        text = f"{arrow} {v.title}: {L.STATE_TEXT[v.state]}" + (f"（PID {', '.join(map(str, v.pids))}）" if v.pids else "") \
+            + (f"・{v.app_dir}" if v.app_dir else "")
+        if v.state == "missing":
+            c.warns += 1
+            say(log, "⚠", text, "「設定 → つながり」か「設定 → 抽出ロイド君」でフォルダの場所を直す")
+        else:
+            say(log, "✓" if v.state == "session" else "・", text)
+
+
 # ---------------------------------------------------------------------------
 # 起動・終了
 # ---------------------------------------------------------------------------
@@ -641,6 +661,7 @@ def main(argv: list[str] | None = None) -> int:
     status(root, log, c)
     print(" [3/3] つなぐ先")
     check_local_ai(root, log, c)
+    check_links(root, log, c)
     say(log, "・", "ポート: 仲良し君は Web サーバーを持たない（開くポートは無い）")
     if a.full:
         print(" [+] 運用チェック（python -m stoppred doctor）")
