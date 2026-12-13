@@ -104,7 +104,7 @@ Windows 実機での検証の記録は、リポジトリの履歴・資料の中
 | 一括終了 | start_all で起動したものは PASS（R-05）。main.bat で開いた画面は止まらない（R-28） |
 | プロセス残り無し | PASS（R-05） |
 | 再起動 | PASS（R-05） |
-| 二重起動防止 | start_all 同士では PASS（R-04）。main.bat で開いた画面とは FAIL（R-28・KI-15） |
+| 二重起動防止 | start_all 同士では PASS（R-04）。main.bat で開いた画面とは FAIL（R-28・KI-15）→ PR #67 で直し、Linux で PASS（U-04）。Windows 実機は未確認 |
 | エラー原因の表示 | PASS（R-07・R-23 で原因と対処の表示を確認）。起動失敗の表示は NOT TESTED |
 
 ## 6. 「起動できる」と「正しく働く」の区別
@@ -154,3 +154,22 @@ PR #66 で日付フォルダの取り込み（#62）・実行中ログ（#62）�
 | C-12 | `git diff origin/main --stat` で、変わったのが docs/ の30本と README.md の1行だけか | PASS |
 | C-13 | 相対リンク・パスの再検査（C-01・C-02 と同じ方法） | PASS（KI-17 の1件は前と同じ） |
 | C-14 | PR #65 の CI（main を取り込んだあと） | PASS（T-06） |
+
+## 10. 既知の問題の修正（PR #67）の検証（2026-12-13 20〜21 時台）
+
+対象: ブランチ `claude/project-thread-999i1u`（main `7a536c6` を取り込んだもの）。作業用のコピーで動かした（利用者の PC の設定・データには触っていない）。
+環境: Linux（Windows ではない）。環境C＝Python 3.12.3・Tcl/Tk 8.6・Xvfb（`bash setup.sh --no-schedule` で作った .venv）。環境B＝Python 3.12.13・Tk 9.0.3・Xvfb（調査のときと同じ種類）。環境A＝Python 3.13.18（tkinter なし）に `pip install -e ".[dev]"` した venv。
+
+| ID | 内容 | 結果 | 詳細 |
+|---|---|---|---|
+| U-01 | 修正の前の全テスト（環境C、main `91c86e6`＋PR #65） | PASS | 526 passed（修正の前の基準） |
+| U-02 | tkinter の無い Python で全テスト（環境A。T-01・T-01b の流し直し） | PASS | 513 passed・14 skipped（skip は画面のテスト）。test_livelog（#62 で増えた）も同じ理由で落ちていたので一緒に直した（KI-01） |
+| U-03 | `bash setup.sh --no-schedule` を2回 | PASS | 1回目: tkinter のある python3.12 を選び（python3.13 には tkinter が無い）、足りないライブラリを入れた。2回目: 「必要なライブラリはそろっています（入れ直しはしません）」。pip のアップグレードは流れていない（KI-03） |
+| U-04 | 画面の二重起動と終了（R-28 の流し直し）: `bash main.sh` で開く → `launcher status` → `launcher start --only gui` → もう一度 `bash main.sh` → `launcher stop`。続けて start_all で開く → main.sh → 強制終了（kill -9）で記録が残った状態から main.sh → stop | PASS | status は「動いている（PID・記録）」。start は「もう動いている。二重には起動しない」。2つ目の main.sh は 0.5 秒で終わり、画面は1つのまま（開いている画面が前に出る頼みを受け取った）。stop は「自分で閉じた・子プロセス 0 個も残っていない」で、記録 gui.json も消えた。kill -9 のあとも古い記録に邪魔されず開け、stop で閉じた（KI-15）。**Windows（.venv の python.exe が子を起動する形）では未確認**（KI-08） |
+| U-05 | SQLite の整理: `[cleanup] store_keep_days` を既定 0 → 3 にして `cleanup` → `cleanup --yes` | PASS | 0 では一覧に出ない。3 では「データベースの 2026-12-08〜2026-12-08 の 1 日分」と出て、--yes で消し、4.0 MB → 0.2 MB（VACUUM）。そのあと `store stats` は 0 日分。設定を消すと元どおり何も消さない（KI-16） |
+| U-06 | Tk 9.0 で表示倍率のテスト（T-02 の流し直し） | PASS | 原因は、その環境の Tk に拡大できるフォントが無く linespace が 13 のまま変わらないこと（16 ポイントでも実際は 9 の fixed フォント）。行の高さを文字の大きさとも比べるようにして test_zoom が通った。Tk 8.6 でも通る（KI-02） |
+| U-07 | GitHub Actions に足した Windows のジョブ（windows-latest・Python 3.12） | 1回目 **FAIL**（7件）→ 直して PASS | 1回目（コミット `7465319`）: 522 passed・7 failed。本物の不具合は1件（U-09）。ほかの6件はテストの前提の問題（本物のデスクトップに聞いてしまう・`/` のパスで比べる・窓に入力の焦点が無いとキーが届かない）で、テストと `desktop_dir`（環境を渡されたときは Windows に聞かない）を直した。直した後（コミット `e9d0a7f`）: **530 passed・2 skipped**、Linux 3.11・3.13 も success（https://github.com/yamadataroudesu432-lang/nakayoshikun/actions/runs/49104886399/job/151051115231） |
+| U-08 | 別スレッドから tkinter を呼ばない（KI-18）の後の全テスト | PASS | 環境B（Tk 9.0）で2回続けて 531・532 passed（落ちなかった）。環境C（Tk 8.6）で 532 passed。test_links・test_gui・test_calendar_stats・test_ptypes を3回続けて流して 46 passed ×3。まれにしか起きない問題なので「もう起きない」とは言い切れない |
+| U-09 | Windows で Shift_JIS の zip の「表」などを含む名前（KI-19） | PASS | Linux で Windows と同じ状態（名前の `\` が `/` に置き換わった ZipInfo）を作るテストを足し、直す前のコードで失敗・直した後で成功を確かめた。Windows の CI でも test_unzip が通った（U-07） |
+| U-10 | T_N_E 用の画像の自動書き出し（`[tne] auto_images`） | PASS（自動テスト） | T_N_E が無いと書かない・あると翌日ストップだけ書く・ほかのパターンは書かない・設定で切れる・T_N_E に置かない設定なら書かない、を test_tne で確かめた。実際の朝の erume との受け渡しは NOT TESTED（erume がこの環境に無い） |
+| — | Windows 実機での setup.bat・start_all.bat・stop_all.bat・main.bat・デスクトップの「仲良し君」 | BLOCKED | この環境に Windows が無い（KI-08・TD-04・TD-18）。Windows の CI はテストを流すだけで、BAT・タスク スケジューラ・画面は動かしていない |
