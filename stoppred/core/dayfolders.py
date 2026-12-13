@@ -1,7 +1,7 @@
-"""抽出ロイド君のフォルダの中の日付フォルダ（date・output など）から、予想用のデータを読む・確かめる。
+"""抽出ロイド君のフォルダの中の日付フォルダ（data・output）から、予想用のデータを読む・確かめる。
 
 抽出ロイド君の取得記録（output/manifest/*.json。collect.py）に加えて、抽出ロイド君のフォルダの中の
-config/collect.toml [folders].dirs（既定 date・data・output）の下にある「日付の名前のフォルダ」も見る。
+config/collect.toml [folders].dirs（既定 data・output）の下にある「日付の名前のフォルダ」も見る。
 フォルダ名の日付はどんな書き方でも読む（2026-12-13・20261213・2026年12月13日・令和8年12月13日・
 2026/12/13 の入れ子など。core/datefmt.py）。日付の名前の zip（2026-12-13.zip）も同じに扱う。
 
@@ -28,7 +28,7 @@ from typing import Any
 
 from stoppred.core.datefmt import find_date, parse_folder, scan_date_dirs
 
-DEFAULT_DIRS = ["date", "data", "output"]
+DEFAULT_DIRS = ["data", "output"]
 MAX_FILES = 20000                       # 1つの日付フォルダで見るファイルの上限（暴走よけ）
 SKIP_NAMES = ("_READY", "collect.json", "collect_judge.json", ".zips.json")
 PARTIAL = (".tmp", ".part", ".crdownload", ".partial", ".download")
@@ -43,7 +43,7 @@ def folders_config(cfg: dict[str, Any]) -> dict[str, Any]:
 
 
 def extractor_home(cfg: dict[str, Any], root: Path, extractor_out: str | Path | None = None) -> Path | None:
-    """抽出ロイド君の本体のフォルダ（date・output が入っている所）。決まらなければ None。"""
+    """抽出ロイド君の本体のフォルダ（data・output が入っている所）。決まらなければ None。"""
     from stoppred.collect import extractor_out_dir
     from stoppred.extractor import extractor_app_dir
     try:

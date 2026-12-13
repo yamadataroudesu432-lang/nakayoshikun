@@ -954,7 +954,7 @@ HELP: dict[str, str] = {
     "card.auto": "Windows のタスク スケジューラ（macOS・Linux は crontab）に登録した毎日の自動実行。"
                  "画面を閉じていても決まった時刻に動く。",
     # 操作
-    "btn.collect": "① 抽出ロイド君の取得記録（output/manifest）と、date・output フォルダの中の前日・当日の日付フォルダ"
+    "btn.collect": "① 抽出ロイド君の取得記録（output/manifest）と、data・output フォルダの中の前日・当日の日付フォルダ"
                    "（2026-12-13・20261213・2026年12月13日 など、どの書き方でも）から、この日の予想に使うファイルを "
                    "data/raw/日付/ に集めて _READY を置く（python -m stoppred collect）。",
     "btn.predict": "② 集めたデータから翌営業日のストップ高10・ストップ安10を予想して、predict.json・predict.xlsx と _DONE を書く"

@@ -105,7 +105,7 @@ class SettingsWindow:
         self.folders_var = tk.BooleanVar(value=True)
         self.daycheck_var = tk.BooleanVar(value=True)
         self.folders_chk = ttk.Checkbutton(
-            f, text="抽出ロイド君の date・output フォルダの中の日付フォルダ（前日と当日）からも自動で読み込む",
+            f, text="抽出ロイド君の data・output フォルダの中の日付フォルダ（前日と当日）からも自動で読み込む",
             variable=self.folders_var)
         self.folders_chk.grid(row=4, column=0, columnspan=4, sticky="w", pady=(6, 0))
         self.daycheck_chk = ttk.Checkbutton(

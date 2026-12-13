@@ -112,7 +112,7 @@ def save_settings(root: Path, *, use_extractor: bool | None = None, extractor_ou
             "#   use_extractor … 抽出ロイド君のデータを使うか（false なら collect は何もしない＝手でファイルを置く運用）",
             "#   extractor_out … 抽出ロイド君の output フォルダ",
             "#   [auto_extract] enabled … 集めても必須が足りないとき、抽出ロイド君に足りない分を自動で取らせるか",
-            "#   [folders] enabled … date・output の日付フォルダ（前日・当日）からも読むか / daycheck … 予想の前に前日・当日のファイルを確かめるか",
+            "#   [folders] enabled … data・output の日付フォルダ（前日・当日）からも読むか / daycheck … 予想の前に前日・当日のファイルを確かめるか",
             ""]
     body: list[str] = []
     order = ["use_extractor", "extractor_out"]

@@ -59,7 +59,7 @@ class CollectResult:
     lacking_modes: list[str] = field(default_factory=list)   # 範囲内に取得記録が無かったモード
     skipped: bool = False                                     # 設定（use_extractor = false）で何もしなかった
     extract_runs: list[str] = field(default_factory=list)     # 足りない分を抽出ロイド君に取らせた記録
-    folder_lines: list[str] = field(default_factory=list)     # 抽出ロイド君の date・output の日付フォルダから読んだ記録
+    folder_lines: list[str] = field(default_factory=list)     # 抽出ロイド君の data・output の日付フォルダから読んだ記録
 
     def lines(self) -> list[str]:
         out = [f"フォルダ: {self.raw_dir}"]
@@ -359,7 +359,7 @@ def _collect_once(target_date: date | str, *, purpose: str = "predict", root: st
                 continue
             chosen.append((e, src))
 
-    # 抽出ロイド君の date・output などの日付フォルダ（D と T）からも読む（core/dayfolders.py）。
+    # 抽出ロイド君の data・output の日付フォルダ（D と T）からも読む（core/dayfolders.py）。
     # 取得記録で集めた入力（論理名）は取得記録の方を使い、ここでは足さない
     fplan = None
     if purpose == "predict":

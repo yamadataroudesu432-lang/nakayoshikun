@@ -49,7 +49,7 @@ def test_live_page_switch_and_job_lines(repo):
         assert lv.side.winfo_ismapped() and app.body.winfo_ismapped() and not lv.page.winfo_ismapped()
         lv.job_start("予想用のデータを取り込む（2026-12-10）", ["予想用のデータを取り込む"])
         lv.step(1, 1, "予想用のデータを取り込む")
-        for line in ["抽出ロイド君の日付フォルダ（date・data・output）: C:/x", "Traceback (most recent call last):",
+        for line in ["抽出ロイド君の日付フォルダ（data・output）: C:/x", "Traceback (most recent call last):",
                      "  File \"a.py\"", "ValueError: 日付が変"]:
             lv.add_output(line)
         lv.step_done("予想用のデータを取り込む", 1)

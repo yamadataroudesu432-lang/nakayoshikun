@@ -1,6 +1,6 @@
-"""抽出ロイド君の date・output の日付フォルダから読む（core/dayfolders.py）・予想の前の確認（daycheck）。
+"""抽出ロイド君の data・output の日付フォルダから読む（core/dayfolders.py）・予想の前の確認（daycheck）。
 
-取得記録（output/manifest）が無い抽出ロイド君でも、date/<日付>/ と output/raw/<日付>/ に置かれたファイルから
+取得記録（output/manifest）が無い抽出ロイド君でも、data/<日付>/ と output/raw/<日付>/ に置かれたファイルから
 data/raw/<予想日>/ を作れるか。フォルダ名の日付の揺れ（2026-12-07・20261208・2026年12月8日）を読めるか。
 当日 08:30 より後に保存したもの（答え）は使わないか。足りないデータのファイル名が出るか。
 """
@@ -35,7 +35,7 @@ def _put(src: Path, dst: Path, saved: str) -> None:
 
 @pytest.fixture
 def world(tmp_path):
-    """manifest の無い抽出ロイド君。D の分は date/20261207/（大引け後）、T の朝の分は output/raw/2026年12月8日/。"""
+    """manifest の無い抽出ロイド君。D の分は data/20261207/（大引け後）、T の朝の分は output/raw/2026年12月8日/。"""
     from synth import make_raw
     hand = make_raw(tmp_path / "hand" / T, with_result_quote=False)
     home = tmp_path / "extractor"
@@ -48,12 +48,12 @@ def world(tmp_path):
         if n.startswith("pts_") or "ナイト" in n:
             _put(f, out / "raw" / "2026年12月8日" / n, f"{T}T05:40:00")
         else:
-            _put(f, home / "date" / "20261207" / n, f"{D}T17:36:00")
+            _put(f, home / "data" / "20261207" / n, f"{D}T17:36:00")
     # 当日の大引け後（答え）。使ってはいけない
     _put(hand / "jpx_制限値幅_該当銘柄.csv", out / "raw" / "2026年12月8日" / "jpx_制限値幅_該当銘柄__191500_abcdef12.csv",
          f"{T}T19:15:00")
     # 関係ない日のフォルダ（読まない）
-    _put(hand / "jpx_制限値幅_該当銘柄.csv", home / "date" / "2026-12-01" / "jpx_制限値幅_該当銘柄.csv",
+    _put(hand / "jpx_制限値幅_該当銘柄.csv", home / "data" / "2026-12-01" / "jpx_制限値幅_該当銘柄.csv",
          "2026-12-01T17:00:00")
     root = tmp_path / "repo"
     shutil.copytree(ROOT, root, ignore=shutil.ignore_patterns(".git", "out", "data", "fixtures", "logs",
@@ -63,11 +63,11 @@ def world(tmp_path):
 
 def test_scan_reads_any_date_style(tmp_path):
     for name in ("2026-12-13", "20261212", "2026年12月11日", "令和8年12月10日"):
-        (tmp_path / "date" / name).mkdir(parents=True)
+        (tmp_path / "data" / name).mkdir(parents=True)
     (tmp_path / "output" / "raw" / "2026" / "12" / "09").mkdir(parents=True)
     (tmp_path / "output" / "manifest").mkdir(parents=True)
-    (tmp_path / "date" / "2026_12_08.zip").write_bytes(b"PK")
-    found = F.scan(tmp_path, ["date", "data", "output"], ref=date(2026, 12, 13))
+    (tmp_path / "data" / "2026_12_08.zip").write_bytes(b"PK")
+    found = F.scan(tmp_path, ["data", "output"], ref=date(2026, 12, 13))
     assert set(found) == {date(2026, 12, d) for d in (8, 9, 10, 11, 12, 13)}
     assert found[date(2026, 12, 8)][0].is_zip
     assert found[date(2026, 12, 9)][0].base == "output"
@@ -114,7 +114,7 @@ def test_daycheck_shows_missing_file_names(world):
     assert "✓ 前日（前営業日） 2026-12-07" in text and "✓ 当日 2026-12-08" in text
     assert "ファイル名: pts_Japannext_2026-12-07_FSA四本値_夜.csv" in text    # <相場日> は D に置き換える
     # D のフォルダが無いとき
-    shutil.rmtree(world["home"] / "date" / "20261207")
+    shutil.rmtree(world["home"] / "data" / "20261207")
     dc = F.check_days(world["root"], date(2026, 12, 8))
     assert any(not x["found"] and x["day"] == D for x in dc.days) or \
         any("入力フォルダの" in w for x in dc.days for w in x["where"])
@@ -139,6 +139,6 @@ def test_settings_save_folders_switches(tmp_path):
     (root / "config" / "collect.toml").write_bytes((ROOT / "config" / "collect.toml").read_bytes())
     X.save_settings(root, use_extractor=True, folders={"enabled": False, "daycheck": True})
     fc = F.folders_config(load_collect_config(root))
-    assert fc == {"enabled": False, "dirs": ["date", "data", "output"], "max_depth": 4, "daycheck": True}
+    assert fc == {"enabled": False, "dirs": ["data", "output"], "max_depth": 4, "daycheck": True}
     X.save_settings(root, auto_extract=True)                             # ほかの項目を保存しても消えない
     assert F.folders_config(load_collect_config(root))["enabled"] is False
