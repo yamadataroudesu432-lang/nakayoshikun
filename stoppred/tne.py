@@ -25,6 +25,8 @@
   save_types・save_images … 予想タイプ別・提供画像を置くか
   auto_images         … [image] auto が切でも、予想・答え合わせのたびに stop_next_day の画像を書いて T_N_E に置く
                         （erume が朝に読むため。T_N_E が無い PC では何もしない）
+  auto_setup          … T_N_E があれば、仲良し君in・仲良し君out など足りないフォルダを起動のたびに1回だけ自動で作る
+                        （T_N_E そのものは作らない。抽出ロイド君・erume だけがセット済みの PC でも in/out がそろう）
 「セット」（設定画面のボタン・python -m stoppred tne setup）で T_N_E と中のフォルダを作る。
 T_N_E がもうあれば、その中に足りないフォルダだけを作る。既存のファイル・フォルダは消さない・上書きしない。
 
@@ -61,8 +63,8 @@ MAIN_STRATEGY = "stop_next_day"
 MAX_COPY_PER_PATTERN = 200
 
 DEFAULTS: dict[str, Any] = {"enabled": True, "root": "", "read_raw": True, "read_in": True,
-                            "save_types": True, "save_images": True, "auto_images": True}
-_FLAGS = ("enabled", "read_raw", "read_in", "save_types", "save_images", "auto_images")
+                            "save_types": True, "save_images": True, "auto_images": True, "auto_setup": True}
+_FLAGS = ("enabled", "read_raw", "read_in", "save_types", "save_images", "auto_images", "auto_setup")
 _DESKTOPS = ("~/Desktop", "~/OneDrive/Desktop", "~/OneDrive/デスクトップ", "~/デスクトップ")
 _BAD = re.compile(r'[\\/:*?"<>|\r\n\t]')
 DIR_TEXT = {"up": "上昇", "down": "下落"}
@@ -203,6 +205,33 @@ def setup(root: str | Path, *, tne: str | Path | None = None) -> dict[str, Any]:
         except OSError as e:
             res["errors"].append(f"{d} を作れない: {_why(e)}")
     return res
+
+
+_ENSURED: dict[str, dict[str, Any]] = {}
+
+
+def ensure(root: str | Path) -> dict[str, Any] | None:
+    """T_N_E があるとき、足りないフォルダ（仲良し君in/out など）だけを自動で作る。プロセスごとに1回だけ。
+    T_N_E が無い・オフ・auto_setup が切なら何もしない（None）。T_N_E そのものは作らない。"""
+    try:
+        tc = config(root)
+        base = active(root, tc)
+    except Exception:  # noqa: BLE001  設定が読めなくても本体は止めない
+        return None
+    if base is None or not tc.get("auto_setup", True):
+        return None
+    key = str(base)
+    if key in _ENSURED and (base / IN_DIR).is_dir() and (base / OUT_DIR).is_dir():
+        return _ENSURED[key]
+    res = setup(root, tne=base)
+    _ENSURED[key] = res
+    return res
+
+
+def tool_dirs(base: Path) -> dict[str, Path]:
+    """T_N_E の中の受け渡しフォルダ（作らない）。in = 仲良し君が受け取る、out = 仲良し君が渡す。"""
+    return {"extractor_out": base / EXTRACTOR_OUT, "in": base / IN_DIR, "out": base / OUT_DIR,
+            "erume_in": base / "erumein"}
 
 
 def setup_lines(res: dict[str, Any]) -> list[str]:
@@ -495,6 +524,6 @@ def describe(root: str | Path) -> list[str]:
     return lines
 
 
-__all__ = ["DEFAULTS", "active", "config", "describe", "desktop", "enabled", "extractor_out", "image_name",
+__all__ = ["DEFAULTS", "active", "config", "describe", "desktop", "enabled", "ensure", "extractor_out", "tool_dirs", "image_name",
            "is_extractor_out", "layout", "place", "raw_day_dirs", "read_dirs", "safe_name", "save_images",
            "save_types", "setup", "setup_lines", "stamp_of", "tne_root", "type_dir_name"]

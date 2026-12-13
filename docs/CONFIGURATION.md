@@ -66,11 +66,11 @@
 | `[cleanup]` | raw_keep_days=60・out_keep_days=0・errors_keep_days=30・store_keep_days=0（SQLite の古い日。0＝消さない、2026-12-13 追加）・temp_files=true・log_max_mb=5 |
 | `[count]` | up=10・down=10（0〜10） |
 | `[image]` | predict_columns=[code,name,base]・judge_columns=[code,name,base,mark,return,remark]・split="both"・auto=false・width=1400・フォント指定（空＝既定） |
-| `[tne]` | enabled=true・root=""（空＝デスクトップの T_N_E）・read_raw=true・read_in=true・save_types=true・save_images=true・auto_images=true（2026-12-13 追加。T_N_E があれば、[image] auto が false でも予想・答え合わせのたびに翌日ストップの画像を書いて T_N_E に置く。設定 → 保存先（T_N_E）で切れる） |
+| `[tne]` | enabled=true・root=""（空＝デスクトップの T_N_E）・read_raw=true・read_in=true・save_types=true・save_images=true・auto_images=true（2026-12-13 追加。T_N_E があれば、[image] auto が false でも予想・答え合わせのたびに翌日ストップの画像を書いて T_N_E に置く。設定 → 保存先（T_N_E）で切れる）・auto_setup=true（2026-12-13 追加。T_N_E があれば足りない 仲良し君in・仲良し君out などを起動中1回だけ自動で作る。T_N_E そのものは作らない） |
 | `[image_style]` | 既定は空（＝仕様どおり）。head・date・direction・body ごとに `_font`・`_size`・`_bg`・`_fg`、`direction_bg_up`・`direction_bg_down`（画面の「画像の文字と色」で変えたものだけ control.local.toml に入る） |
 | `[factcheck]` | auto=true・gate=false・cross_check=true |
 | `[monitor]` | enabled=true・events_max_kb=1024 |
-| `[links]` | enabled=true・interval_sec=30・erume_dir=""・extractor_dir="" |
+| `[links]` | enabled=true・interval_sec=30・erume_dir=""・extractor_dir=""（erume_dir が空なら、仲良し君・抽出ロイド君・T_N_E の隣から scripts/deliver.mjs か scripts/import_images.py のあるフォルダを erume として自動で探す。T_N_E があれば erume が見つからなくても out＝T_N_E/仲良し君out で「使う」になる。2026-12-13） |
 | `[tne]` | enabled=true（T_N_E のフォルダがあるときだけ使う。false なら読みも書きもしない）・root=""（空＝デスクトップの T_N_E。環境変数 STOPPRED_TNE_ROOT が次の候補）・read_raw=true・read_in=true・save_types=true・save_images=true |
 
 ### config/outputs.toml

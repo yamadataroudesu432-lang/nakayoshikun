@@ -179,3 +179,79 @@ def test_main_window_shows_links_and_toggle(world):
         app.tk.destroy()
         a.terminate()
         a.wait()
+
+
+# ---------------------------------------------------------------------------
+# T_N_E から in / out を自動で決める（デスクトップの T_N_E・erume の自動検出）
+# ---------------------------------------------------------------------------
+@pytest.fixture
+def desk(tmp_path, monkeypatch):
+    """ユーザーの PC の形: Desktop/T_N_E（erumein・erumeout・抽出ロイド君in・抽出ロイド君out だけ）と
+    Desktop/全部くん/ の下に 仲良し君・抽出ロイド君・エルメ（名前を変えた erume）。erume_dir は設定しない。"""
+    from stoppred import tne
+    d = tmp_path / "Desktop"
+    t = d / "T_N_E"
+    for n in ("erumein", "erumeout", "抽出ロイド君in", "抽出ロイド君out/manifest"):
+        (t / n).mkdir(parents=True)
+    allk = d / "全部くん"
+    root = allk / "仲良し君"
+    for x in ("config", "strategies", "schemas", "plugins"):
+        shutil.copytree(ROOT / x, root / x)
+    for p in (root / "config").glob("*.local.toml"):
+        p.unlink()
+    ex = allk / "抽出ロイド君"
+    (ex / "output" / "manifest").mkdir(parents=True)
+    (root / "config" / "collect.local.toml").write_text(
+        f'use_extractor = true\nextractor_out = "{(ex / "output").as_posix()}"\n', encoding="utf-8")
+    monkeypatch.setenv("NAKAYOSHI_TNE", "1")
+    monkeypatch.setenv("STOPPRED_TNE_ROOT", str(t))
+    tne._ENSURED.clear()
+    L._found.clear()
+    return root, t, allk
+
+
+def test_tne_decides_in_out_and_makes_missing_folders(desk):
+    root, t, allk = desk
+    er = allk / "エルメ"
+    (er / "scripts").mkdir(parents=True)
+    (er / "scripts" / "deliver.mjs").write_text("", encoding="utf-8")
+    res = L.check(root, procs=[])
+    assert (t / "仲良し君in").is_dir() and (t / "仲良し君out" / "提供画像" / "予想画像").is_dir()
+    assert (t / "erumein").is_dir() and not any((t / "erumein").iterdir())          # 既存は触らない
+    e, x = res["erume"], res["extractor"]
+    assert e.state == "ready" and Path(e.app_dir) == er and "自動" in e.how
+    assert Path(e.via) == t / "仲良し君out" and Path(x.via) == t / "抽出ロイド君out"
+    text = "\n".join(e.lines() + x.lines())
+    assert "受け渡し（T_N_E）" in text and "使わない設定" not in text
+
+
+def test_tne_out_is_used_even_without_erume_folder(desk):
+    root, t, _ = desk
+    e = L.check(root, procs=[])["erume"]
+    assert e.state == "ready" and not e.app_dir and Path(e.via) == t / "仲良し君out"
+    assert "仲良し君out に置けば erume が読み" in e.note
+
+
+def test_erume_process_found_by_auto_detected_folder(desk):
+    root, t, allk = desk
+    er = allk / "エルメ"
+    (er / "scripts").mkdir(parents=True)
+    (er / "scripts" / "import_images.py").write_text("", encoding="utf-8")
+    proc = L.Proc(4321, "node.exe", exe="C:/Program Files/nodejs/node.exe", cwd=str(er))
+    e = L.check(root, procs=[proc])["erume"]
+    assert e.state == "session" and e.pids == [4321]
+
+
+def test_auto_setup_can_be_turned_off(desk):
+    root, t, _ = desk
+    C.save_control(root, {"tne": {"auto_setup": False}})
+    L.check(root, procs=[])
+    assert not (t / "仲良し君in").exists() and not (t / "仲良し君out").exists()
+
+
+def test_no_tne_keeps_old_behavior(desk, monkeypatch):
+    root, t, _ = desk
+    monkeypatch.setenv("NAKAYOSHI_TNE", "0")
+    e = L.check(root, procs=[])["erume"]
+    assert e.state == "off" and not e.via
+    assert not (t / "仲良し君in").exists()
