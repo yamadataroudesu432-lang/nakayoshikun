@@ -563,6 +563,11 @@ def write_images(root: str | Path, out_dir: str | Path, *, kind: str, body: dict
         written.append(p)
     if not written:
         return [], "上昇・下落の銘柄数がどちらも 0（設定 → 銘柄数）なので画像は書かない"
+    try:                                       # T_N_E/仲良し君out/提供画像/予想画像・結果画像（stoppred/tne.py）
+        from stoppred.tne import save_images
+        save_images(root, written, kind=kind, target_date=td, strategy=out_dir.name)
+    except Exception:  # noqa: BLE001  写せなくても out/ の画像はできている
+        pass
     return written, ""
 
 

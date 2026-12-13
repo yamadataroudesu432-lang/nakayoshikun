@@ -131,6 +131,11 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true", help="inspect: JSON で出す")
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
+    p = sub.add_parser("tne", help="T_N_E（3つのツールの受け渡しフォルダ）: setup=セット（フォルダを作る）／status=場所と使っているか")
+    p.add_argument("action", nargs="?", choices=["setup", "status"], default="status")
+    p.add_argument("--path", default=None, help="setup: T_N_E の場所（この回だけ。保存は「設定 → T_N_E」）")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+
     p = sub.add_parser("links", help="抽出ロイド君（in）・erume（out）と今つながっているか（動いているか）を1回だけ調べる")
     p.add_argument("--json", action="store_true", help="JSON で出す")
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
@@ -483,6 +488,28 @@ def cmd_extractor(args) -> int:
     return cli(args, _root(args))
 
 
+def cmd_tne(args) -> int:
+    from stoppred import tne as T
+    root = _root(args)
+    if args.action == "setup":
+        res = T.setup(root, tne=args.path)
+        print(f"T_N_E: {res['root']}（{'もともとあった' if res['root_existed'] else '新しく作った'}）")
+        for d in res["made"]:
+            print(f"  作った: {d}")
+        if not res["made"]:
+            print("  作るフォルダはありませんでした（全部そろっています）")
+        if not res["enabled"]:
+            print("  ※「T_N_E を使う」がオフなので、まだ使いません（設定 → T_N_E）")
+        return 0
+    cfg = T.config(root)
+    r = T.tne_root(cfg)
+    print(f"T_N_E: {r}（{'ある' if r.is_dir() else '無い。python -m stoppred tne setup で作れる'}）")
+    print(f"使う: {'はい' if T.active(root) else 'いいえ'}")
+    ex = T.extractor_out(root)
+    print(f"抽出ロイド君out の取得記録: {ex / 'manifest' if ex else '無い（今までどおり config/collect.toml の extractor_out を読む）'}")
+    return 0
+
+
 def cmd_links(args) -> int:
     from stoppred.links import cli
     return cli(args, _root(args))
@@ -803,7 +830,7 @@ COMMANDS = {"predict": cmd_predict, "readiness": cmd_readiness, "judge": cmd_jud
             "calendar-html": cmd_calendar_html, "stop": cmd_stop,
             "cleanup": cmd_cleanup, "urls": cmd_urls, "factcheck": cmd_factcheck,
             "image": cmd_image, "fonts": cmd_fonts, "scout": cmd_scout, "ai": cmd_ai,
-            "types": cmd_types, "links": cmd_links}
+            "types": cmd_types, "links": cmd_links, "tne": cmd_tne}
 
 
 def _utf8_stdio() -> None:
