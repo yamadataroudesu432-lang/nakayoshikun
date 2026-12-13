@@ -1,0 +1,22 @@
+# 未完了事項（TODO）
+
+終わったら行を消さずに「済」と日付・PR を書く。新しく見つけたら下に足す。
+
+| ID | やること | 根拠 | 担当 | 状態 |
+|---|---|---|---|---|
+| TD-01 | PR #62 をレビューしてマージするか決める | GitHub の開いている PR | ユーザー | 済（2026-12-13 19:48、PR #66 と同時にマージ） |
+| TD-02 | PR #63 を #62 の後にマージするか決める（erume の画像フォルダの形・予想タイプの付記の意味の確認を含む） | PR #63 の本文 | ユーザー | 済（#63 は閉じ、中身は #66 で入った。画像の名前は erume に合わせた。付記「3・1・no」は意味が分からないので反映しないと決めた） |
+| TD-03 | #62・#63 が入ったら、この docs/ の資料を直す（PROJECT_STATUS の表に対象の資料あり） | PROJECT_RULES.md | 開発 | 済（2026-12-13、PR #65 で main `91c86e6` に合わせた） |
+| TD-04 | Windows 実機で RELEASE_CHECKLIST の Windows の項目を通し、TEST_REPORT に結果を書く | KI-08 | ユーザー（実機が要る） | 未 |
+| TD-05 | KI-01〜KI-07 の小さな食い違いを直すか決める（テストの skip・setup.sh・説明文の Pillow・errorcodes の説明・health_check の説明・odfpy） | KNOWN_ISSUES.md | 開発 | 未 |
+| TD-06 | release/ の古い zip（20261212）をどうするか決める | KI-10 | ユーザー | 未 |
+| TD-07 | 次に配布するときにバージョンを上げ、CHANGELOG の「未リリース」を版の節に移す | PROJECT_RULES.md | 開発 | 未 |
+| TD-08 | hold_1week・long_term の閾値と補助スコアの加点幅の見直し（記録がたまってから） | KI-11 | 開発・ユーザー | 未 |
+| TD-09 | docs/ の管理資料を追加（この作業） | 2026-12-13 のユーザーの指示書 | Claude | 済（PR #65） |
+| TD-10 | 見つけた問題を別の作業で直したら、その PR の中で資料も直す: [KNOWN_ISSUES.md](KNOWN_ISSUES.md) の行の「状態」を「対応済み（日付・PR）」にする（行は消さない）／[TEST_REPORT.md](TEST_REPORT.md) にその修正を確かめた結果（FAIL だった T-xx・R-xx を流し直した結果）を1行足す／[CHANGELOG.md](CHANGELOG.md) の「未リリース」に PR を足す／[CHANGE_IMPACT.md](CHANGE_IMPACT.md) の変更の記録に1行／[PROJECT_STATUS.md](PROJECT_STATUS.md) の既知の問題の件数を直す。ほかに直す資料は下の表のとおり | 2026-12-13 R「任せる！やり切れ」のあと、問題の修正は別の作業で進めると決まった。[PROJECT_RULES.md](PROJECT_RULES.md) | 修正する人 | 未 |
+| TD-11 | KI-01・KI-02（テストが tkinter の無い環境・Tk 9.0 で落ちる）が直ったら、TEST_REPORT の T-01・T-02・T-05 を流し直した結果と DEVELOPMENT.md のテストの説明を直す | KI-01・KI-02 | 修正する人 | 未 |
+| TD-12 | KI-03（setup.sh が毎回 pip を上げる）・KI-06（health_check がフォルダを作る）・KI-15（main.bat で開いた画面を start_all/stop_all が見つけない）が直ったら、USER_MANUAL 3章・TROUBLESHOOTING・SPECIFICATION 9章・ARCHITECTURE 2章・BACKUP_RESTORE 2章の注意書きと TEST_REPORT の R-27・R-28 を直す | KI-03・KI-06・KI-15 | 修正する人 | 未 |
+| TD-13 | KI-18（別スレッドから tkinter を呼ぶ）が直ったら、TEST_REPORT の T-04 を流し直した結果と FILE_REFERENCE の gui/app.py の注意書きを直す | KI-18 | 修正する人 | 未 |
+| TD-14 | KI-04・KI-05・KI-07・KI-13・KI-16・KI-17（依存・説明の食い違い、SQLite の古い日）が直ったら、DEPENDENCIES（odfpy・Pillow）・FILE_REFERENCE（errorcodes.py）・CONFIGURATION・DATABASE・BACKUP_RESTORE・TEST_REPORT の C-01 を直す | KI-04・05・07・13・16・17 | 修正する人 | 未 |
+| TD-15 | KI-09（版を上げていない）・KI-10（古い zip）を片づけたら、VERSION・CHANGELOG（未リリースを版の節へ）・RELEASE_NOTES・RELEASE_CHECKLIST を直す | KI-09・KI-10 | 開発・ユーザー | 未 |
+| TD-16 | KI-08（Windows 実機の検証）をしたら、TEST_REPORT 4章の BLOCKED（R-37 の T_N_E を含む）を結果に置き換える | KI-08 | ユーザー（実機が要る） | 未 |

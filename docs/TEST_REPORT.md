@@ -1,0 +1,156 @@
+# 動作検証結果（TEST_REPORT）
+
+- 実施日: 2026-12-13（日本時間 19 時台）
+- 対象: main `4969cd2`（PR #61 まで）。PR #66（#62・#64 を含む）のマージ後、main `91c86e6` で新しく入った所を検証し直した（8章、20 時台）
+- 実施した人: Claude（調査スレッド）。**リポジトリのファイルは変えず、リポジトリを丸ごとコピーした別の場所（/tmp 以下）で動かした。**
+- 分類: **PASS** 実際に動かして正常を確認 ／ **FAIL** 実際に動かして異常を確認 ／ **NOT TESTED** 今回は動かしていない ／ **BLOCKED** この環境では確かめられない
+
+## 検証した環境
+
+| 項目 | 内容 |
+|---|---|
+| OS | Linux（クラウドの作業環境。Windows ではない） |
+| Python（環境A） | 3.13.18（tkinter なし） |
+| Python（環境B） | 3.12.13（uv で入れた python-build-standalone、Tcl/Tk 9.0）＋ 仮想画面 Xvfb |
+| ライブラリ | `pip install -e ".[dev]"` で入ったもの: pandas 3.1.2・openpyxl 3.1.5・xlrd 2.0.2・Pillow 13.0.0・pytest 9.2.0・numpy 2.5.5。tkinterdnd2 と odfpy は入れていない |
+| 入力データ | リポジトリの `tests/fixtures/2026-12-07/`（12/04 相場の実データ抜粋）を `data/raw/2026-12-07/` にコピー |
+| 外部アプリ | 抽出ロイド君・erume・ローカルAI はこの環境に無い |
+
+## 1. 自動テスト（pytest）
+
+| ID | 内容 | 結果 | 詳細 |
+|---|---|---|---|
+| T-01 | 環境A（3.13・tkinter なし）で `python -m pytest -q` | **FAIL** | `tests/test_zoom.py` の収集で `ModuleNotFoundError: No module named 'tkinter'` になり、全体が中断（KI-01） |
+| T-01b | 環境A で `--ignore=tests/test_zoom.py` | **FAIL**（1件） | 487 passed・12 skipped・1 failed。失敗は `tests/test_gui.py::test_help_covers_every_widget`（tkinter を import するのに skip の印が無い。KI-01） |
+| T-02 | 環境B（3.12・Tk 9.0・Xvfb）で `python -m pytest -q` | **FAIL**（1件） | 501 passed・1 skipped・1 failed。失敗は `tests/test_zoom.py::test_zoom_buttons_keys_and_saved`（160% にしても Treeview の行の高さが 18 のまま。単独で流し直しても同じ。KI-02）。skip 1件はフォントが無いため |
+| T-03 | GitHub Actions（main `4969cd2` の push） | PASS（記録の確認） | `pytest (3.11)`・`pytest (3.13)` とも success。今回この環境で流したものではなく、GitHub の記録を見た |
+
+T-01・T-02 の失敗は、どちらも画面の部品（tkinter / Tk の版）に関わるテストで、予想・答え合わせの計算のテストはすべて通った。
+GitHub の CI（ubuntu・setup-python）では通っているので、**環境による差**と見ている（原因の特定はしていない）。
+
+## 2. 起動・終了（launcher。BAT の中身の Python 部分）
+
+BAT そのものは Windows でしか動かないので、BAT が呼ぶ `python -m stoppred.tools.launcher …` を環境B（Linux・Xvfb）で動かした。
+
+| ID | 項目 | 結果 | 確かめたこと |
+|---|---|---|---|
+| R-01 | ライブラリ確認 `launcher deps` | PASS | 「そろっている」・終了コード0 |
+| R-27 | 稼働チェック `launcher health` | PASS | Python・.venv・ライブラリ・tkinter・設定8本を ✓、tkinterdnd2 なし・抽出ロイド君なしを ⚠ と対処つきで表示。「ポートは無い」と表示。※ data/raw/・out/ が無いと作る（KI-06） |
+| R-02 | 一括起動 `launcher start` | PASS | 確認 → 自動読み込み（watch）→ メイン画面（gui）の順に起動。`logs/run/watch.json`・`gui.json` に PID と作成時刻 |
+| R-03 | 起動後の状態 `launcher status` | PASS | 2つとも「動いている（記録）」 |
+| R-04 | 二重起動の防止（もう一度 start） | PASS | 「もう動いている。二重には起動しない」。プロセスは増えなかった |
+| R-05 | 一括終了 `launcher stop`・残り確認・再起動 | PASS | gui → watch の順に「自分で閉じた・子プロセス 0 個も残っていない」（0.7 秒）。その後 `ps` で stoppred のプロセスなし・status は「止まっている」・もう一度 stop は「動いていない」。`start --only watch` → `stop --only watch` も成功 |
+| R-05b | ログ | PASS | `logs/launcher.log` に開始・結果・⚠ と対処が日時つきで残った。秘密の値は書かれていない |
+| R-28 | 画面を `python -m stoppred gui`（main.bat・デスクトップの「仲良し君」と同じ起動のしかた）で開いたあとの status / start / stop | **FAIL** | status は「メイン画面: 止まっている」と表示。`start --only gui` で2つ目の画面が起動し（二重起動）、`stop --only gui` は launcher が起動した方だけを止め、先に開いた画面は残った（KI-15）。残った画面は試験のあと手で閉じた |
+| — | 15 秒たっても閉じないときの強制終了（taskkill /T /F） | NOT TESTED | 今回は全部が自分で閉じたので、強制の経路は通っていない |
+| — | 起動に失敗したときの原因表示（`logs/<名前>.out.log` の最後を出す） | NOT TESTED | わざと失敗させる試験はしていない（自動テスト tests/test_launcher.py にはある） |
+
+## 3. コマンド（機能）
+
+環境B で、コピーした `data/raw/2026-12-07/` を使って流した。終了コードは [TECHNICAL_REFERENCE.md](TECHNICAL_REFERENCE.md) の表のとおり。
+
+| ID | コマンド | 結果 | 確かめたこと |
+|---|---|---|---|
+| R-06 | `readiness --date 2026-12-07` | PASS | 入力ごとの ✓ と取得元。終了コード0 |
+| R-07 | `predict --date 2026-12-07`（代用なし） | PASS | 終了コード **2**、理由「pts_Japannext_2026-12-07_FSA四本値_昼.csv の日付が相場日 2026-12-04 と違う（E10）」。fixtures の README に書かれた期待どおり。run.log・status.json は書き、_DONE は置かない |
+| R-08 | `predict --date 2026-12-07 --allow-missing` | PASS | 終了コード **4**（候補不足。出力はされる）。S高10・S安10、信用度 0.704。predict.json・predict.xlsx・run.log・status.json・_DONE。読めなかった .ods の修復プロンプトを out/errors/ に |
+| R-09 | `judge --date 2026-12-07` | PASS | 終了コード0。judge.json・judge.xlsx・factcheck.json・_JUDGED |
+| R-10 | `image --kind judge`・`export --all --format xlsx,csv` | PASS | PNG（3,354×1,638＝的中記録8列の寸法）・Excel と CSV 18 項目 |
+| R-11 | `factcheck` | PASS | 「20 銘柄、食い違いなし」 |
+| R-12 | `calendar --check --source rules` | PASS | 2026 年・2027 年とも holidays.csv と計算が一致 |
+| R-13 | `codes 5`・`doctor --no-schedule` | PASS | codes は意味・原因・対処を表示。doctor は動き、使い始める前なので「答え合わせが出ていない日」を ✗ で出して終了コード1（README の説明どおり） |
+| R-14 | `store stats` | PASS | predict で入った表（quote_today 4,449 行など） |
+| R-15 | `types list` | PASS | 一覧と「データ不足」の理由 |
+| R-16 | `scout --no-ai` | PASS | scout.json・scout.csv・scout.md |
+| R-17 | `calendar-html`・`cleanup` | PASS | out/calendar/index.html を作成。cleanup は一覧だけで「消すものはありません」 |
+| R-18 | `diagnose --raw data/raw/2026-12-07` | PASS | 一覧.md と修復プロンプト。.ods は odfpy が無く読めないので終了コード5（KI-04） |
+| R-19 | `check-layout --raw data/raw/2026-12-07` | PASS | 動作。上と同じ理由で終了コード5 |
+| R-20 | `links --json` | PASS | つながり無し（抽出ロイド君・erume が無いので正しい） |
+| R-21 | `ai` | PASS | 「オフ（使わない）」。接続はしていない |
+| R-22 | `extractor show` | PASS | output フォルダが無いことを表示 |
+| R-23 | `collect --date 2026-12-14`（抽出ロイド君なし） | PASS（エラー表示） | 終了コード1、⚠ で「取得記録のフォルダが無い」などの理由。_READY は置かない |
+| R-24 | `watch --once --level 1` | PASS | 1回見て終了コード0 |
+| R-25 | `setup --no-schedule`（Linux・`NAKAYOSHI_NO_GUI=1`） | PASS | 動作確認（合成データで predict）まで ✓、⚠ 1件。自動実行の登録は飛ばした |
+| R-26 | `fonts` | PASS | Google Fonts から3本取得（この環境のネットワークで取れた） |
+| — | `backtest`・`calibrate`・`urls`・`extractor find --deep`・`store restore`・`types run/judge` | NOT TESTED | 今回は流していない（自動テストはある） |
+| — | `[notify]` の実際の送信（Discord・Slack・Webhook・erume 起動） | NOT TESTED | 送り先が無い。自動テストは手元の HTTP サーバーで確認している |
+| — | ローカルAI（Ollama・LM Studio）への接続 | NOT TESTED | AI サーバーが無い。自動テストは偽のサーバー |
+
+## 4. Windows でしか確かめられない項目（すべて BLOCKED）
+
+| 項目 | 理由 |
+|---|---|
+| `setup.bat`（Python 探索・winget・.venv・pip・tkinterdnd2） | Windows の cmd が要る |
+| `start_all.bat`・`stop_all.bat`・`health_check.bat`・`main.bat` のダブルクリック | 同上（中身の Python は R-01〜R-05 で確認） |
+| タスク スケジューラへの登録（予想・答え合わせ・較正・自動読み込み） | Windows が要る |
+| デスクトップの「仲良し君」ショートカット（.lnk） | Windows が要る |
+| `scripts/daily_*.bat` の待ち（ping）・PowerShell での日付 | Windows が要る |
+| 画面の見た目（Windows のフォント・高 DPI）・Excel で開く | Windows が要る |
+| 抽出ロイド君・erume と同じ PC での通し（collect → predict → erume） | 外部アプリが無い |
+
+Windows 実機での検証の記録は、リポジトリの履歴・資料の中に見つからなかった（未確認）。
+
+## 5. ユーザーの指示書のテスト項目との対応
+
+| 指示書の項目 | 結果 |
+|---|---|
+| セットアップ | Linux で PASS（R-25）・Windows は BLOCKED |
+| ライブラリ確認 | PASS（R-01） |
+| 一括起動 | Linux で PASS（R-02）・BAT は BLOCKED |
+| 全ツール起動 | PASS（watch と gui の2つ。Web サーバーは無い） |
+| ポート応答 | 該当なし（ポートを開くものが無い。health が「ポートは無い」と表示） |
+| ブラウザ | 該当なし（起動時にブラウザは開かない。カレンダー HTML は作成だけ確認 R-17） |
+| 主要機能 | PASS（R-06〜R-11） |
+| 一括終了 | start_all で起動したものは PASS（R-05）。main.bat で開いた画面は止まらない（R-28） |
+| プロセス残り無し | PASS（R-05） |
+| 再起動 | PASS（R-05） |
+| 二重起動防止 | start_all 同士では PASS（R-04）。main.bat で開いた画面とは FAIL（R-28・KI-15） |
+| エラー原因の表示 | PASS（R-07・R-23 で原因と対処の表示を確認）。起動失敗の表示は NOT TESTED |
+
+## 6. 「起動できる」と「正しく働く」の区別
+
+- 起動・終了・二重起動防止は、Linux で実際に確かめた（start_all 同士は PASS。main.bat で開いた画面との組み合わせは FAIL＝R-28）。
+- 予想と答え合わせは、12/07 の実データで最後まで流れてファイルができることを確かめた。**予想の当たり外れ（中身の正しさ）は今回は評価していない**。計算の正しさは自動テスト（提供スペース 20/20 一致の test_real_1207.py、予想記録 680 件の再現率など）が見ている。
+
+## 7. 資料の整合性の確認（この資料一式について。main `4969cd2` の時点）
+
+| ID | 確かめたこと | 結果 |
+|---|---|---|
+| C-01 | docs/ のすべての .md と README.md の相対リンクを辿り、先のファイルがあるか | PASS（今回の資料）。既存の `docs/提供スペース画像の仕様.md` の画像リンク1件が切れている（KI-17。直していない） |
+| C-02 | 資料に書いたリポジトリ内のパス（stoppred/・config/・tests/ など）が実在するか | PASS（生成物・パターン表記・テスト名・別リポジトリのパスを除く） |
+| C-03 | FILE_REFERENCE.md が `git ls-files` の 311 ファイルを漏れなく含むか | PASS（tests/fixtures/ の 73 本はフォルダ単位） |
+| C-04 | コマンドの一覧が `python -m stoppred --help` の 28 コマンドと一致するか | PASS |
+| C-05 | 設定の既定値が config/*.toml を読んだ値と一致するか | PASS（TOML を機械的に読んで写した） |
+| C-06 | SQLite の表と列が、実際に作った DB と一致するか | PASS（12/07 で predict を流して作った DB と照合） |
+| C-07 | 配布 zip（20261213）が main `4969cd2` と一致するか | PASS（311 ファイルの md5 が一致） |
+| C-08 | 既存のプログラム・設定・BAT・テストを変えていないか | PASS（`git status` で変わったのは README.md の2行追加と docs/ の新しいファイルだけ） |
+| C-09 | 資料を足したあとの全テスト（環境B） | T-02 と同じ（501 passed・1 skipped・1 failed＝test_zoom の KI-02）。資料の追加で増えた失敗は無い |
+
+## 8. main `91c86e6`（PR #66 マージ後）の再検証（2026-12-13 20 時台）
+
+PR #66 で日付フォルダの取り込み（#62）・実行中ログ（#62）・T_N_E（#64 と #63 の中身）が main に入ったので、その分を環境B でもう一度確かめた。リポジトリは変えず、`git archive` でコピーした場所で、HOME を空の一時フォルダにして動かした（デスクトップ＝その下の Desktop）。
+
+| ID | 内容 | 結果 | 詳細 |
+|---|---|---|---|
+| T-04 | 環境B で全テスト（1回目） | **FAIL**（落ちた） | 41% を過ぎた所で `Fatal Python error: Segmentation fault`（終了コード 139）。tests/test_links.py の画面のテストの途中で、別スレッドから tkinter を呼んだ所（KI-18）。test_links.py だけを3回流すと3回とも通った |
+| T-05 | 環境B で全テスト（2回目） | **FAIL**（1件） | 524 passed・1 skipped・1 failed。失敗は T-02 と同じ test_zoom（KI-02）。新しいテスト test_tne・test_dayfolders・test_livelog は通った |
+| T-06 | GitHub Actions（main `91c86e6` を取り込んだ PR #65、コミット `47010a9`） | PASS（記録の確認） | `pytest (3.11)`・`pytest (3.13)` とも success |
+| R-29 | `tne`（T_N_E が無いとき） | PASS | 場所（HOME/Desktop/T_N_E）と「まだ無い」を表示。何も作らない |
+| R-30 | `tne setup` を2回 | PASS | 1回目: T_N_E の中に in/out 6つ・抽出ロイド君out/Raw・提供画像・予想銘柄タイプ 27 個などを作った。2回目: 「もうあった 38 個・何も変えていない」（何度流しても同じ） |
+| R-31 | `daycheck --date 2026-12-07` | PASS | 終了コード 1。前日/当日の日付フォルダ・ファイルの有無と、足りない入力（pts_day・tdnet）のファイル名を表示（抽出ロイド君が無い環境なので「足りない」が正しい） |
+| R-32 | `predict --allow-missing`（rc 4）→ `judge`（rc 0）→ `image --kind predict`・`--kind judge` | PASS | T_N_E/仲良し君out/提供画像/予想画像/ と 結果画像/ に `2026-12-07.png` と `2026-12-07_2006.png` ができた。out/ の画像もそのまま |
+| R-33 | `types run --date 2026-12-07` | PASS | T_N_E/仲良し君out/予想銘柄タイプ<番号>_<名前>/2026-12-07/ ができた。タイプ1 は 予想.csv・予想.json・使った値.csv・使用データ/・使用データ.json・メモ.txt |
+| R-34 | `launcher start --only gui` → `status` → `stop` | PASS | logs/実行中ログ.log に「● 仲良し君のメイン画面を開きました」が書かれた。stop 後にプロセスは残っていない |
+| R-35 | 日付フォルダからの取り込み（抽出ロイド君の data・output） | NOT TESTED | 抽出ロイド君の実物がこの環境に無い。自動テスト test_dayfolders・test_collect が見ている |
+| R-36 | 画面の F9・右の縦のボタンでの切り替え、設定「保存先（T_N_E）」タブ | NOT TESTED（手では触っていない） | 自動テスト test_livelog・test_tne（xvfb）が見ている |
+| R-37 | Windows の T_N_E（OneDrive のデスクトップ・ハードリンク） | BLOCKED | Windows でしか確かめられない |
+
+## 9. 資料を main `91c86e6` に合わせたあとの確認
+
+| ID | 確かめたこと | 結果 |
+|---|---|---|
+| C-10 | FILE_REFERENCE.md が `git ls-files` の 316 ファイル（この資料の30本を除く）を漏れなく含むか | PASS |
+| C-11 | コマンドの一覧が `__main__.py` の 30 コマンド（daycheck・tne が増えた）と一致するか | PASS |
+| C-12 | `git diff origin/main --stat` で、変わったのが docs/ の30本と README.md の1行だけか | PASS |
+| C-13 | 相対リンク・パスの再検査（C-01・C-02 と同じ方法） | PASS（KI-17 の1件は前と同じ） |
+| C-14 | PR #65 の CI（main を取り込んだあと） | PASS（T-06） |

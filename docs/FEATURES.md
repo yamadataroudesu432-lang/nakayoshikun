@@ -1,0 +1,108 @@
+# 機能一覧（FEATURES）
+
+基準: main `91c86e6`（2026-12-13、PR #66 まで。#62・#64 を含む）。コードと設定を読んで確かめたものだけを載せる。
+
+状態の意味:
+- **実装済み**: コードがあり、既定の設定で動く。
+- **実装済み・既定オフ**: コードはあるが、設定でオンにするまで動かない。
+- **一部実装**: 骨組み・一部の条件だけがある、または閾値が検証前の仮置き。
+- **未実装**: 定義（一覧の行・設定の枠）だけがあり、計算は無い。
+- **未マージ**: PR はあるが main に入っていない（この一覧の外。[PROJECT_STATUS.md](PROJECT_STATUS.md)）。
+
+「動作確認」の列は、今回この作業環境（Linux）で実際に動かしたかどうか（[TEST_REPORT.md](TEST_REPORT.md) の番号）。Windows では何も確かめていない。
+
+## 1. 予想（コア）
+
+| 機能 | 状態 | 入口 | 主なコード | 動作確認 |
+|---|---|---|---|---|
+| 翌日ストップ高10・ストップ安10の予想（条件①〜④・確度・到達率・業種上限・理由文） | 実装済み（rule_version v4） | `predict --strategy stop_next_day`・メイン画面「② 予想する」 | strategies/stop_next_day/ | R-07・R-08 |
+| 1週間保有の予想（D の始値で買い5営業日目の終値で決済） | 一部実装（閾値 v0-draft） | `predict --strategy hold_1week` | strategies/hold_1week/ | 自動テストのみ |
+| 長期目線の予想（60営業日、点数表） | 一部実装（閾値 v0-draft。JPX株価 JSON が無い日は候補0） | `predict --strategy long_term` | strategies/long_term/ | 自動テストのみ |
+| 予想する銘柄数（上昇・下落それぞれ 0〜10） | 実装済み | 設定 → 銘柄数（control.toml `[count]`） | control.py・writers | 自動テストのみ |
+| 足りなくても代用して予想（`--allow-missing`、信用度つき） | 実装済み | チェック「足りなくても代用して予想する」 | loaders/substitute.py・core/readiness.py | R-08 |
+| データの集まり具合（レベル0〜5）と信用度% | 実装済み | `readiness`・画面の「データの集まり具合」 | core/readiness.py・config/source_info.toml | R-06 |
+| 予想提供の許可（信用度が基準未満なら `_DONE` を置かない） | 実装済み（既定 0＝見ない） | outputs.toml `[predict] min_confidence` | writers/status.py | 自動テストのみ |
+| 強制的に予想を出す（`--force`） | 実装済み | オプション「強制的に予想を出す」 | __main__.py | 自動テストのみ |
+| 照合ゲート（別営業日・2倍値幅帯・コード破損など E01〜E21） | 実装済み | predict の中で自動 | core/gates.py・core/layout.py | R-07（E10 で停止を確認） |
+| 補助スコア（新A 業種・新C 取組比率・新D 貸株・新E 前日S高） | 実装済み・既定オフ（加点幅すべて 0） | strategies/stop_next_day.toml `[scorers]` | plugins/ | 自動テストのみ |
+| 予想タイプ一覧（短期1〜16・長期L1〜L11を毎回流して SQLite に残す、G1〜G11 はデータが増えたら） | 一部実装（タイプごとの状態は config/predict_types.toml の `status` 列。「稼働」「部品あり」「未着手」などが混在） | `types list/run/judge/stats/data`・ツール → 予想タイプ | ptypes/ | R-15（list のみ） |
+| 新しい銘柄を探す（scout、予想とは別の参考一覧） | 実装済み | `scout`・保守「新しい銘柄を探す」 | scout.py | R-16 |
+| ローカルAIの解説（Ollama / LM Studio） | 実装済み・既定オフ | ツール → ローカルAIの設定・`ai` | ai/ | R-21（オフ表示のみ。AI 接続は NOT TESTED） |
+
+## 2. 答え合わせ・検証
+
+| 機能 | 状態 | 入口 | 主なコード | 動作確認 |
+|---|---|---|---|---|
+| 答え合わせ（◎☆〇×・騰落率・100株損益、4本値も judge.json に） | 実装済み | `judge`・「④ 答え合わせ」 | evaluate/judge.py | R-09 |
+| オリジナルの的中記号（記号と式をユーザーが決める） | 実装済み | 表示 → 的中記号の設定 | core/marks.py・gui/marks_dialog.py | 自動テストのみ |
+| 結果配信のファクトチェック（記号・騰落率・集計・4本値） | 実装済み（gate は既定オフ） | `factcheck`・答え合わせのたびに自動 | factcheck.py・writers/factcheck.py | R-11 |
+| バックテスト | 実装済み | `backtest --from --to` | evaluate/backtest.py | 自動テストのみ |
+| 較正（到達率表の更新案。設定は書き換えない） | 実装済み | `calibrate`・保守「較正」 | evaluate/calibrate.py | 自動テストのみ |
+| 期間別の成績（1週間・1カ月・1年）とカレンダー HTML | 実装済み | 表示メニュー・`calendar-html` | gui/stats.py・gui/calendar_page.py | R-17（HTML 生成） |
+
+## 3. 入力データ
+
+| 機能 | 状態 | 入口 | 主なコード | 動作確認 |
+|---|---|---|---|---|
+| 抽出ロイド君の取得記録から日付フォルダを作る（collect） | 実装済み | `collect`・「① 予想用のデータを取り込む」 | collect.py | R-23（抽出ロイド君が無いときの表示のみ） |
+| 抽出ロイド君の data・output の日付フォルダからも読む（前営業日 D と当日 T だけ。T は 8:30 までの保存だけ） | 実装済み | 「① 予想用のデータを取り込む」・`collect`（collect.toml `[folders]`） | core/dayfolders.py・collect.py | 自動テストのみ（抽出ロイド君の実物が無い） |
+| 予想の前の前日/当日確認（足りないデータのファイル名を出す。予想は止めない） | 実装済み | `daycheck`・predict の前に自動（標準エラー） | core/dayfolders.py | R-31 |
+| T_N_E から取りに行く（抽出ロイド君out/manifest・抽出ロイド君out/Raw/<日付>原本・加工・仲良し君in） | 実装済み（T_N_E のフォルダがあるときだけ） | 自動（control.toml `[tne]` read_raw・read_in） | tne.py・collect.py・core/dayfolders.py | 自動テストのみ |
+| 抽出ロイド君を PC から探す・使う／使わない・足りない分の自動抽出 | 実装済み（自動抽出は既定オフ） | 設定 → 抽出ロイド君・`extractor` | extractor.py | R-22（show のみ） |
+| どんな書き方の日付フォルダも読む（全角・和暦・12月12日など） | 実装済み | 自動 | core/datefmt.py | 自動テストのみ |
+| _READY なしで「書き終わったら読む」 | 実装済み | 自動（sources.toml `settle_sec`） | core/ready.py | 自動テストのみ |
+| zip のまま置いて読む（入れ子3段・日本語名） | 実装済み | 自動 | core/unzip.py | 自動テストのみ |
+| メイン画面の左下にファイルをドラッグ＆ドロップ | 実装済み（tkinterdnd2 が無ければクリックで選ぶ） | 画面左下 | gui/dropzone.py・core/intake.py | 自動テストのみ |
+| 入力ファイルの検査（check-layout） | 実装済み | `check-layout`・保守「入力の検査」 | core/check_layout.py | R-19 |
+| 悪いファイルの診断と、別の AI に貼る修復プロンプト | 実装済み | `diagnose`・予想が止まったとき自動 | core/diagnose.py | R-18 |
+| 取得できなかった URL の一括解析・一括抽出 | 実装済み | `urls`・オプションボタン | urls.py | NOT TESTED |
+| 読み込んだデータを SQLite にしまう・戻す | 実装済み | 予想のたびに自動・`store import/stats/restore` | core/store.py | R-14（stats） |
+| 休場日カレンダーの自動作成（内閣府 CSV か祝日法の計算） | 実装済み | `calendar`・毎朝の自動実行 | core/jp_calendar.py | R-12（計算で照合） |
+
+## 4. 出力・配信
+
+| 機能 | 状態 | 入口 | 主なコード | 動作確認 |
+|---|---|---|---|---|
+| predict.json / predict.xlsx（7シート）/ run.log / status.json / _DONE | 実装済み | predict | writers/ | R-08 |
+| 提供スペースの画像（PNG。まとめて／別々／片方） | 実装済み（予想のたびの自動書き出しは既定オフ） | 結果「画像を書き出す」・`image` | imaging.py | R-10 |
+| 画像の列を選ぶ・画像の文字と色 | 実装済み | 設定 → 画像の列 / 画像の文字と色 | control.py・imaging.py | 自動テストのみ |
+| 提供スペースのシート編集（文字・行・列、選んだ範囲を画像に） | 実装済み（手直しは image_edits.json に別保存） | 画面のタブ「提供スペース」 | sheet.py | 自動テストのみ |
+| 予想データのダウンロード（項目別・一括、Excel/CSV） | 実装済み | 「予想データのダウンロード…」・`export` | export.py | R-10 |
+| 予想が出たらすぐ配信（Discord・Slack・Webhook・コマンド） | 実装済み・既定オフ | outputs.toml `[notify]` | writers/notify.py | NOT TESTED（実送信） |
+| 状況モニター（out/monitor/ に状態と出来事） | 実装済み | 自動 | monitor.py | 自動テストのみ |
+| T_N_E に置く（仲良し君out/予想銘柄タイプ<番号>_<名前>/<予想日>/・提供画像/予想画像・結果画像/<予想日>.png と <予想日>_<HHMM>.png） | 実装済み（T_N_E のフォルダがあるときだけ。同じドライブならハードリンク） | 予想タイプ・画像を書いたとき自動（`[tne]` save_types・save_images） | tne.py・imaging.py・ptypes/runner.py | R-32・R-33 |
+| T_N_E のフォルダを作る（セット）・場所を見る | 実装済み（作るのは押したときだけ。既存は消さない・上書きしない） | 設定 → 保存先（T_N_E）・`tne setup` / `tne` | tne.py・gui/settings.py | R-29・R-30 |
+| 抽出ロイド君（in）・erume（out）とのつながり表示 | 実装済み | 画面上の帯・`links` | links.py | R-20 |
+
+## 5. 自動化・運用
+
+| 機能 | 状態 | 入口 | 主なコード | 動作確認 |
+|---|---|---|---|---|
+| 自動読み込み（watch、level 1 分析 / 2 予想 / 3 erume） | 実装済み（level 2 が既定） | `watch`・ログオン時のタスク | watch.py | R-02・R-24（--once） |
+| 予想のトリガー（ファイル・ボタン・時刻） | 実装済み（時刻は既定オフ） | 設定 → トリガー | control.py・watch.py | 自動テストのみ |
+| 分析の中断・いらないデータの削除 | 実装済み | オプションボタン・`stop`・`cleanup` | control.py・cleanup.py | R-17（cleanup の一覧のみ） |
+| 毎日の自動実行（平日 6:00 予想・19:00 答え合わせ・土曜 9:00 較正） | 実装済み | setup が登録・scripts/ | tools/setup_env.py・scripts/ | BLOCKED（タスク スケジューラ） |
+| 一括セットアップ（setup.bat） | 実装済み | setup.bat / setup.sh | tools/setup_env.py | R-25（Linux・--no-schedule） |
+| 一括起動・一括終了・稼働チェック | 実装済み | start_all / stop_all / health_check.bat | tools/launcher.py | R-01〜R-05・R-27（Linux） |
+| デスクトップの「仲良し君」ショートカット | 実装済み（Windows だけ） | setup・ツールメニュー | tools/setup_env.py | BLOCKED |
+| 運用チェック（doctor） | 実装済み | `doctor`・保守「運用チェック」 | tools/doctor.py | R-13 |
+| エラーコードの一覧（終了コード・E01〜E21・D-・B-） | 実装済み | `codes`・タブ「エラーコード」 | errorcodes.py | R-13 |
+
+## 6. メイン画面
+
+| 機能 | 状態 | 主なコード | 動作確認 |
+|---|---|---|---|
+| メイン画面（日付・カード・操作ボタン・下の欄のタブ） | 実装済み | gui/app.py・gui/state.py | R-02（起動と終了）・自動テスト（xvfb） |
+| カーソルの説明（ツールチップ） | 実装済み | gui/state.py の HELP | 自動テスト |
+| 下の欄の大きさ・タブの切り離し・配置を次回も | 実装済み | gui/dock.py | 自動テスト |
+| 表示倍率（50〜200%） | 実装済み | gui/zoom.py | 自動テストのうち1件 FAIL（Tk 9.0 の環境。KI-02） |
+| 実行中ログの画面（時刻つきの日本語。logs/実行中ログ.log、1 MB×3） | 実装済み | gui/livelog.py（右の縦のボタン・F9・表示メニュー。gui.toml `live_button`） | R-34（ログに書かれたこと）・自動テスト |
+| 設定ウィンドウ（9タブ。「保存先（T_N_E）」を含む） | 実装済み | gui/settings.py | 自動テスト |
+
+## 7. 廃止・使わないもの
+
+| もの | 状態 | 根拠 |
+|---|---|---|
+| `_READY` を必ず置く運用 | 任意になった（置けばすぐ読む。`ready_mode = "marker"` で前の動きに戻せる） | README 2章 |
+| 名証・札証・福証、2倍値幅帯（DAYU・銘柄ディレクトリ_昼）などのデータ | 読まない（不採用） | docs/設計書.md 4章-9 |
+| PR #10（自動実行の別案） | マージされずに閉じた | GitHub の PR 記録 |
