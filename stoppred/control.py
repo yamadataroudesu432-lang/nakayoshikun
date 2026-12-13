@@ -48,6 +48,8 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     # 予想する銘柄数（上昇・下落それぞれ 0〜MAX_COUNT。0 はその側を出さない）。予想・画像・見本の行数がこれに合う
     "count": {"up": 10, "down": 10},
     # T_N_E フォルダ（ツールどうしの受け渡し。stoppred/tne.py）。root が空なら デスクトップ/T_N_E
+    # 当日の4本値（JPX株価の現在値・jpx 日報）が無いとき、JPX株価の日足・JPXクオートなどから代わりを作る（loaders/substitute.py）
+    "substitute": {"quote_today": True},
     "tne": {"enabled": True, "root": "", "read_raw": True, "read_in": True, "save_types": True, "save_images": True,
             "auto_images": True},
 }

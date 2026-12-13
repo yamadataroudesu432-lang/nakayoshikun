@@ -80,8 +80,11 @@ def level_of(required_ok: bool, all_ok: bool, confidence: float, can_predict: bo
     return 1
 
 
-def score(statuses: dict[str, str], required: dict[str, bool], info: dict, can_predict: bool) -> dict[str, Any]:
-    """statuses: 論理名 → ok / fallback / missing / wrongday / broken。数えるのは weight > 0 の論理名だけ。"""
+def score(statuses: dict[str, str], required: dict[str, bool], info: dict, can_predict: bool,
+          keeps: dict[str, float] | None = None) -> dict[str, Any]:
+    """statuses: 論理名 → ok / fallback / substitute / missing / wrongday / broken。数えるのは weight > 0 の論理名だけ。
+    substitute（別のデータで代わりを作った・作れる）は keeps の掛け率（無ければ keep）で数え、必須はそろっていない扱い。"""
+    keeps = keeps or {}
     counted = [k for k in statuses if float(info.get(k, {}).get("weight", 0)) > 0]
     total = sum(float(info[k]["weight"]) for k in counted) or 1.0
     have = 0.0
@@ -94,6 +97,10 @@ def score(statuses: dict[str, str], required: dict[str, bool], info: dict, can_p
         elif st == "fallback":
             have += w * _keep(info, k, st)
             conf *= _keep(info, k, st)
+        elif st == "substitute":
+            kp = float(keeps.get(k, _keep(info, k, st)))
+            have += w * kp
+            conf *= kp
         else:
             conf *= _keep(info, k, st)
     req_ok = all(statuses.get(k) in ("ok", "fallback") for k in counted if required.get(k))
@@ -120,13 +127,14 @@ class InputRow:
     def mark(self) -> str:
         if self.status == "ok":
             return "✓"
-        if self.status == "fallback":
+        if self.status in ("fallback", "substitute"):
             return "⚠"
         return "✗" if self.required else "⚠"
 
     @property
     def status_text(self) -> str:
         return {"ok": "あり", "fallback": "代わりのファイルで読む", "missing": "無い",
+                "substitute": "無い（別のデータで代わりを作る）",
                 "wrongday": "別の日のファイルしか無い"}.get(self.status, self.status)
 
 
@@ -206,13 +214,26 @@ def assess(raw_dir: str | Path, target_date: date, root: str | Path, *, cal=None
         if len(files) > 3:
             files = files[:2] + [f"…ほか {len(files) - 2} 本"]
         rows.append(InputRow(k, info[k].get("label", k), s.required, status, files, note, info[k]))
+    keeps: dict[str, float] = {}
+    q = next((r for r in rows if r.logical == "quote_today"), None)
+    if q is not None and q.status == "missing":
+        # 当日の4本値が無くても、JPXクオート（終値と前日比）があれば代わりを作る（loaders/substitute.py。
+        # [substitute] quote_today。ファイル名だけを見る。JPX株価の日足・途中までの JPX株価は読んでみないと分からない）
+        from stoppred.loaders.substitute import JQUOTE_JSON, JQUOTE_XLSX, enabled
+        jq = [f.name for f in list(inv.ignored) + list(inv.unmatched)
+              if JQUOTE_JSON.match(f.name) or JQUOTE_XLSX.search(f.name)]
+        if jq and enabled(root):
+            q.status = "substitute"
+            q.files = jq[:2] + ([f"…ほか {len(jq) - 2} 本"] if len(jq) > 3 else jq[2:3])
+            q.note = "JPXクオートで終値・前日終値を作る（高値・安値は無いので一時ストップは見ない）"
+            keeps["quote_today"] = float(info.get("quote_today", {}).get("keep_jquote", _keep(info, "quote_today", "")))
     st = {r.logical: r.status for r in rows}
     req = {k: sources[k].required for k in shown}
-    can_predict = all(st[k] in ("ok", "fallback") for k in shown if req[k])
+    can_predict = all(st[k] in ("ok", "fallback", "substitute") for k in shown if req[k])
     # 代用するなら、当日の終値の元（4本値・日報、無ければ JAX ナイトか夜間PTS）があればよい（loaders/substitute.py）
     night_ok = bool(inv.get("limit_master_night")) or st.get("pts_night") == "ok"
-    can_sub = st.get("quote_today") in ("ok", "fallback") or night_ok
-    sc = score(st, req, info, can_sub)
+    can_sub = st.get("quote_today") in ("ok", "fallback", "substitute") or night_ok
+    sc = score(st, req, info, can_sub, keeps)
     ready, why = ready_state(raw, root / "config" / "sources.toml")
     note = "" if ready else ("まだ読めない: " + (why if "_READY" in why else f"_READY なし・{why}"))
     return Readiness(target_date, trade, raw, True, ready, rows, sc["coverage"], sc["confidence"],
@@ -232,12 +253,13 @@ def data_quality(inv, substitutes: list[dict], dropped: list[str], root: str | P
     subs = {s["logical"]: s for s in substitutes}
     st: dict[str, str] = {}
     req: dict[str, bool] = {}
+    keeps = {k: float(v["keep"]) for k, v in subs.items() if v.get("keep") is not None}
     for k, s in inv.sources.items():
         if k not in info or float(info[k].get("weight", 0)) <= 0:
             continue
         req[k] = s.required
         if k in subs:
-            st[k] = "missing"
+            st[k] = "substitute" if k in keeps else "missing"
         elif k in dropped:
             st[k] = "missing"
         elif inv.get(k):
@@ -246,7 +268,7 @@ def data_quality(inv, substitutes: list[dict], dropped: list[str], root: str | P
             st[k] = "fallback"
         else:
             st[k] = "missing"
-    sc = score(st, req, info, True)
+    sc = score(st, req, info, True, keeps)
     items = []
     for k, v in st.items():
         if v == "ok":
@@ -261,7 +283,8 @@ def data_quality(inv, substitutes: list[dict], dropped: list[str], root: str | P
         items.append({"logical": k, "label": i.get("label", k), "required": req[k], "status": status,
                       "reason": subs.get(k, {}).get("reason", "") or (why.get(k, "") if status == "dropped" else ""),
                       "how": subs.get(k, {}).get("how", "") or i.get("substitute", ""),
-                      "site": i.get("site", ""), "url": i.get("url", ""), "file": i.get("file", "")})
+                      "site": i.get("site", ""), "url": i.get("url", ""), "file": i.get("file", ""),
+                      **({"keep": keeps[k]} if k in keeps else {})})
     return {**sc, "ready": bool(ready), "substituted": [s["logical"] for s in substitutes],
             "dropped": [x["logical"] for x in items if x["status"] == "dropped"], "items": items,
             "basis": "config/source_info.toml の keep（全部そろったときと同じ銘柄が残る割合の目安）"}

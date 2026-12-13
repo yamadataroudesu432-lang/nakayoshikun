@@ -27,6 +27,8 @@ def troot(tmp_path):
     shutil.copytree(ROOT / "plugins", r / "plugins")
     for p in (r / "config").glob("*.local.toml"):
         p.unlink()
+    # 合成の相場（synth）に本物の JSON（fixtures/jpx_json）を混ぜるので、本物の日足で4本値を作り替えない
+    (r / "config" / "control.local.toml").write_text("[substitute]\nquote_today = false\n", encoding="utf-8")
     return r
 
 

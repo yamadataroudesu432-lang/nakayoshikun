@@ -271,6 +271,11 @@ class SettingsWindow:
         self.cl_temp = tk.BooleanVar()
         ttk.Checkbutton(f, text="書きかけ・一時ファイル（.tmp・.crdownload・~$*.xlsx）も消す", variable=self.cl_temp).grid(
             row=r + 8, column=0, columnspan=4, sticky="w", padx=(22, 0))
+        self.sub_quote = tk.BooleanVar()
+        ttk.Checkbutton(f, text="当日の4本値が無いとき、別のデータ（JPX株価の日足・JPXクオート）で代用して予想する",
+                        variable=self.sub_quote).grid(row=r + 9, column=0, columnspan=4, sticky="w", pady=(14, 0))
+        ttk.Label(f, text="何で代用したかは「足りないデータを見る」と実行中ログに出ます。信用度は代用した分だけ下がります",
+                  foreground="#555").grid(row=r + 10, column=0, columnspan=4, sticky="w", padx=(22, 0))
         self.loaders.append(self._load_options)
         self.savers.append(self._save_options)
 
@@ -283,6 +288,7 @@ class SettingsWindow:
         for k, v in self.cl_vars.items():
             v.set(str(self.ctl["cleanup"].get(k, 0)))
         self.cl_temp.set(bool(self.ctl["cleanup"].get("temp_files", True)))
+        self.sub_quote.set(bool(self.ctl.get("substitute", {}).get("quote_today", True)))
 
     def _save_options(self) -> bool:
         cl: dict[str, Any] = {}
@@ -297,7 +303,7 @@ class SettingsWindow:
             "options": {k: v.get() for k, v in self.opt_vars.items()},
             "force": {"notify": self.force_notify.get()},
             "extract": {"mode": self.ext_mode.get().strip(), "collect_after": self.ext_collect.get()},
-            "cleanup": cl})
+            "cleanup": cl, "substitute": {"quote_today": self.sub_quote.get()}})
         return True
 
     # ---- タブ: 銘柄数 ------------------------------------------------------------

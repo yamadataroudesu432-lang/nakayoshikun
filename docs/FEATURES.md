@@ -49,6 +49,7 @@
 | 予想の前の前日/当日確認（足りないデータのファイル名を出す。予想は止めない） | 実装済み | `daycheck`・predict の前に自動（標準エラー） | core/dayfolders.py | R-31 |
 | T_N_E から取りに行く（抽出ロイド君out/manifest・抽出ロイド君out/Raw/<日付>原本・加工・仲良し君in） | 実装済み（T_N_E のフォルダがあるときだけ） | 自動（control.toml `[tne]` read_raw・read_in） | tne.py・collect.py・core/dayfolders.py | 自動テストのみ |
 | 抽出ロイド君を PC から探す・使う／使わない・足りない分の自動抽出 | 実装済み（自動抽出は既定オフ） | 設定 → 抽出ロイド君・`extractor` | extractor.py | R-22（show のみ） |
+| 当日の4本値が無いとき別のデータで代わりを作る（途中までの JPX株価 → JPX株価の日足 → JPXクオート。--allow-missing のときは JAX・PTS も） | 実装済み（設定で切れる） | 自動（control.toml `[substitute]`）・設定 → オプション機能 | loaders/substitute.py | 自動テストのみ（test_quote_substitute） |
 | どんな書き方の日付フォルダも読む（全角・和暦・12月12日など） | 実装済み | 自動 | core/datefmt.py | 自動テストのみ |
 | _READY なしで「書き終わったら読む」 | 実装済み | 自動（sources.toml `settle_sec`） | core/ready.py | 自動テストのみ |
 | zip のまま置いて読む（入れ子3段・日本語名） | 実装済み | 自動 | core/unzip.py | 自動テストのみ |

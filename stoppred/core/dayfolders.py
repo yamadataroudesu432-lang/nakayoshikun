@@ -277,7 +277,7 @@ class DayCheck:
                 out.append("  ✓ 必須の入力はそろっている（推奨の一部が無い）")
             out.append(f"  足りないデータ（{self.raw_dir}）:")
             for m in self.missing:
-                mark = "✗" if m["required"] else "⚠"
+                mark = m.get("mark") or ("✗" if m["required"] else "⚠")     # 別のデータで代わりを作れる必須は ⚠
                 kind = "必須" if m["required"] else "推奨"
                 out.append(f"    {mark} {m['label']}（{kind}・{m['status']}）")
                 out.append(f"        ファイル名: {m['file'] or '（config/source_info.toml に記載なし）'}")
@@ -356,7 +356,7 @@ def check_days(root: str | Path, target: date, *, cal=None, raw_dir: str | Path 
             f = (f.replace("<相場日>", trade.isoformat()).replace("YYYYMMDD", f"{trade:%Y%m%d}")
                  .replace("MMDD", f"{trade:%m%d}"))
         dc.missing.append({"logical": x.logical, "label": x.label, "required": x.required,
-                           "status": x.status_text, "file": f, "note": x.note})
+                           "status": x.status_text, "file": f, "note": x.note, "mark": x.mark})
     if r.note and r.exists:
         dc.notes.append(r.note)
     ok_days = {d for d in (trade, target) if d is not None}
