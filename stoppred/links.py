@@ -13,6 +13,13 @@
   off       使わない設定（抽出ロイド君のデータを使わない／erume のフォルダも送り先も決まっていない）
   missing   設定した相手のフォルダが無い
 
+T_N_E（デスクトップの受け渡しフォルダ。stoppred/tne.py）があれば、設定しなくても in / out を決める:
+  in  = T_N_E/抽出ロイド君out（manifest があれば collect はいつもここを読む）
+  out = T_N_E/仲良し君out（提供画像を置き、erume が読みに来る）。erume のフォルダが決まっていなくても「使う」になる
+  仲良し君in・仲良し君out が足りなければ1回だけ自動で作る（tne.ensure。T_N_E そのものは作らない）。
+erume のフォルダが設定に無いときは、仲良し君・抽出ロイド君・T_N_E の隣のフォルダから erume を探す
+（中に scripts/deliver.mjs か scripts/import_images.py があるフォルダ。名前は問わない。10 分に1回まで）。
+
 あわせて、最後のやりとりの時刻も出す（in: 抽出ロイド君の取得記録フォルダが最後に変わった時刻、
 out: 一番新しい日付の _DONE / _JUDGED と notify.json の送った記録）。
 
@@ -83,13 +90,58 @@ class Peer:
     app_dir: str = ""             # 相手のアプリのフォルダ（プロセスを見分けるのに使う）
     how: str = ""                 # app_dir をどこから決めたか
     exists: bool = False
+    via: str = ""                 # T_N_E の受け渡しフォルダ（in: 抽出ロイド君out / out: 仲良し君out）
+
+
+ERUME_MARKERS = (("scripts", "deliver.mjs"), ("scripts", "import_images.py"))
+_FIND_EVERY = 600.0
+_found: dict[tuple[str, ...], tuple[float, str]] = {}
+
+
+def _is_erume(d: Path) -> bool:
+    return any((d.joinpath(*m)).is_file() for m in ERUME_MARKERS)
+
+
+def find_erume(parents: list[Path]) -> str:
+    """parents の直下から erume のフォルダを探す（名前は問わない。中の目印で決める）。
+    結果は覚えておき、見つからないときの探し直しは 10 分に1回まで（軽くするため）。"""
+    import time
+    key = tuple(str(p) for p in parents)
+    hit = _found.get(key)
+    now = time.monotonic()
+    if hit and (hit[1] and Path(hit[1]).is_dir() or not hit[1] and now - hit[0] < _FIND_EVERY):
+        return hit[1]
+    res = ""
+    for par in parents:
+        try:
+            names = sorted(os.listdir(par), key=lambda n: (not n.lower().startswith(("erume", "エルメ")), n))
+        except OSError:
+            continue
+        for n in names:
+            d = par / n
+            if not n.startswith(".") and d.is_dir() and _is_erume(d):
+                res = str(d)
+                break
+        if res:
+            break
+    _found[key] = (now, res)
+    return res
+
+
+def _tne_base(root: Path) -> Path | None:
+    try:
+        from stoppred import tne
+        return tne.active(root)
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def resolve_peers(root: str | Path, cfg: dict[str, Any] | None = None) -> dict[str, Peer]:
-    """相手のアプリのフォルダを決める（設定を読むだけ。PC の中は探さない）。"""
+    """相手のアプリのフォルダを決める（設定を読む＋T_N_E と隣のフォルダを見るだけ。PC 全体は探さない）。"""
     root = Path(root)
     cfg = cfg or links_config(root)
     out: dict[str, Peer] = {}
+    base = _tne_base(root)
 
     # 抽出ロイド君: [links] extractor_dir → collect の [auto_extract].app_dir → output の1つ上
     ex = Peer("extractor", "in")
@@ -107,6 +159,12 @@ def resolve_peers(root: str | Path, cfg: dict[str, Any] | None = None) -> dict[s
     except Exception:  # noqa: BLE001  場所が決まっていない
         if cfg["extractor_dir"]:
             ex.app_dir, ex.how = str(_abs(root, cfg["extractor_dir"])), "設定（[links] extractor_dir）"
+    if base is not None:
+        d = base / "抽出ロイド君out"
+        if d.is_dir():
+            ex.via = str(d)
+            if (d / "manifest").is_dir():
+                ex.use = True                      # collect は T_N_E の取得記録をいつも読む
     out["extractor"] = ex
 
     # erume: [links] erume_dir → [notify] の送り先 erume の cwd → image_dirs の中の erume フォルダ → 隣の erume フォルダ
@@ -141,7 +199,17 @@ def resolve_peers(root: str | Path, cfg: dict[str, Any] | None = None) -> dict[s
         q = root.parent / "erume"
         if q.is_dir():
             er.app_dir, er.how = str(q), "仲良し君の隣のフォルダ"
-    er.use = bool(er.app_dir)
+    if not er.app_dir:
+        parents: list[Path] = []
+        for p in (root.parent, Path(ex.app_dir).parent if ex.app_dir else None, base.parent if base else None):
+            if p is not None and p not in parents:
+                parents.append(p)
+        found = find_erume(parents)
+        if found:
+            er.app_dir, er.how = found, "隣のフォルダから自動で見つけた"
+    if base is not None:
+        er.via = str(base / "仲良し君out")
+    er.use = bool(er.app_dir) or bool(er.via)
     out["erume"] = er
 
     for p in out.values():
@@ -339,20 +407,35 @@ def last_in(root: Path, peer: Peer) -> tuple[str, str]:
         od = extractor_out_dir(load_collect_config(root), root)
     except Exception:  # noqa: BLE001
         od = Path(peer.app_dir) / "output" if peer.app_dir else None
-    if od is None:
-        return "", ""
-    t = _mtime(od / "manifest") or _mtime(od)
+    ts = []
+    if od is not None:
+        ts.append(_mtime(od / "manifest") or _mtime(od))
+    if peer.via:
+        ts.append(_mtime(Path(peer.via) / "manifest"))
+    t = max((x for x in ts if x), default=None)
     return _iso(t), "取得記録が増えた" if t else ""
 
 
-def last_out(root: Path) -> tuple[str, str]:
-    """一番新しい日付の out/<日付>/<パターン>/ の _DONE・_JUDGED と、notify.json の最後の送り。"""
+def last_out(root: Path, via: str = "") -> tuple[str, str]:
+    """一番新しい日付の out/<日付>/<パターン>/ の _DONE・_JUDGED と、notify.json の最後の送り。
+    T_N_E があれば 仲良し君out/提供画像/予想画像・結果画像 の更新時刻も見る（フォルダの時刻だけ）。"""
     out = root / "out"
+    best: tuple[float, str] = (0.0, "")
+    if via:
+        for sub, what in (("予想画像", "T_N_E に予想画像を置いた"), ("結果画像", "T_N_E に結果画像を置いた")):
+            d = Path(via) / "提供画像" / sub
+            try:
+                with os.scandir(d) as it:
+                    has = next(it, None) is not None     # 作っただけの空のフォルダは数えない
+            except OSError:
+                has = False
+            t = _mtime(d) if has else None
+            if t and t > best[0]:
+                best = (t, what)
     try:
         days = sorted((d for d in os.listdir(out) if len(d) == 10 and d[4] == "-" and d[7] == "-"), reverse=True)
     except OSError:
-        return "", ""
-    best: tuple[float, str] = (0.0, "")
+        return _iso(best[0] or None), best[1]
     for day in days[:2]:
         try:
             strategies = [s for s in os.listdir(out / day) if (out / day / s).is_dir()]
@@ -384,6 +467,7 @@ class LinkState:
     last_at: str = ""
     last_what: str = ""
     note: str = ""
+    via: str = ""
 
     @property
     def connected(self) -> bool:
@@ -399,6 +483,9 @@ class LinkState:
                f"   状態: {STATE_TEXT[self.state]}" + (f"（PID {', '.join(map(str, self.pids))}）" if self.pids else "")]
         if self.app_dir:
             out.append(f"   フォルダ: {self.app_dir}" + (f"（{self.how}）" if self.how else ""))
+        if self.via:
+            out.append(f"   受け渡し（T_N_E）: {self.via}"
+                       + ("（ここから受け取る）" if self.direction == "in" else "（ここに置く。erume が読みに来る）"))
         if self.last_at:
             out.append(f"   最後のやりとり: {self.last_at[:16].replace('T', ' ')} {self.last_what}")
         if self.note:
@@ -416,6 +503,11 @@ def check(root: str | Path, cfg: dict[str, Any] | None = None, *, procs: list[Pr
     """今のつながりを1回調べる（プロセス一覧を1回・フォルダの時刻を数回見るだけ）。"""
     root = Path(root).resolve()
     cfg = cfg or links_config(root)
+    try:
+        from stoppred import tne
+        tne.ensure(root)                   # T_N_E があれば足りない 仲良し君in/out を作る（1回だけ）
+    except Exception:  # noqa: BLE001
+        pass
     peers = resolve_peers(root, cfg)
     if procs is None:
         try:
@@ -435,13 +527,16 @@ def check(root: str | Path, cfg: dict[str, Any] | None = None, *, procs: list[Pr
             state = "missing"
         else:
             state = "ready"
-        ls = LinkState(key, TITLE[key], peer.direction, state, peer.app_dir, peer.how, pids)
-        ls.last_at, ls.last_what = last_in(root, peer) if key == "extractor" else last_out(root)
+        ls = LinkState(key, TITLE[key], peer.direction, state, peer.app_dir, peer.how, pids, via=peer.via)
+        ls.last_at, ls.last_what = last_in(root, peer) if key == "extractor" else last_out(root, peer.via)
         if state == "off":
             ls.note = ("「設定 → 抽出ロイド君」で使う設定にするとつながる" if key == "extractor" else
                        "erume のフォルダが決まっていない。「設定 → つながり」で erume のフォルダを選ぶ")
         elif state == "missing":
             ls.note = "フォルダが見つからない。「設定 → つながり」か「設定 → 抽出ロイド君」で場所を直す"
+        elif state == "ready" and key == "erume" and not peer.app_dir:
+            ls.note = ("erume のフォルダは見つからないが、T_N_E の 仲良し君out に置けば erume が読みに来る"
+                       "（動いているかまで見たいときは「設定 → つながり」で erume のフォルダを選ぶ）")
         elif state == "ready":
             ls.note = ("抽出ロイド君を起動するとつながる（仲良し君は output を読むだけ）" if key == "extractor" else
                        "erume を起動するとつながる（仲良し君は out に置くだけ。erume が読みに来る）")
@@ -452,7 +547,7 @@ def check(root: str | Path, cfg: dict[str, Any] | None = None, *, procs: list[Pr
 def summary(res: dict[str, LinkState]) -> dict[str, Any]:
     """状況モニター（out/monitor/gui.json の "links"）に入れる形。時刻は入れない（変わったときだけ書くため）。"""
     return {k: {"title": v.title, "direction": v.direction, "state": v.state, "connected": v.connected,
-                "pids": v.pids, "app_dir": v.app_dir, "last_at": v.last_at} for k, v in res.items()}
+                "pids": v.pids, "app_dir": v.app_dir, "via": v.via, "last_at": v.last_at} for k, v in res.items()}
 
 
 def cli(args: Any, root: Path) -> int:

@@ -166,3 +166,6 @@ save_images = true
 # [image] auto が false でも、予想・答え合わせのたびに翌日ストップ（stop_next_day）の画像を書いて上の場所に置く
 # （erume が朝に <予想日>.png を読むため）。T_N_E のフォルダが無い PC では書かない。ほかのパターンは書かない（軽い）
 auto_images = true
+# T_N_E があれば、仲良し君in・仲良し君out など足りないフォルダを起動のたびに1回だけ自動で作る（T_N_E そのものは作らない。
+# 抽出ロイド君・erume だけがセット済みでも、仲良し君の in/out が自動でそろう）。既存のものは触らない
+auto_setup = true

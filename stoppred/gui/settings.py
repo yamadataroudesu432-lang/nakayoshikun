@@ -727,7 +727,7 @@ class SettingsWindow:
             row=2, column=1, sticky="w", pady=(6, 0), padx=4)
         for row, (label, var, hint) in enumerate((
                 ("erume のフォルダ:", self.lk_erume,
-                 "空なら [notify] の送り先 erume の cwd → config/gui.toml の image_dirs → 仲良し君の隣の erume の順に探す"),
+                 "空なら [notify] の送り先 erume の cwd → config/gui.toml の image_dirs → 仲良し君・抽出ロイド君・T_N_E の隣の erume（名前は問わない）の順に探す。見つからなくても T_N_E があれば 仲良し君out に置けば erume が読む"),
                 ("抽出ロイド君のフォルダ:", self.lk_ex, "空なら「抽出ロイド君」タブの output フォルダの1つ上")), start=3):
             ttk.Label(f, text=label).grid(row=row * 2 - 3, column=0, sticky="w", pady=(10, 0))
             ttk.Entry(f, textvariable=var).grid(row=row * 2 - 3, column=1, columnspan=2, sticky="ew", pady=(10, 0), padx=4)
