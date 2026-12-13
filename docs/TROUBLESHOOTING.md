@@ -1,0 +1,51 @@
+# トラブル対応（TROUBLESHOOTING）
+
+まず次の2つで原因を見る。どちらも何も書き換えない（health_check は足りないフォルダだけ作る）。
+- `health_check.bat`（`--full` で運用チェックも）… Python・.venv・ライブラリ・設定・動いているか・つなぐ先
+- メイン画面 保守 →「運用チェック」（`python -m stoppred doctor`）… 直近5営業日の取得時刻・予想と答え合わせ・erume への知らせ
+
+エラーコードの意味と対処はメイン画面のタブ「エラーコード」か `python -m stoppred codes <コードや言葉>`（終了コード0〜5・画面の -1/127・E01〜E21・D-種類・B-名前-番号）。
+
+## 起動・セットアップ
+
+| 症状 | 主な原因 | 対処 | どこに記録 |
+|---|---|---|---|
+| setup.bat で「Python を自動で入れられませんでした」 | winget が無い・ネットが無い | python.org から Python 3.12 を入れ「Add python.exe to PATH」に印 → もう一度 setup.bat | 画面 |
+| 「ライブラリを入れられませんでした」 | ネットにつながっていない | つないでからもう一度 setup.bat（足りない分だけ入れる） | 画面・out/setup.log |
+| start_all.bat で「まだ初期設定がされていません（.venv がありません）」 | setup.bat を流していない | setup.bat をダブルクリック | logs/launcher.log |
+| メイン画面が開かない | tkinter が無い、ほか | main.bat が原因を表示。tkinter が無ければ python.org の Python を「tcl/tk and IDLE」付きで入れ直し、.venv を消して setup.bat | out/gui_error.log・logs/gui.out.log |
+| 起動して4秒以内に落ちた | Python のエラー | start_all が `logs/<名前>.out.log` の最後を表示する | logs/watch.out.log・logs/gui.out.log |
+| 画面が2つ開く／一括終了しても画面が残る | main.bat・デスクトップの「仲良し君」で開いた画面は起動の記録が無い（KI-15） | 開き方を start_all.bat か main.bat のどちらかにそろえる。残った画面は × で閉じる | — |
+| デスクトップの「仲良し君」ができない | PowerShell の制限など | setup の表示の原因と対処を見る。ツール → デスクトップにメイン画面のショートカットを作る でやり直せる | logs/launcher.log |
+| 「ドラッグ＆ドロップできない」 | tkinterdnd2 が無い | setup.bat をもう一度（無いときだけ入れる）。クリックで選ぶ形でも使える | — |
+
+## 予想・答え合わせ
+
+| 症状（終了コード） | 主な原因 | 対処 |
+|---|---|---|
+| 1: 必須ファイルが無い・壊れている・_READY が無い | 前営業日の夜間PTSがまだ出ていない、など | 「足りないデータ」タブで取得元を見て取り直す。急ぐなら「足りなくても代用して予想する」 |
+| 2: 日付照合に失敗 | 別の営業日のファイルが混ざった（PTS のファイル名の日付が前営業日でない等） | 正しい日のファイルに差し替える |
+| 3: 休場日 | 土日祝・年末年始 | 何もしなくてよい |
+| 4: 候補不足 | 条件に合う銘柄が10未満（参考で補った20銘柄は出ている） | 参考の行を確かめる |
+| 5: 入力のレイアウト不一致 | 取得元の表の列名が変わった | `status.json` の列名を見て `config/layouts/` に別名を足す。「入力の検査」と `out/errors/<日付>/一覧.md` の修復プロンプト |
+| .ods が読めない | odfpy が入っていない（KI-04） | xlsx か csv を使う。または `.venv` に odfpy を入れる |
+| 予想は書いたのに erume が配信しない | 信用度が `min_confidence` 未満で `_DONE` を置かなかった | `status.json` の `held` と run.log を見る |
+| すぐ配信（[notify]）が届かない | URL が無い・送り先の設定 | `out/<日付>/<パターン>/notify.json` と run.log。URL は環境変数か outputs.local.toml |
+| 「アクセスが拒否されました」 | Excel で predict.xlsx や入力・holidays.csv を開いたまま | Excel を閉じてやり直す |
+
+## 自動実行
+
+| 症状 | 確かめるところ | 対処 |
+|---|---|---|
+| 朝に予想ができていない | `out/daily.log`・メイン画面「自動実行の記録」・運用チェック | PC が寝ていなかったか、タスク スケジューラの「仲良し君 予想」。時刻は config/setup.toml、変えたら setup.bat |
+| 夜の答え合わせが遅い | 抽出ロイド君「大引け後」の終わる時刻（最大 22:20 まで待つ） | 運用チェックの ⚠ を見る |
+| 自動読み込みが動いていない | health_check の「自動読み込み」・out/watch.log | start_all.bat。ずっと止めるなら watch.toml の enabled=false |
+| 自動読み込みが固まっている | health_check が「固まっていないか」を見る | stop_all.bat → start_all.bat |
+
+## 抽出ロイド君・erume
+
+| 症状 | 対処 |
+|---|---|
+| 抽出ロイド君が見つからない | 設定 → 抽出ロイド君 の「PC の中から探す」「ドライブ全体を深く探す」、または setup.bat にフォルダをドラッグ＆ドロップ |
+| 取得記録（output/manifest）が無い | 抽出ロイド君を取得記録つきの版にする・output の場所を確かめる |
+| つながり表示が「つながっていない」 | 設定 → つながり でフォルダを直す（`python -m stoppred links`） |

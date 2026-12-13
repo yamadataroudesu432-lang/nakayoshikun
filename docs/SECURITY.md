@@ -1,0 +1,51 @@
+# セキュリティ情報（SECURITY）
+
+基準: main `4969cd2`。コードと設定を読んで確かめたこと。専門の脆弱性診断はしていない。
+
+## 1. 秘密情報
+
+| もの | どこに置く決まりか | リポジトリに入るか |
+|---|---|---|
+| Discord・Slack・Webhook の URL（トークンを含む） | 環境変数（`[[notify.targets]]` の `url_env` に名前を書く。例 `NAKAYOSHI_DISCORD_WEBHOOK`）か `config/outputs.local.toml` | 入らない（.gitignore） |
+| erume の場所など PC ごとの設定 | `config/*.local.toml` | 入らない |
+| API キー・パスワード | 使う機能が無い（クラウドの AI・有料 API を使わない） | — |
+
+- 今回、Git に入っている全ファイルを `git grep` で Discord・Slack の Webhook URL、Slack・OpenAI 形式のトークン、`password = "…"` の形を探し、見つからなかった。`config/outputs.local.toml.example` は環境変数の名前（`NAKAYOSHI_DISCORD_WEBHOOK`）と見本のパス（`C:/Users/User/Desktop/erume`）だけ。専用の秘密スキャンの道具は使っていない。
+- ログ（logs/launcher.log など）には設定の中身を書かない作り（launcher.py の説明）。
+- 資料（この docs/）には PC ごとの設定の中身を載せない。
+
+## 2. 通信
+
+| 通信 | 向き | いつ | 守り |
+|---|---|---|---|
+| 内閣府の祝日 CSV・Google Fonts・PyPI・winget | 外へ（HTTPS） | セットアップ・calendar | 決まった URL だけ |
+| [notify]（Discord・Slack・Webhook・コマンド） | 外へ | 既定オフ。オンのときだけ | URL は環境変数。送れなくても予想は変えない |
+| ローカルAI | 自分の PC（127.0.0.1） | 既定オフ | プロキシを通さない。渡すのは計算済みの候補の数値だけ |
+| URL の一括解析 | 外へ | 押したときだけ | 最初の 1 バイトだけ |
+| 受け付ける通信 | **無い** | — | 仲良し君はポートを開かない（Web サーバーが無い） |
+
+## 3. 外のプログラムを起動するところ
+
+| ところ | 起動するもの | 決めるのは |
+|---|---|---|
+| `[notify]` の type=command | 設定に書いたコマンド（例 erume の deliver.mjs） | `config/outputs(.local).toml` を書ける人 |
+| 自動抽出（`[auto_extract]`） | 抽出ロイド君のフォルダの `cli.py run` | `config/collect(.local).toml` |
+| setup | schtasks・crontab・PowerShell / cscript（ショートカット） | setup.bat を流した人 |
+| launcher stop | 自分が起動した記録のある PID と子だけ（taskkill /T /F） | — |
+
+設定ファイルを書き換えられる人は、そこに書いたコマンドを動かせる。PC の利用者だけが書ける場所に置くこと。
+
+## 4. 入力ファイルの扱い
+
+- zip は、フォルダの外を指す名前・パスワード付き・大きすぎるものを展開しない（core/unzip.py）。入れ子は3段まで。
+- 証券コードは文字列で読み、壊れた表は捨てる（設計書 4章）。
+- 悪いファイルの修復プロンプトは「別の AI に貼る文」を作るだけで、AI には送らない（利用者が自分で貼る）。中身の一部がプロンプトに入るので、貼る先に注意。
+
+## 5. 権限
+
+- 管理者権限は要らない（Python はユーザー単位で入れる。タスクはユーザーのタスク）。
+- 抽出ロイド君のフォルダには書き込まない（自動抽出を除く）。
+
+## 6. 問題を見つけたとき
+
+報告の窓口・手順は決まっていない（未確認）。見つけたら [KNOWN_ISSUES.md](KNOWN_ISSUES.md) に足し、秘密が漏れた疑いがあれば Webhook の URL を作り直す。

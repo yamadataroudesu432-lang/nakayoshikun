@@ -1,0 +1,96 @@
+# API 仕様（API_REFERENCE）
+
+**仲良し君には HTTP API・Web サーバーは無い**（ポートを開かない。`stoppred/tools/launcher.py` の説明と、コード中に HTTP サーバーの実装が無いことを確かめた）。
+外から使う入口は次の4つ。
+
+1. コマンド（`python -m stoppred …`）… [TECHNICAL_REFERENCE.md](TECHNICAL_REFERENCE.md) 1章
+2. Python から呼ぶ関数（`stoppred.api` ほか）… この資料の1章
+3. ファイルでの受け渡し（predict.json・_DONE・out/monitor/ など）… 2〜4章
+4. 仲良し君から外へ出す通知（`[notify]`）・外への問い合わせ … 5〜6章
+
+## 1. Python API
+
+### stoppred.api
+
+```python
+from stoppred import api
+d = api.predict("2026-12-08")                 # predict.json と同じ形の dict（ファイルは書かない）
+d = api.predict("2026-12-08", write=True)    # out/2026-12-08/stop_next_day/ にも書く
+j = api.judge("2026-12-08")                  # judge.json と同じ形の dict
+```
+
+| 関数 | 引数 | 返り値 | 失敗したとき |
+|---|---|---|---|
+| `predict(target_date, strategy="stop_next_day", raw_dir=None, *, write=False, **kw)` | 日付（`date` か `"YYYY-MM-DD"`）・パターン・入力フォルダ | dict（predict.json の形） | `contracts.StopPredError`（`exit_code` つき） |
+| `judge(target_date, strategy="stop_next_day", raw_dir=None, *, write=False, **kw)` | 同上 | dict（judge.json の形） | 同上 |
+| `run_predict(...)` | 同上 | 結果オブジェクト（payload・exit_code・context） | 例外にせず exit_code で返す（CLI が使う） |
+
+### 入力側（A）の関数（docs/HANDOFF_A.md）
+
+| 関数 | 中身 |
+|---|---|
+| `stoppred.features.build(date, raw_dir=None, history_dir=None)` | 特徴量の表（`contracts.FEATURE_COLUMNS`）・警告・meta |
+| `stoppred.features.load_labels(date)` | 答え合わせ用の4本値 |
+| `stoppred.evaluate.backtest.run_backtest(...)` | バックテスト |
+| `stoppred.core.check_layout.check_layout(...)` | 入力の検査 |
+
+例外 `StopPredError` の子クラスと終了コード: `MissingInputError`=1、`DateGateError`=2、`HolidayError`=3、`LayoutError`=5（候補不足 4 は例外にしない）。定義は `stoppred/contracts.py`（`CONTRACT_VERSION = "1.0"`）。
+
+### 補助スコアのプラグイン
+
+`plugins/<名前>.py` に `score(row, direction, params) -> float`。`row` は候補の1行、`direction` は `"up"`/`"down"`、`params` は `strategies/stop_next_day.toml` の `[scorer_params.<名前>]`。加点 = score × `[scorers]` の加点幅（[plugins/README.md](../plugins/README.md)）。
+
+### 予想パターン
+
+`strategies/<名前>.toml` と `stoppred/strategies/<名前>/` を置く。持つ関数は `stoppred/strategies/base.py` の型どおり（設計書 13.2）。
+
+## 2. predict.json（★ erume との約束）
+
+- 形の正本: `schemas/predict.schema.json`（`schema_version` "1.0"。書く前に検証する）。項目を足すときは schema_version を上げる。
+- 必須の項目: `schema_version`・`strategy`・`target_date`・`generated_at`・`rule_version`・`warnings`・`stop_high`・`stop_low`（ほかに `trade_date`・`data_quality`・`image` などが入る。追加の項目は許可されている）。
+- `stop_high`・`stop_low` の1行の必須項目: `rank`・`code`・`name`・`base`・`stop`・`pts`・`pts_value`・`r`・`conditions`・`confidence`・`hit_rate`・`material`・`sector`・`reference`・`reason`。
+- 時刻は `+09:00`（outputs.toml `[json] timezone`）。
+- 読む側: erume の `scripts/from_predictor.py`（README 3章。erume のリポジトリは今回見ていない＝未確認）。
+
+## 3. 終わりの合図と状態
+
+| ファイル | 意味 | 読む側 |
+|---|---|---|
+| `out/<日付>/<パターン>/_DONE` | 予想を書き終えた（止まった日・信用度が基準未満の日は置かない） | erume（最大30分待つ） |
+| `…/_JUDGED` | 答え合わせを書き終えた | erume（夜 22:00〜22:30） |
+| `…/status.json` | 終了コード・原因・held | メイン画面・erume |
+| `data/raw/<日付>/_READY` | 入力をそろえ終えた（collect が置く。手置きなら任意） | predict・watch |
+
+## 4. 状況モニター（out/monitor/）
+
+拡張機能などが「仲良し君に問い合わせずに」今の状態を知るためのファイル（`stoppred/monitor.py`、仕様は [トリガーとオプション機能.md](トリガーとオプション機能.md)）。
+
+| ファイル | 中身 |
+|---|---|
+| `out/monitor/<出どころ>.json` | gui／watch／cli ごとの今の状態（schema `nakayoshi-monitor/1`）。.tmp に書いてから置き換える |
+| `out/monitor/events.jsonl` | 出来事を1行1つの JSON（大きくなると events.1.jsonl へ。上限は `[monitor] events_max_kb`） |
+| `out/monitor/quit_<名前>.request` | 一括終了の「閉じて」の依頼（launcher が書き、watch・gui が読んで閉じる） |
+
+`config/control.toml [monitor] enabled = false` なら何も書かない。
+
+## 5. 外へ出す通知（`config/outputs.toml [notify]`、既定オフ）
+
+| type | 送るもの |
+|---|---|
+| `discord` | Discord の Webhook に上位の銘柄（方向ごとに `top` 件）を文字で |
+| `slack` | Slack の Incoming Webhook に同じ文字を |
+| `webhook` | 任意の URL に JSON（`text` と predict.json の中身 `payload`） |
+| `command` | 任意のコマンドを起動。置き換わる文字: `{date}` `{strategy}` `{kind}` `{erume_kind}`（predict→morning／judge→result）`{out_dir}` `{json}` `{exit_code}` `{root}` |
+
+URL は `url_env`（環境変数の名前）か git に入らない `config/outputs.local.toml` に書く。結果は `…/notify.json`。見本は `config/outputs.local.toml.example`。
+
+## 6. 仲良し君から外への問い合わせ
+
+| 相手 | いつ | 中身 |
+|---|---|---|
+| 内閣府の祝日 CSV（`https://www8.cao.go.jp/chosei/shukujitsu/syukujitsu.csv`） | `calendar`（setup・毎朝） | 取れなければ祝日法の計算で作る |
+| Google Fonts（fonts.googleapis.com・fonts.gstatic.com） | `fonts`（setup） | 画像用フォント3本 |
+| ローカルAI（`http://127.0.0.1:11434` Ollama／`http://127.0.0.1:1234/v1` LM Studio など OpenAI 互換） | scout の解説（オンのときだけ） | プロキシを通さない |
+| source_info.toml の取得元 URL | `urls analyze`（押したときだけ） | 最初の 1 バイトだけ取りに行く（Range: bytes=0-0） |
+| [notify] の送り先 | 予想・答え合わせの直後（オンのときだけ） | 上の5章 |
+| PyPI・winget | setup.bat（足りないときだけ） | ライブラリ・Python |
