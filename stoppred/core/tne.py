@@ -10,6 +10,7 @@
       仲良し君out/予想銘柄タイプ<タイプ>/<予想日>/   … 予想タイプ別に、予想と予想で使った値
       仲良し君out/提供画像/予想画像/<予想の日時>.png
       仲良し君out/提供画像/結果画像/<予想の日時>.png
+      （1枚にまとめた画像は erume が読む <予想日>.png にも。erume は 予想画像・結果画像/<日付>.png を見に来る）
 
 軽さ:
   - 書くとき・読むときに T_N_E があるかを1回見るだけ。無ければ何もしない（勝手にデスクトップに作らない）。
@@ -241,6 +242,8 @@ def stamp_of(generated_at: str | None, target_date: str | None) -> str:
 def copy_images(root: str | Path, paths: list[Path], *, kind: str, stamp: str,
                 tc: dict[str, Any] | None = None) -> tuple[list[Path], str]:
     """提供画像を 仲良し君out/提供画像/予想画像|結果画像/<予想の日時>[ _上昇|_下落].png に写す。
+    上昇と下落を1枚にした画像は、erume が読む <予想日>.png にも写す（erume の scripts/lib/tne.py は
+    T_N_E/仲良し君out/提供画像/予想画像・結果画像/<YYYY-MM-DD>.png を探す。2026-12-13 確認）。同じ日に予想し直したら新しい方。
     (写したもの, 理由)。T_N_E が無い・オフなら何もしない。"""
     tc = tc or config(root=root)
     if not tc["save_images"]:
@@ -255,11 +258,16 @@ def copy_images(root: str | Path, paths: list[Path], *, kind: str, stamp: str,
         for p in paths:
             p = Path(p)
             suffix = "_上昇" if p.stem.endswith("_up") else "_下落" if p.stem.endswith("_down") else ""
-            dst = dest / f"{safe_name(stamp)}{suffix}.png"
-            tmp = dst.with_name(dst.name + ".tmp")
-            shutil.copyfile(p, tmp)
-            os.replace(tmp, dst)
-            out.append(dst)
+            names = [f"{safe_name(stamp)}{suffix}.png"]
+            day = stamp[:10]
+            if not suffix and re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) and day != stamp:
+                names.append(f"{day}.png")    # erume が読む名前（<日付>.png。scripts/lib/tne.py predictor_image）
+            for n in names:
+                dst = dest / n
+                tmp = dst.with_name(dst.name + ".tmp")
+                shutil.copyfile(p, tmp)
+                os.replace(tmp, dst)
+                out.append(dst)
     except OSError as e:
         return out, f"T_N_E に画像を写せなかった（{dest}）: {_why(e)}"
     return out, ""

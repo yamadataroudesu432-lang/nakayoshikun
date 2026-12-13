@@ -92,11 +92,13 @@ def test_images_are_named_by_prediction_time(base):
     assert stamp == "2026-12-08_2205"
     out, why = tne.copy_images(ROOT, ps, kind="predict", stamp=stamp)
     d = base / "仲良し君out" / "提供画像" / "予想画像"
-    assert not why and {p.name for p in out} == {"2026-12-08_2205.png", "2026-12-08_2205_上昇.png",
+    assert not why and {p.name for p in out} == {"2026-12-08_2205.png", "2026-12-08.png", "2026-12-08_2205_上昇.png",
                                                   "2026-12-08_2205_下落.png"}
     assert (d / "2026-12-08_2205_上昇.png").read_bytes() == b"image_predict_up.png"
+    assert (d / "2026-12-08.png").read_bytes() == b"image_predict.png"       # erume が読む名前
     out, _ = tne.copy_images(ROOT, ps[:1], kind="judge", stamp=stamp)
-    assert out == [base / "仲良し君out" / "提供画像" / "結果画像" / "2026-12-08_2205.png"]
+    j = base / "仲良し君out" / "提供画像" / "結果画像"
+    assert out == [j / "2026-12-08_2205.png", j / "2026-12-08.png"]
 
 
 def test_write_images_copies_to_tne(base, tmp_path):
@@ -120,6 +122,7 @@ def test_write_images_copies_to_tne(base, tmp_path):
     img = base / "仲良し君out" / "提供画像"
     assert (img / "予想画像" / "2026-12-08_0612.png").is_file()
     assert (img / "結果画像" / "2026-12-08_0612.png").is_file()        # 結果も予想の日時の名前
+    assert (img / "予想画像" / "2026-12-08.png").is_file() and (img / "結果画像" / "2026-12-08.png").is_file()
 
 
 def test_collect_reads_raw_original_and_processed(tmp_path, monkeypatch):
