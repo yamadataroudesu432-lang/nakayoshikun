@@ -525,3 +525,67 @@ def test_monitor_tabs_detach_resize_and_drop(repo, tmp_path):
         assert app2.drop is None                                   # 受け口を切ったまま
     finally:
         app2.tk.destroy()
+
+
+@pytest.mark.skipif(not _can_open_window(), reason="tkinter か画面（DISPLAY）が無い")
+def test_main_window_vertical_scrollbar(repo):
+    """窓が低い・倍率を上げたときだけ右に縦スクロールバーが出て、下（操作ボタン・下の欄）まで見られる。"""
+    import tkinter
+    import tomllib
+    from stoppred.gui.app import App
+    app = App(repo, "2026-12-10")
+    sc = app.scroller
+    try:
+        def settle():
+            for _ in range(3):
+                app.tk.update()
+                sc._fit()
+            app.tk.update()
+
+        # 大きな窓 → 収まるのでスクロールバーは出ない（中身は窓の高さに合わせて伸び縮みする）
+        app.tk.geometry("1400x1400+0+0")
+        settle()
+        assert not sc.shown
+        assert app.ui.winfo_height() == sc.canvas.winfo_height()
+        # 低い窓 → 出る。中身は要る高さまで伸び、いちばん下までスクロールできる
+        app.tk.minsize(200, 200)
+        app.tk.geometry("1300x480+0+0")
+        settle()
+        assert sc.shown and app._need_height() > sc.canvas.winfo_height()
+        assert app.ui.winfo_height() >= app._need_height() - 2
+        sc._yview("moveto", "1.0")
+        app.tk.update()
+        assert sc.canvas.yview()[1] == pytest.approx(1.0)
+        # ホイール: 表（Treeview）の上ではメイン画面を動かさない。ほかの場所の上では動かす
+        sc._yview("moveto", "0")
+        app.tk.update()
+        ev = tkinter.Event()
+        ev.num, ev.delta, ev.widget = 5, 0, app.tree
+        sc._wheel(ev)
+        assert sc.canvas.yview()[0] == 0
+        ev.widget = app._top
+        sc._wheel(ev)
+        app.tk.update()
+        assert sc.canvas.yview()[0] > 0
+        # 倍率を上げる → 操作ボタンが仕切りの下に隠れない（仕切りを下げる）
+        app.zoom.set(150, save=False)
+        settle()
+        app._fit_top()
+        settle()
+        assert app.vpane.sashpos(0) >= app._top.winfo_reqheight()
+        # 実行中ログに切り替えると窓に合わせる（文字欄が自分でスクロールする）
+        app.live.show(True)
+        settle()
+        assert not sc.shown
+        app.live.show(False)
+        settle()
+        assert sc.shown
+        # 設定で切ると出さない（gui.local.toml に残る）
+        app.scroll_var.set(False)
+        app._scrollbar_toggled()
+        settle()
+        assert not sc.shown
+        cfg = tomllib.loads((repo / "config" / "gui.local.toml").read_text(encoding="utf-8"))
+        assert cfg["scrollbar"] is False
+    finally:
+        app.tk.destroy()
