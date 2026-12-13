@@ -140,3 +140,12 @@ interval_sec = 30
 erume_dir = ""
 # 抽出ロイド君のフォルダ。空なら抽出ロイド君の output の1つ上（「設定 → 抽出ロイド君」の場所）
 extractor_dir = ""
+
+[tne]
+# T_N_E（3つのツールの受け渡しフォルダ。stoppred/tne.py）。「設定 → T_N_E」で変える（control.local.toml に入る）。
+# ツールに渡すときは「ツール名in」、取りに行くときは「ツール名out」。T_N_E のフォルダがあるときだけ使う。
+#   取りに行く: T_N_E/抽出ロイド君out（manifest/ があれば collect はここを読む）
+#   置く:       T_N_E/仲良し君out/予想銘柄タイプ<番号>_<名前>/<予想日>/・提供画像/予想画像/<予想日>.png・提供画像/結果画像/<予想日>.png
+enabled = true
+# T_N_E の場所。空ならデスクトップの T_N_E（3つのツールで同じ場所にそろえる）
+root = ""

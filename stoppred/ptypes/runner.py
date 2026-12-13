@@ -415,6 +415,11 @@ def run_types(target_date: date | str, *, root: str | Path, raw_dir: str | Path 
         res.settled = settle(con, hit_rules(cat), flat_band=float(cat["run"]["flat_band"]))
     if write:
         res.written = write_outputs(root, res, out_day, out_root)
+        try:                                   # T_N_E/仲良し君out/予想銘柄タイプ…/<予想日>/（stoppred/tne.py）
+            from stoppred.tne import save_types
+            res.written += save_types(root, res, raw)
+        except Exception as e:  # noqa: BLE001  写せなくても予想タイプの記録は変えない
+            res.notes.append(f"T_N_E に予想タイプのデータを置けなかった: {type(e).__name__}: {e}")
     return res
 
 

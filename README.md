@@ -354,6 +354,31 @@ calibrate は `out/calibrate_*.toml`（更新案）と `out/calibrate_*_compare.
 - 最初に印が付いている項目・形式・書き出し先は `config/export.toml`。画面で選んだものは `config/export.local.toml`（この PC だけ。git に入れない）に残り、次に開いたときもそのまま。
 - コマンドなら `python -m stoppred export --date 2026-12-08 --list`（項目の一覧）、`--items prediction,features --format csv`（項目別）、`--all --format xlsx,csv`（一括）。
 
+### T_N_E（3つのツールの受け渡しフォルダ）
+
+デスクトップの `T_N_E` に、ツールごとに「ツール名in」「ツール名out」を置く（2026-12-13 の決まり）。
+ツールに渡すときは「ツール名in」、取りに行くときは「ツール名out」。**T_N_E のフォルダがあるときだけ**使い、無ければ今までどおり。
+
+```
+T_N_E/
+  抽出ロイド君out/                       ← 取りに行く（manifest/ があれば collect はここを抽出ロイド君の出力として読む）
+    Raw/2026-12-13原本/  Raw/2026-12-13加工/  manifest/
+  仲良し君in/
+  仲良し君out/
+    予想銘柄タイプ1_翌日ストップ高・安（現行 v4）/2026-12-14/   予想.csv・予想.json・使用データ.json・使用データ/
+    …（短期 1〜16・長期 L1〜L11 の 27 フォルダ）
+    提供画像/予想画像/2026-12-14.png     ← 予想の提供スペース画像（erume が取りに来る）
+    提供画像/結果画像/2026-12-14.png     ← 答え合わせの画像
+```
+
+- 画像は stop_next_day 以外のパターンだと `2026-12-14_hold_1week.png`、上昇と下落を別々にすると `_上昇` / `_下落` が付く。
+- 使用データは、そのタイプが要る入力（config/predict_types.toml の needs → config/sources.toml のパターン）を
+  data/raw/<予想日>/ から写したもの。1つのパターンで 200 ファイルを超えるもの（JPX株価_<コード>.json など）は写さず、
+  場所だけを 使用データ.json に残す。同じドライブならハードリンク。
+- **セット**：メイン画面「設定 → T_N_E」の「セット」か `python -m stoppred tne setup`。T_N_E が無ければ作り、あれば足りないフォルダだけを作る。
+- **場所を変える**：「設定 → T_N_E」の「T_N_E の場所」（config/control.local.toml の `[tne] root`）。空ならデスクトップの T_N_E。
+- 今の状態は `python -m stoppred tne status`。
+
 ## 4. 主なオプション
 
 - `--raw <フォルダ>`: 入力フォルダを直接指定する。

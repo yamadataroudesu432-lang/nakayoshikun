@@ -765,9 +765,60 @@ class SettingsWindow:
             self.q.put(("links", text))
         threading.Thread(target=work, daemon=True).start()
 
+    # ---- タブ: T_N_E（3つのツールの受け渡しフォルダ。stoppred/tne.py）-----------------
+    def _tab_tne(self) -> None:
+        f = ttk.Frame(self.nb, padding=10)
+        self.nb.add(f, text="T_N_E")
+        ttk.Label(f, text="デスクトップの T_N_E に、ツールごとに「ツール名in」「ツール名out」を置きます。"
+                          "ツールに渡すときは「ツール名in」、取りに行くときは「ツール名out」です。\n"
+                          "・取りに行く: T_N_E/抽出ロイド君out（取得記録 manifest があれば、ここから予想のデータを集める）\n"
+                          "・置く: T_N_E/仲良し君out/予想銘柄タイプ<番号>_<名前>/<予想日>/（そのタイプの予想と使ったデータ）\n"
+                          "　　　 T_N_E/仲良し君out/提供画像/予想画像/<予想日>.png・提供画像/結果画像/<予想日>.png\n"
+                          "T_N_E のフォルダが無いときは何もしません（今までどおり）。",
+                  foreground=DIM, wraplength=800, justify="left").grid(row=0, column=0, columnspan=4, sticky="w")
+        self.tne_on = tk.BooleanVar()
+        self.tne_path = tk.StringVar()
+        ttk.Checkbutton(f, text="T_N_E を使う（フォルダがあるとき）", variable=self.tne_on).grid(
+            row=1, column=0, columnspan=4, sticky="w", pady=(10, 0))
+        ttk.Label(f, text="T_N_E の場所:").grid(row=2, column=0, sticky="w", pady=(10, 0))
+        ttk.Entry(f, textvariable=self.tne_path).grid(row=2, column=1, columnspan=2, sticky="ew", pady=(10, 0), padx=4)
+        ttk.Button(f, text="参照…", command=lambda: self._lk_browse(self.tne_path)).grid(
+            row=2, column=3, sticky="e", pady=(10, 0))
+        ttk.Label(f, text="空ならデスクトップの T_N_E。T_N_E を別の場所にしたいときだけ書く（3つのツールで同じ場所にそろえる）",
+                  foreground=DIM, wraplength=600).grid(row=3, column=1, columnspan=3, sticky="w", padx=4)
+        ttk.Button(f, text="セット（T_N_E と 仲良し君in・仲良し君out のフォルダを作る）", command=self._tne_setup).grid(
+            row=4, column=0, columnspan=4, sticky="w", pady=(12, 4))
+        self.tne_note = ttk.Label(f, text="", foreground=DIM, wraplength=800, justify="left")
+        self.tne_note.grid(row=5, column=0, columnspan=4, sticky="w")
+        f.columnconfigure(2, weight=1)
+        self.loaders.append(self._load_tne)
+        self.savers.append(self._save_tne)
+
+    def _load_tne(self) -> None:
+        tc = self.ctl.get("tne") or {}
+        v = tc.get("enabled", True)
+        self.tne_on.set(not (v is False or str(v).lower() in ("false", "0", "no", "off")))
+        self.tne_path.set(str(tc.get("root", "") or ""))
+
+    def _save_tne(self) -> bool:
+        C.save_control(self.root_dir, {"tne": {"enabled": self.tne_on.get(), "root": self.tne_path.get().strip()}})
+        return True
+
+    def _tne_setup(self) -> None:
+        from stoppred import tne as T
+        if not self._save_tne():
+            return
+        try:
+            res = T.setup(self.root_dir)
+        except OSError as e:
+            messagebox.showerror("仲良し君", f"フォルダを作れませんでした: {e}", parent=self.win)
+            return
+        made = "\n".join(f"・{d}" for d in res["made"]) or "作るフォルダはありませんでした（全部そろっています）"
+        self.tne_note.configure(text=f"T_N_E: {res['root']}（{'もともとあった' if res['root_existed'] else '新しく作った'}）\n{made}")
+
     TABS: list[Callable[["SettingsWindow"], None]] = [_tab_extractor, _tab_trigger, _tab_options, _tab_count,
                                                        _tab_image,
-                                                       _tab_image_style, _tab_factcheck, _tab_links]
+                                                       _tab_image_style, _tab_factcheck, _tab_links, _tab_tne]
 
     # ---- 読み書き ----------------------------------------------------------
     def load(self) -> None:
