@@ -13,7 +13,7 @@
 | 項目 | 状況 |
 |---|---|
 | main の最新 | `91c86e6`（2026-12-13 19:48 JST、PR #66 のマージ。#62・#64 を含む） |
-| CI | main `4969cd2` で Python 3.11・3.13 とも success（GitHub Actions、Linux）。main `91c86e6` を取り込んだ PR #65 の CI も見る |
+| CI | main `4969cd2` で Python 3.11・3.13 とも success（GitHub Actions、Linux）。main `91c86e6` を取り込んだ PR #65（`47010a9`）でも両方 success |
 | 開いている PR | #65（この資料）だけ（2026-12-13 20 時台） |
 | 作業中（別の作業） | 見つけた問題（[KNOWN_ISSUES.md](KNOWN_ISSUES.md)）の修正を別の作業で進める（2026-12-13 に決まった）。直ったら [TODO.md](TODO.md) TD-10〜TD-16 のとおり資料を直す |
 | 配布物 | `nakayoshikun_latest_20261213.zip`（main `4969cd2` と同じ中身。今の main より古い） |

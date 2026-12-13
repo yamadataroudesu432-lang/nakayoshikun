@@ -134,7 +134,7 @@ PR #66 で日付フォルダの取り込み（#62）・実行中ログ（#62）�
 |---|---|---|---|
 | T-04 | 環境B で全テスト（1回目） | **FAIL**（落ちた） | 41% を過ぎた所で `Fatal Python error: Segmentation fault`（終了コード 139）。tests/test_links.py の画面のテストの途中で、別スレッドから tkinter を呼んだ所（KI-18）。test_links.py だけを3回流すと3回とも通った |
 | T-05 | 環境B で全テスト（2回目） | **FAIL**（1件） | 524 passed・1 skipped・1 failed。失敗は T-02 と同じ test_zoom（KI-02）。新しいテスト test_tne・test_dayfolders・test_livelog は通った |
-| T-06 | GitHub Actions（main `91c86e6`） | 未確認 | この資料の PR #65 の CI で、main を取り込んだ状態の結果を見る（9章） |
+| T-06 | GitHub Actions（main `91c86e6` を取り込んだ PR #65、コミット `47010a9`） | PASS（記録の確認） | `pytest (3.11)`・`pytest (3.13)` とも success |
 | R-29 | `tne`（T_N_E が無いとき） | PASS | 場所（HOME/Desktop/T_N_E）と「まだ無い」を表示。何も作らない |
 | R-30 | `tne setup` を2回 | PASS | 1回目: T_N_E の中に in/out 6つ・抽出ロイド君out/Raw・提供画像・予想銘柄タイプ 27 個などを作った。2回目: 「もうあった 38 個・何も変えていない」（何度流しても同じ） |
 | R-31 | `daycheck --date 2026-12-07` | PASS | 終了コード 1。前日/当日の日付フォルダ・ファイルの有無と、足りない入力（pts_day・tdnet）のファイル名を表示（抽出ロイド君が無い環境なので「足りない」が正しい） |
@@ -153,4 +153,4 @@ PR #66 で日付フォルダの取り込み（#62）・実行中ログ（#62）�
 | C-11 | コマンドの一覧が `__main__.py` の 30 コマンド（daycheck・tne が増えた）と一致するか | PASS |
 | C-12 | `git diff origin/main --stat` で、変わったのが docs/ の30本と README.md の1行だけか | PASS |
 | C-13 | 相対リンク・パスの再検査（C-01・C-02 と同じ方法） | PASS（KI-17 の1件は前と同じ） |
-| C-14 | PR #65 の CI（main を取り込んだあと） | CI の結果を PR #65 で確認（PROJECT_STATUS に記録） |
+| C-14 | PR #65 の CI（main を取り込んだあと） | PASS（T-06） |
