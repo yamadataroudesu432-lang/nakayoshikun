@@ -61,7 +61,7 @@
 | 機能 | 状態 | 入口 | 主なコード | 動作確認 |
 |---|---|---|---|---|
 | predict.json / predict.xlsx（7シート）/ run.log / status.json / _DONE | 実装済み | predict | writers/ | R-08 |
-| 提供スペースの画像（PNG。まとめて／別々／片方） | 実装済み（予想のたびの自動書き出しは既定オフ） | 結果「画像を書き出す」・`image` | imaging.py | R-10 |
+| 提供スペースの画像（PNG。まとめて／別々／片方） | 実装済み（予想のたびの自動書き出しは既定オフ。ただし T_N_E があれば翌日ストップの画像だけは毎回書いて T_N_E に置く＝`[tne] auto_images`、2026-12-13） | 結果「画像を書き出す」・`image` | imaging.py | R-10 |
 | 画像の列を選ぶ・画像の文字と色 | 実装済み | 設定 → 画像の列 / 画像の文字と色 | control.py・imaging.py | 自動テストのみ |
 | 提供スペースのシート編集（文字・行・列、選んだ範囲を画像に） | 実装済み（手直しは image_edits.json に別保存） | 画面のタブ「提供スペース」 | sheet.py | 自動テストのみ |
 | 予想データのダウンロード（項目別・一括、Excel/CSV） | 実装済み | 「予想データのダウンロード…」・`export` | export.py | R-10 |
@@ -75,10 +75,10 @@
 |---|---|---|---|---|
 | 自動読み込み（watch、level 1 分析 / 2 予想 / 3 erume） | 実装済み（level 2 が既定） | `watch`・ログオン時のタスク | watch.py | R-02・R-24（--once） |
 | 予想のトリガー（ファイル・ボタン・時刻） | 実装済み（時刻は既定オフ） | 設定 → トリガー | control.py・watch.py | 自動テストのみ |
-| 分析の中断・いらないデータの削除 | 実装済み | オプションボタン・`stop`・`cleanup` | control.py・cleanup.py | R-17（cleanup の一覧のみ） |
+| 分析の中断・いらないデータの削除（SQLite の古い日も。`store_keep_days`、既定は消さない） | 実装済み | オプションボタン・`stop`・`cleanup` | control.py・cleanup.py・core/store.py | R-17（cleanup の一覧のみ）・R-29（SQLite の整理） |
 | 毎日の自動実行（平日 6:00 予想・19:00 答え合わせ・土曜 9:00 較正） | 実装済み | setup が登録・scripts/ | tools/setup_env.py・scripts/ | BLOCKED（タスク スケジューラ） |
 | 一括セットアップ（setup.bat） | 実装済み | setup.bat / setup.sh | tools/setup_env.py | R-25（Linux・--no-schedule） |
-| 一括起動・一括終了・稼働チェック | 実装済み | start_all / stop_all / health_check.bat | tools/launcher.py | R-01〜R-05・R-27（Linux） |
+| 一括起動・一括終了・稼働チェック（画面はどこから開いても1つだけ・stop_all で閉じる） | 実装済み | start_all / stop_all / health_check.bat | tools/launcher.py・gui/app.py | R-01〜R-05・R-27・R-28（Linux） |
 | デスクトップの「仲良し君」ショートカット | 実装済み（Windows だけ） | setup・ツールメニュー | tools/setup_env.py | BLOCKED |
 | 運用チェック（doctor） | 実装済み | `doctor`・保守「運用チェック」 | tools/doctor.py | R-13 |
 | エラーコードの一覧（終了コード・E01〜E21・D-・B-） | 実装済み | `codes`・タブ「エラーコード」 | errorcodes.py | R-13 |

@@ -15,7 +15,7 @@
 | start_all.bat で「まだ初期設定がされていません（.venv がありません）」 | setup.bat を流していない | setup.bat をダブルクリック | logs/launcher.log |
 | メイン画面が開かない | tkinter が無い、ほか | main.bat が原因を表示。tkinter が無ければ python.org の Python を「tcl/tk and IDLE」付きで入れ直し、.venv を消して setup.bat | out/gui_error.log・logs/gui.out.log |
 | 起動して4秒以内に落ちた | Python のエラー | start_all が `logs/<名前>.out.log` の最後を表示する | logs/watch.out.log・logs/gui.out.log |
-| 画面が2つ開く／一括終了しても画面が残る | main.bat・デスクトップの「仲良し君」で開いた画面は起動の記録が無い（KI-15） | 開き方を start_all.bat か main.bat のどちらかにそろえる。残った画面は × で閉じる | — |
+| 「メイン画面はもう開いています（PID …）。2つ目は開きません」と出る | もう1つの画面が開いているが、3秒たっても前に出てこない（固まっている・別の画面の裏で最小化できない、など） | 開いている画面を探す。見つからなければ stop_all.bat で閉じてから開き直す（2026-12-13 から、どこから開いても画面は1つだけ。KI-15） | logs/run/gui.json（開いている画面の PID） |
 | デスクトップの「仲良し君」ができない | PowerShell の制限など | setup の表示の原因と対処を見る。ツール → デスクトップにメイン画面のショートカットを作る でやり直せる | logs/launcher.log |
 | 「ドラッグ＆ドロップできない」 | tkinterdnd2 が無い | setup.bat をもう一度（無いときだけ入れる）。クリックで選ぶ形でも使える | — |
 

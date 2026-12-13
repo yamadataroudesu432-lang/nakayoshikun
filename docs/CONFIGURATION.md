@@ -63,9 +63,10 @@
 | `[force]` | notify=false |
 | `[extract]` | mode=""・collect_after=true |
 | `[urls]` | timeout_sec=8・workers=4 |
-| `[cleanup]` | raw_keep_days=60・out_keep_days=0・errors_keep_days=30・temp_files=true・log_max_mb=5 |
+| `[cleanup]` | raw_keep_days=60・out_keep_days=0・errors_keep_days=30・store_keep_days=0（SQLite の古い日。0＝消さない、2026-12-13 追加）・temp_files=true・log_max_mb=5 |
 | `[count]` | up=10・down=10（0〜10） |
 | `[image]` | predict_columns=[code,name,base]・judge_columns=[code,name,base,mark,return,remark]・split="both"・auto=false・width=1400・フォント指定（空＝既定） |
+| `[tne]` | enabled=true・root=""（空＝デスクトップの T_N_E）・read_raw=true・read_in=true・save_types=true・save_images=true・auto_images=true（2026-12-13 追加。T_N_E があれば、[image] auto が false でも予想・答え合わせのたびに翌日ストップの画像を書いて T_N_E に置く。設定 → 保存先（T_N_E）で切れる） |
 | `[image_style]` | 既定は空（＝仕様どおり）。head・date・direction・body ごとに `_font`・`_size`・`_bg`・`_fg`、`direction_bg_up`・`direction_bg_down`（画面の「画像の文字と色」で変えたものだけ control.local.toml に入る） |
 | `[factcheck]` | auto=true・gate=false・cross_check=true |
 | `[monitor]` | enabled=true・events_max_kb=1024 |

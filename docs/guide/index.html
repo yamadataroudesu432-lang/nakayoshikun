@@ -604,6 +604,18 @@ pre{background:var(--well);padding:10px 14px;border-radius:8px;overflow:auto;fon
   <div class="warn"><b>書き換えるときの注意</b>「<code>=</code>」の左側の名前や <code>[ ]</code> の行は消さないでください。文字は <code>"</code> で囲み、数字と true / false はそのまま書きます。保存はメモ帳の「上書き保存」で大丈夫です。</div>
 </section>
 
+<section id="fixes-1213" data-title="画面は1つだけ・データベースの整理・erume 用の画像を自動で書く" data-new>
+  <h2>画面は1つだけ・データベースの整理・erume 用の画像を自動で書く</h2>
+  <h3>メイン画面はいつも1つ</h3>
+  <p>デスクトップの「仲良し君」・<code>main.bat</code>・<code>start_all.bat</code> のどれから開いても、メイン画面は1つだけです。もう開いているときにもう一度開こうとすると、開いている画面が前に出てきます。<code>stop_all.bat</code> は、どこから開いた画面でも閉じます。</p>
+  <p>「メイン画面はもう開いています」と出て画面が見当たらないときは、<code>stop_all.bat</code> をダブルクリックしてから開き直してください。</p>
+  <h3>データベース（SQLite）の古い日を消す</h3>
+  <p><b class="menu">設定</b> → <b>オプション</b> の「データベース（SQLite）に残す日数」を 1 以上にすると、<b class="btn">いらないデータの削除</b> のときに、その日数より前の日のデータをデータベースから消して、ファイルを小さくし直します。最初は <b>0（消さない）</b> です。押すと先に消すものの一覧が出るので、確かめてから消せます。</p>
+  <div class="note"><b>注意</b>入力（data/raw）を残す日数より短くすると、消えた日の入力はデータベースからも戻せなくなります。</div>
+  <h3>erume 用の画像を自動で書く</h3>
+  <p>デスクトップに <code>T_N_E</code> があると、<b class="btn">画像を書き出す</b> を押さなくても、予想・答え合わせのたびに翌日ストップの画像を書いて <code>T_N_E\仲良し君out\提供画像</code> に置きます（erume が朝に読むため）。ほかのパターンの画像は今までどおり押したときだけです。止めたいときは <b class="menu">設定</b> → <b>保存先（T_N_E）</b> の「自動で書く」の印を外します。<code>T_N_E</code> が無い PC では何も変わりません。</p>
+</section>
+
 <section id="trouble" data-title="困ったとき">
   <h2>困ったとき</h2>
   <h3>✗ の横の数字（終了コード）の意味</h3>

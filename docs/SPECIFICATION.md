@@ -91,7 +91,8 @@
 - 起動の順: 確認 → watch → gui。止める順: gui → watch。
 - 起動の記録 `logs/run/<名前>.json`（PID と作成時刻）。同じ PID でも作成時刻が違えば別物として触らない。
 - 終了: `out/monitor/quit_<名前>.request` で頼む → 15 秒で閉じなければ本体と子だけを強制終了（Windows は `taskkill /PID … /T /F`）→ 残りを確認。ポート番号やプロセス名だけでは止めない。
-- 記録の無い watch は `out/monitor/watch.json` の PID を、コマンドラインに stoppred と watch があるときだけ相手にする。記録の無い gui は相手にしない（KI-15）。
+- 記録の無い watch は `out/monitor/watch.json` の PID を、コマンドラインに stoppred と watch があるときだけ相手にする。
+- gui は、どこから開いても（main.bat・デスクトップの「仲良し君」・start_all・main.sh）自分で `logs/run/gui.lock` を持ち、`logs/run/gui.json` を書く（一括起動が親の PID で書いた記録はそのまま使う。Windows の .venv の python は本物の Python を子として起動するため）。2つ目は開かず `out/monitor/raise_gui.request` で開いている方を前に出す。閉じたら自分の記録を消す（2026-12-13、KI-15）。
 
 ## 10. 実装されていない・仕様が決まっていないもの
 

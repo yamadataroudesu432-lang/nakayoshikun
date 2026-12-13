@@ -2,7 +2,9 @@
 import pytest
 
 from conftest import ROOT
-from stoppred.gui.livelog import Translator, tag_of
+
+pytest.importorskip("tkinter")                       # stoppred.gui.livelog は tkinter を読む。無い Python では飛ばす（KI-01）
+from stoppred.gui.livelog import Translator, tag_of  # noqa: E402
 
 
 def _can_open_window() -> bool:

@@ -38,6 +38,7 @@
 | `setup.sh` | macOS/Linux 初回セットアップ | Python探索→.venv→pip（毎回 pip を最新化・-e .[dev] を入れ直す）→ setup | setup_env.py | LF。setup.bat と違い無条件に pip を上げる（KNOWN_ISSUES.md KI-03） | 実装済み |
 | `start_all.bat` | Windows 一括起動 | python -m stoppred.tools.launcher start（確認→watch→gui） | launcher.py・logs/ | UTF-8・CRLF | 実装済み |
 | `stop_all.bat` | Windows 一括終了 | python -m stoppred.tools.launcher stop（gui→watch の順に終了依頼→15秒後に本体と子だけ強制） | launcher.py・logs/run/*.json・out/monitor/ | UTF-8・CRLF | 実装済み |
+| `logs/run/gui.lock`（実行時にできる） | メイン画面の二重起動を防ぐロック（開いている間だけ画面が持つ。中身は空） | stoppred.gui.app の run → launcher.register_self | logs/run/gui.json | — | 2026-12-13 追加 |
 
 ## scripts/（毎日の自動実行）
 
