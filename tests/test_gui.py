@@ -370,7 +370,7 @@ def test_app_opens_and_shows_state(repo):
         vals = app.miss_tv.item("pts_night", "values")
         assert any(str(v).startswith("https://www.japannext.co.jp/") for v in vals)
         assert "取得元" in app.miss_detail.get("1.0", "end")
-        assert len(app.tab_help) == len(app.nb.tabs())
+        assert len(app.dock.key) == len(app.nb.tabs())
         app.allow_var.set(False)
         app._allow_changed()
         assert "代用すれば" in app.lv_conf.cget("text")
@@ -446,3 +446,81 @@ def test_icon_files_are_valid():
     import tomllib
     pp = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     assert "*.ico" in pp["tool"]["setuptools"]["package-data"]["stoppred.gui"]
+
+
+@pytest.mark.skipif(not _can_open_window(), reason="tkinter か画面（DISPLAY）が無い")
+def test_monitor_tabs_detach_resize_and_drop(repo, tmp_path):
+    """下の欄: 仕切りで高さを変える・タブを別の窓にして戻す・配置を残して次に戻す。左下の受け口・エラーコードのタブ。"""
+    import tomllib
+    import types
+    from stoppred.gui.app import App
+    app = App(repo, "2026-12-10")
+    try:
+        app.tk.update()
+        app._restore_layout()
+        app.tk.update()
+        dock = app.dock
+        assert "tab.codes" in dock.frames and "tab.log" in dock.frames
+        dock.set_sash(80)
+        app.tk.update()
+        assert dock.sash() == 80
+        # 別の窓に切り離す → 前に出す → 戻す（元の並びの場所に）
+        before = list(app.nb.tabs())
+        assert dock.detach(app.tab_log, geom="600x300+40+40")
+        app.tk.update()
+        assert str(app.tab_log) not in app.nb.tabs() and app.tab_log.winfo_ismapped()
+        dock.show(app.tab_log)
+        app.append_log("切り離した窓にも書ける")
+        assert "切り離した窓" in app.log.get("1.0", "end")
+        st = dock.state()
+        assert st["detached_tabs"][0].startswith("tab.log|") and st["monitor_sash"] == 80
+        dock.dock(app.tab_log)
+        app.tk.update()
+        assert list(app.nb.tabs()) == before
+        # ダブルクリックで切り離し、オフにすると全部戻る
+        dock._double(types.SimpleNamespace(x=-1, y=-1, x_root=0, y_root=0))     # 見出しの外は何もしない
+        dock.detach(app.tab_images)
+        app.detach_var.set(False)
+        app._detach_toggled()
+        assert not dock.out and not dock.can_detach
+        # 閉じたときに残し、次に開いたときに戻す
+        app.detach_var.set(True)
+        app._detach_toggled()
+        dock.detach(app.tab_codes, geom="700x320+60+60")
+        app._save_layout()
+        with open(repo / "config" / "gui.local.toml", "rb") as f:
+            saved = tomllib.load(f)
+        assert saved["monitor_sash"] == 80 and saved["detached_tabs"][0].startswith("tab.codes|")
+        assert saved["window_geometry"]
+        # エラーコードのタブ（ヘルプ → 終了コードの意味）
+        app.show_exit_codes()
+        assert len(app.codes_tv.get_children()) == 6
+        app.codes_q.set("E02")
+        assert app.codes_tv.get_children() == ("入力の想定エラー|E02",)
+        # 左下の受け口: 落としたファイルを data/raw に入れる（別スレッド）
+        assert app.drop is not None
+        src = tmp_path / "drop"
+        src.mkdir()
+        (src / "x.csv").write_text("a\n1\n", encoding="utf-8")
+        app.drop.take([str(src / "x.csv")])
+        for _ in range(200):
+            app.tk.update()
+            if not app.drop.busy:
+                break
+            __import__("time").sleep(0.02)
+        assert (repo / "data" / "raw" / "2026-12-10" / "x.csv").exists()
+        assert "1 本を入れた" in app.log.get("1.0", "end")
+        app.drop_var.set(False)
+        app._drop_toggled()
+        assert not app.drop.frame.winfo_ismapped()
+    finally:
+        app.tk.destroy()
+    app2 = App(repo, "2026-12-10")
+    try:
+        app2.tk.update()
+        app2._restore_layout()
+        app2.tk.update()
+        assert "tab.codes" in app2.dock.out
+        assert app2.drop is None                                   # 受け口を切ったまま
+    finally:
+        app2.tk.destroy()
