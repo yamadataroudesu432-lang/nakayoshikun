@@ -90,7 +90,7 @@ PK（date, type_id, direction, code）。列: exit_date・exit_px・open_px・re
 
 ## 3. 大きさの目安
 
-今回の試験（12/07 の predict 1回＋setup の合成データ）で 9.2 MB。日付ごとに入れ替えるが、日数分は増えていく。`cleanup`（`config/control.toml [cleanup]`）は data/raw・out・ログなどが対象で、SQLite には触れない（cleanup.py に SQLite の処理が無いことをコードで確かめた）。SQLite の古い日を消す機能は無い（KNOWN_ISSUES KI-16）。
+今回の試験（12/07 の predict 1回＋setup の合成データ）で 9.2 MB。日付ごとに入れ替えるが、日数分は増えていく。2026-12-13 から、いらないデータの削除（`cleanup`・メイン画面のオプションボタン）で SQLite の古い日も消せる。`config/control.toml [cleanup] store_keep_days`（設定 → オプション「データベース（SQLite）に残す日数」）を 1 以上にすると、その日数より前の `files`・`loads`・`t_<表>` の行を消し、`VACUUM` でファイルを小さくし直す（押したときだけ動く）。**既定は 0＝消さない**。`bars`・`ptype_*`（予想タイプの日足と記録）は消さない。data/raw より短くすると、消えた日の入力はデータベースからも戻せなくなる。表の形は変えていない（MIGRATIONS 不要）。
 
 ## 4. CSV の台帳（データベースではないが、記録として残るもの）
 

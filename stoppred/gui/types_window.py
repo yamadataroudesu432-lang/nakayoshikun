@@ -279,15 +279,31 @@ class TypesWindow:
         dest = self.root / "out" / "types" / "export"
         self.note.configure(text="書き出しています…")
 
+        box: list[tuple[bool, str, bool]] = []          # 別スレッドは結果を置くだけ（tkinter は画面のスレッドだけで触る。KI-18）
+
         def work():
             from stoppred import export as ex
             try:
                 res = ex.export(day, ["ptypes_summary", "ptypes_detail", "ptypes_catalog"], ["xlsx", "csv"],
                                 strategy="types", root=self.root, dest=dest, log=lambda s: None)
                 msg = "書き出しました: " + (str(res.written[0]) if res.written else "（書けるものがありません）")
-                self.w.after(0, lambda: (self.note.configure(text=msg),
-                                         self.open_path(dest) if self.open_path and res.written else None))
+                box.append((True, msg, bool(res.written)))
             except Exception as e:  # noqa: BLE001
-                err = f"書き出せませんでした: {type(e).__name__}: {e}"
-                self.w.after(0, lambda: messagebox.showerror("仲良し君", err, parent=self.w))
+                box.append((False, f"書き出せませんでした: {type(e).__name__}: {e}", False))
+
+        def wait():
+            if not box:
+                try:
+                    self.w.after(200, wait)
+                except tk.TclError:                       # 窓が閉じられた
+                    pass
+                return
+            ok, msg, written = box[0]
+            if ok:
+                self.note.configure(text=msg)
+                if self.open_path and written:
+                    self.open_path(dest)
+            else:
+                messagebox.showerror("仲良し君", msg, parent=self.w)
         threading.Thread(target=work, daemon=True).start()
+        self.w.after(200, wait)

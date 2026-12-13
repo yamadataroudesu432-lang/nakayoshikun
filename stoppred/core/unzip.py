@@ -60,8 +60,11 @@ def member_name(info: zipfile.ZipInfo) -> str:
     name = info.filename
     if info.flag_bits & 0x800:
         return name
+    # Windows の Python は名前の中の「\」を「/」に置き換えてから filename に入れる。Shift_JIS の「表」「ソ」「能」などは
+    # 2バイト目が「\」（0x5C）なので、置き換えたあとの名前では読み直せない。置き換える前の orig_filename から読む
+    orig = getattr(info, "orig_filename", None) or name
     try:
-        raw = name.encode("cp437")
+        raw = orig.encode("cp437")
     except UnicodeEncodeError:
         return name
     for enc in ("utf-8", "cp932"):

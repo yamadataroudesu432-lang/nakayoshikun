@@ -2,7 +2,9 @@
 import pytest
 
 from conftest import ROOT
-from stoppred.gui.livelog import Translator, tag_of
+
+pytest.importorskip("tkinter")                       # stoppred.gui.livelog は tkinter を読む。無い Python では飛ばす（KI-01）
+from stoppred.gui.livelog import Translator, tag_of  # noqa: E402
 
 
 def _can_open_window() -> bool:
@@ -61,6 +63,8 @@ def test_live_page_switch_and_job_lines(repo):
         text = lv.text.get("1.0", "end")
         assert "「予想用のデータを取り込む（2026-12-10）」を始めました" in text
         assert "手順 1/1" in text and "エラーで止まりました: 日付が変" in text and "File" not in text
+        app.tk.focus_force()                                            # キーは入力の焦点がある窓に届く（Windows の CI）
+        app.tk.update()
         app.tk.event_generate("<F9>")                                   # F9 でも戻る
         app.tk.update()
         assert app.body.winfo_ismapped() and not lv.page.winfo_ismapped()

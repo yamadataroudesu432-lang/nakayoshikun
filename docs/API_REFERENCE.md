@@ -84,6 +84,7 @@ j = api.judge("2026-12-08")                  # judge.json と同じ形の dict
 | `out/monitor/<出どころ>.json` | gui／watch／cli ごとの今の状態（schema `nakayoshi-monitor/1`）。.tmp に書いてから置き換える |
 | `out/monitor/events.jsonl` | 出来事を1行1つの JSON（大きくなると events.1.jsonl へ。上限は `[monitor] events_max_kb`） |
 | `out/monitor/quit_<名前>.request` | 一括終了の「閉じて」の依頼（launcher が書き、watch・gui が読んで閉じる） |
+| `out/monitor/raise_gui.request` | 2つ目のメイン画面を開こうとしたときの「前に出て」の依頼（2つ目が書き、開いている画面が1秒以内に消して前に出る。3秒消えなければ2つ目が理由を表示。2026-12-13） |
 
 `config/control.toml [monitor] enabled = false` なら何も書かない。
 

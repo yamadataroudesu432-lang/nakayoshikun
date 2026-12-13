@@ -25,7 +25,7 @@
 setup がやること（結果は画面と `out/setup.log` に出る。✗ が無ければ完了）:
 
 1. Python 3.11 以上を探す。Windows で見つからなければ winget で Python 3.12 を入れる。
-2. `.venv`（このフォルダ専用の Python 環境）を作り、`pip install -e ".[dev]"`（pandas・openpyxl・xlrd・pytest）。
+2. `.venv`（このフォルダ専用の Python 環境）を作り、足りないときだけ `pip install -e ".[dev]"`（pandas・openpyxl・xlrd・Pillow・pytest。入っている物はアップグレード・入れ直ししない）。
 3. `data/raw/`・`data/history/`・`out/` を作る。
 4. 休場日カレンダー `config/holidays.csv` に今年と来年を入れる（`python -m stoppred calendar`。下の「休場日カレンダー」）。
 5. 抽出ロイド君の `output` フォルダを探す。`config/collect.toml` の場所（既定は隣の `../extractor-droid-no1/output`）に無ければ、
@@ -120,7 +120,7 @@ setup（1章）が終わったときにも自動で開く。中身は `python -m
 
 届いた zip は展開しないで置けばよい（`stoppred/core/unzip.py`）。日付フォルダの中の zip はそのフォルダへ、`data/raw/2026-12-08.zip`（`12月8日.zip` なども）はその名前のフォルダへ、日付フォルダごとのまとめ zip は中の日付フォルダへ出す。日本語名（cp932・UTF-8）・zip の中の zip（3段まで）を読み、フォルダの外を指す名前・パスワード付き・大きすぎるものは出さずに理由を残す。元の zip は消さず、展開した記録は `.zips.json`（同じ zip は二度展開しない）。コピー中の zip は `settle_sec` 待ってから。
 
-読み込みは細部まで: タブ区切り・UTF-16 の CSV、`.ods`（odfpy があれば）を読み、0 バイトのファイル・どの入力にも当たらないファイル・無視リスト・zip で出せなかったものを `run.log` の入力一覧に1つずつ出す。
+読み込みは細部まで: タブ区切り・UTF-16 の CSV、`.ods`（odfpy があれば。入れるときは `.venv` の `python -m pip install -e ".[ods]"`。既定では入れない）を読み、0 バイトのファイル・どの入力にも当たらないファイル・無視リスト・zip で出せなかったものを `run.log` の入力一覧に1つずつ出す。
 
 ### 読み込んだデータは SQLite にしまう（`python -m stoppred store`）
 

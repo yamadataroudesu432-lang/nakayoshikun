@@ -58,6 +58,8 @@ workers = 4
 raw_keep_days = 60       # data/raw/<日付>/ を何日分残すか（答え合わせ・バックテストに使うので短くしすぎない）
 out_keep_days = 0        # out/<日付>/（予想・答え合わせの記録）。既定は消さない
 errors_keep_days = 30    # out/errors/<日付>/（修復プロンプト）
+store_keep_days = 0      # データベース data/store/nakayoshi.sqlite に残す日数（入力の圧縮コピーと読み取った表）。既定は消さない。
+                         # 消したあとは小さくし直す（VACUUM）。data/raw より短くすると、消えた日の入力は戻せなくなる
 temp_files = true        # 書きかけ（.tmp・.crdownload・.part）と Excel の一時ファイル（~$*.xlsx）
 log_max_mb = 5           # out/*.log がこれより大きければ、後ろの半分だけ残す
 
@@ -86,7 +88,8 @@ judge_columns = ["code", "name", "base", "mark", "return", "remark"]
 # 画像の出し方: "both" 上昇と下落を1枚に / "separate" 上昇と下落を別々の2枚に / "up" 上昇だけ / "down" 下落だけ
 # 「画像を書き出す」で out/<日付>/<パターン>/image_predict(_up|_down).png・image_judge(_up|_down).png に書く
 split = "both"
-# true なら予想・答え合わせのたびに画像を書く（既定は切。ボタンを押したときだけ書けば軽い）
+# true なら予想・答え合わせのたびに全部のパターンの画像を書く（既定は切。ボタンを押したときだけ書けば軽い）
+# 切でも T_N_E があれば翌日ストップの画像だけは書く（erume 用。[tne] auto_images で切れる）
 auto = false
 # 見た目は「提供スペース画像の作り方」の仕様どおり（列の幅・行の高さ・色・文字の大きさは決まっている）。
 #   予想 5列 1,934×1,482 / 的中記録 7列（備考なし）2,414×1,482 / 8列（備考と注釈あり）3,354×1,638
@@ -160,3 +163,6 @@ read_in = true
 save_types = true
 # 提供画像を書いたら 仲良し君out/提供画像/予想画像・結果画像/<予想日>.png（erume が読む）と <予想日>_<予想の時刻>.png にも置く
 save_images = true
+# [image] auto が false でも、予想・答え合わせのたびに翌日ストップ（stop_next_day）の画像を書いて上の場所に置く
+# （erume が朝に <予想日>.png を読むため）。T_N_E のフォルダが無い PC では書かない。ほかのパターンは書かない（軽い）
+auto_images = true

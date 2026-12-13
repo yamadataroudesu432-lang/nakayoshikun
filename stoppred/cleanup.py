@@ -7,6 +7,8 @@
   - data/raw/<日付>/   raw_keep_days 日より前（答え合わせ・バックテストに使うので既定 60 日残す）
   - out/<日付>/        out_keep_days 日より前（予想・答え合わせの記録。既定 0＝消さない）
   - out/errors/<日付>/ errors_keep_days 日より前（修復プロンプト）
+  - データベース data/store/nakayoshi.sqlite の古い日 store_keep_days 日より前（入力の圧縮コピーと読み取った表。
+    既定 0＝消さない。消したあと VACUUM で小さくし直す）
   - 書きかけ・一時ファイル（.tmp・.crdownload・.part・~$*.xlsx）。今まさに書いている物を消さないよう、10 分より前のものだけ
   - out/*.log が log_max_mb より大きければ、後ろの半分だけ残す
 
@@ -16,6 +18,7 @@ data/history（較正・答え合わせの履歴）・config・抽出ロイド�
 from __future__ import annotations
 
 import shutil
+import sqlite3
 import time
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
@@ -30,9 +33,10 @@ TEMP_MIN_AGE_SEC = 600
 @dataclass
 class Item:
     path: Path
-    kind: str            # raw / out / errors / temp / log
+    kind: str            # raw / out / errors / temp / log / store
     size: int
     why: str
+    before: date | None = None   # store のとき: この日より前を消す
 
 
 @dataclass
@@ -115,6 +119,18 @@ def plan_cleanup(root: str | Path, cfg: dict[str, Any] | None = None, *, today: 
         add(p, "out", f"{d} の予想・答え合わせ（{cfg['out_keep_days']} 日より前）")
     for p, d in _old_dated(root / "out" / "errors", int(cfg.get("errors_keep_days", 0) or 0), today, 1):
         add(p, "errors", f"{d} の修復プロンプト（{cfg['errors_keep_days']} 日より前）")
+    sk = int(cfg.get("store_keep_days", 0) or 0)
+    if sk > 0:
+        try:
+            from stoppred.core.store import db_path, old_dates
+            before = today - timedelta(days=sk)
+            days, size = old_dates(root, before)
+            if days:
+                plan.items.append(Item(db_path(root), "store", size,
+                                       f"データベースの {days[0]}〜{days[-1]} の {len(days)} 日分（{sk} 日より前）",
+                                       before))
+        except Exception:  # noqa: BLE001  データベースが読めないときは触らない
+            pass
     if cfg.get("temp_files", True):
         now = time.time()
         for base in (root / "data" / "raw", root / "out"):
@@ -163,12 +179,17 @@ def run_cleanup(root: str | Path, plan: Plan) -> tuple[int, list[str]]:
         try:
             if i.kind == "log":
                 _trim_log(i.path)
+            elif i.kind == "store":
+                from stoppred.core.store import prune
+                n, freed = prune(root, i.before)
+                lines.append(f"✓ データベースから {n} 日分を消し、{_human(freed)} 小さくした: {i.path}")
+                continue
             elif i.path.is_dir():
                 shutil.rmtree(i.path)
             elif i.path.exists():
                 i.path.unlink()
             lines.append(f"✓ 消した: {i.path}")
-        except OSError as e:
+        except (OSError, sqlite3.Error) as e:
             failed += 1
             lines.append(f"✗ 消せなかった: {i.path}（{e}。開いているアプリを閉じてからもう一度）")
     lines.append(f"{len(plan.items) - failed} 件・約 {_human(plan.size)} を空けました。" if plan.items else "消すものはありません。")

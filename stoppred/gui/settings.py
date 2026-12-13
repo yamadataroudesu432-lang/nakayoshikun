@@ -262,6 +262,7 @@ class SettingsWindow:
         for i, (k, label) in enumerate((("raw_keep_days", "入力（data/raw）を残す日数"),
                                         ("out_keep_days", "予想・答え合わせ（out）を残す日数"),
                                         ("errors_keep_days", "修復プロンプト（out/errors）を残す日数"),
+                                        ("store_keep_days", "データベース（SQLite）に残す日数"),
                                         ("log_max_mb", "ログの上限（MB）"))):
             v = tk.StringVar()
             self.cl_vars[k] = v
@@ -269,7 +270,7 @@ class SettingsWindow:
             ttk.Spinbox(f, from_=0, to=3650, textvariable=v, width=7).grid(row=r + 3 + i, column=1, sticky="w")
         self.cl_temp = tk.BooleanVar()
         ttk.Checkbutton(f, text="書きかけ・一時ファイル（.tmp・.crdownload・~$*.xlsx）も消す", variable=self.cl_temp).grid(
-            row=r + 7, column=0, columnspan=4, sticky="w", padx=(22, 0))
+            row=r + 8, column=0, columnspan=4, sticky="w", padx=(22, 0))
         self.loaders.append(self._load_options)
         self.savers.append(self._save_options)
 
@@ -794,6 +795,7 @@ class SettingsWindow:
         self.tn_in = tk.BooleanVar()
         self.tn_types = tk.BooleanVar()
         self.tn_imgs = tk.BooleanVar()
+        self.tn_auto = tk.BooleanVar()
         ttk.Checkbutton(f, text="T_N_E を使う（外すと読みも書きもしない）", variable=self.tn_on).grid(
             row=1, column=0, columnspan=4, sticky="w", pady=(10, 0))
         ttk.Label(f, text="T_N_E の場所:").grid(row=2, column=0, sticky="w", pady=(8, 0))
@@ -808,14 +810,15 @@ class SettingsWindow:
                 (self.tn_raw, "取りに行く: 抽出ロイド君out/Raw/<日付>原本（抽出したまま）・<日付>加工（output の Excel）"),
                 (self.tn_in, "取りに行く: 仲良し君in の日付フォルダ（ほかのツールが仲良し君に送ったデータ）"),
                 (self.tn_types, "保存する: 仲良し君out/予想銘柄タイプ<番号>_<名前>/<予想日>/ に予想タイプ別の予想・使った値・使ったデータ"),
-                (self.tn_imgs, "保存する: 仲良し君out/提供画像/予想画像・結果画像/<予想日>.png（erume が読む）と <予想日>_<予想の時刻>.png")), start=4):
+                (self.tn_imgs, "保存する: 仲良し君out/提供画像/予想画像・結果画像/<予想日>.png（erume が読む）と <予想日>_<予想の時刻>.png"),
+                (self.tn_auto, "自動で書く: 「画像を書き出す」を押さなくても、予想・答え合わせのたびに翌日ストップの画像を書いて置く（erume が朝に読む。T_N_E が無い PC では書かない）")), start=4):
             ttk.Checkbutton(f, text=text, variable=var).grid(row=row, column=0, columnspan=4, sticky="w", pady=(4, 0))
         ttk.Label(f, text="取りに行くのは前日（前営業日）と当日の日付のフォルダだけです（日付は 2026-12-13 の形。"
                           "ほかの書き方も読みます）。抽出ロイド君の保存先そのものは抽出ロイド君の設定で決まり、"
                           "仲良し君からは変えられません。",
-                  foreground=DIM, wraplength=820).grid(row=8, column=0, columnspan=4, sticky="w", pady=(6, 0))
+                  foreground=DIM, wraplength=820).grid(row=9, column=0, columnspan=4, sticky="w", pady=(6, 0))
         bar = ttk.Frame(f)
-        bar.grid(row=9, column=0, columnspan=4, sticky="w", pady=(10, 4))
+        bar.grid(row=10, column=0, columnspan=4, sticky="w", pady=(10, 4))
         self.tn_btn = ttk.Button(bar, text="セット（保存してから T_N_E と中のフォルダを作る。あるものはそのまま）",
                                  command=self._tn_set)
         self.tn_btn.pack(side="left")
@@ -823,9 +826,9 @@ class SettingsWindow:
         ttk.Button(bar, text="フォルダを開く", command=self._tn_open).pack(side="left")
         self.tn_out = tk.Text(f, height=12, wrap="word", font=self.fonts.get("mono"))
         self.tn_out.configure(state="disabled")
-        self.tn_out.grid(row=10, column=0, columnspan=4, sticky="nsew")
+        self.tn_out.grid(row=11, column=0, columnspan=4, sticky="nsew")
         f.columnconfigure(1, weight=1)
-        f.rowconfigure(10, weight=1)
+        f.rowconfigure(11, weight=1)
         self.loaders.append(self._load_tne)
         self.savers.append(self._save_tne)
 
@@ -850,12 +853,14 @@ class SettingsWindow:
         self.tn_in.set(tc["read_in"])
         self.tn_types.set(tc["save_types"])
         self.tn_imgs.set(tc["save_images"])
+        self.tn_auto.set(tc["auto_images"])
 
     def _save_tne(self) -> bool:
         C.save_control(self.root_dir, {"tne": {"enabled": self.tn_on.get(), "root": self.tn_root.get().strip(),
                                                "read_raw": self.tn_raw.get(), "read_in": self.tn_in.get(),
                                                "save_types": self.tn_types.get(),
-                                               "save_images": self.tn_imgs.get()}})
+                                               "save_images": self.tn_imgs.get(),
+                                               "auto_images": self.tn_auto.get()}})
         return True
 
     def _tn_show(self) -> None:

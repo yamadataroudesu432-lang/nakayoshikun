@@ -279,6 +279,52 @@ def import_all(root: str | Path, *, start: date | None = None, end: date | None 
     return n
 
 
+# ---------------------------------------------------------------------------
+# 古い日の整理（いらないデータの削除 → [cleanup] store_keep_days。既定 0 = 消さない）
+# ---------------------------------------------------------------------------
+def old_dates(root: str | Path, before: date) -> tuple[list[str], int]:
+    """before より前の日付と、その日のファイルの圧縮後の大きさの合計（表の分は含まない目安）。
+    データベースが無ければ ([], 0)。読むだけ（何も変えない）。"""
+    p = db_path(root)
+    if not p.exists():
+        return [], 0
+    b = before.isoformat()
+    with closing(sqlite3.connect(p, timeout=30)) as con:
+        try:
+            days = {r[0] for r in con.execute("SELECT DISTINCT date FROM files WHERE date<?", (b,))}
+            days |= {r[0] for r in con.execute("SELECT DISTINCT date FROM loads WHERE date<?", (b,))}
+            size = con.execute("SELECT COALESCE(SUM(stored_size),0) FROM files WHERE date<?", (b,)).fetchone()[0]
+        except sqlite3.OperationalError:          # 表がまだ無い
+            return [], 0
+    return sorted(days), int(size or 0)
+
+
+def prune(root: str | Path, before: date, *, vacuum: bool = True) -> tuple[int, int]:
+    """before より前の日の入力ファイルと表の行を消す。(消した日数, 小さくなったバイト数)。
+    消したあと VACUUM でファイルを小さくし直す（いらないデータの削除を押したときだけ動くので常駐の重さは無い）。"""
+    p = db_path(root)
+    if not p.exists():
+        return 0, 0
+    days, _ = old_dates(root, before)
+    if not days:
+        return 0, 0
+    size0 = p.stat().st_size
+    b = before.isoformat()
+    with closing(connect(root)) as con:
+        with con:
+            con.execute("DELETE FROM files WHERE date<?", (b,))
+            names = [r[0] for r in con.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 't\\_%' ESCAPE '\\'")]
+            for t in names:
+                con.execute(f'DELETE FROM "{t}" WHERE "_date"<?', (b,))
+            con.execute("DELETE FROM loads WHERE date<?", (b,))
+        if vacuum:
+            con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            con.execute("VACUUM")
+            con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    return len(days), max(0, size0 - p.stat().st_size)
+
+
 def stats(root: str | Path) -> list[str]:
     p = db_path(root)
     if not p.exists():

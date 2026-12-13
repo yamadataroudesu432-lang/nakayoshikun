@@ -30,10 +30,10 @@ setup がやること: Python と `.venv` の用意 → 足りないライブラ
 |---|---|---|
 | 一括起動 | `start_all.bat` をダブルクリック | 起動前の確認 → 自動読み込み（watch）→ メイン画面（gui）の順。動いているものは起動しない |
 | 自動読み込みだけ起動 | `start_all.bat --only watch`（コマンド プロンプトから） | |
-| メイン画面だけ起動 | `start_all.bat --only gui`、またはデスクトップの「仲良し君」・`main.bat` | 注意: main.bat・デスクトップの「仲良し君」で開いた画面は起動の記録が付かないので、start_all.bat はもう1つ開き、stop_all.bat では止まらない（KI-15）。どちらかの開き方にそろえる |
+| メイン画面だけ起動 | `start_all.bat --only gui`、またはデスクトップの「仲良し君」・`main.bat` | どこから開いても同じ記録（`logs/run/gui.json`）が付くので、start_all.bat は2つ目を開かず、stop_all.bat で閉じられる。もう開いているときに開こうとすると、開いている画面が前に出る（2026-12-13 に KI-15 を直した） |
 | 一括終了 | `stop_all.bat` をダブルクリック | メイン画面 → 自動読み込み の順に「閉じて」と頼み、15 秒で閉じなければその本体と子だけを止める。残っていないか確かめる |
 | 1つだけ終了 | `stop_all.bat --only watch` ／ `--only gui` | |
-| 様子を見る | `health_check.bat`（詳しくは `health_check.bat --full`） | 何も起動・終了しない（足りないフォルダは作る。KI-06） |
+| 様子を見る | `health_check.bat`（詳しくは `health_check.bat --full`） | 何も起動・終了しない（足りない out・logs・data/raw のフォルダだけは作る） |
 | メイン画面を閉じる | 窓の × か ファイル → 閉じる | |
 
 - 起動の順番: 自動読み込み → メイン画面（止めるのは逆の順）。

@@ -15,7 +15,7 @@
 | start_all.bat で「まだ初期設定がされていません（.venv がありません）」 | setup.bat を流していない | setup.bat をダブルクリック | logs/launcher.log |
 | メイン画面が開かない | tkinter が無い、ほか | main.bat が原因を表示。tkinter が無ければ python.org の Python を「tcl/tk and IDLE」付きで入れ直し、.venv を消して setup.bat | out/gui_error.log・logs/gui.out.log |
 | 起動して4秒以内に落ちた | Python のエラー | start_all が `logs/<名前>.out.log` の最後を表示する | logs/watch.out.log・logs/gui.out.log |
-| 画面が2つ開く／一括終了しても画面が残る | main.bat・デスクトップの「仲良し君」で開いた画面は起動の記録が無い（KI-15） | 開き方を start_all.bat か main.bat のどちらかにそろえる。残った画面は × で閉じる | — |
+| 「メイン画面はもう開いています（PID …）。2つ目は開きません」と出る | もう1つの画面が開いているが、3秒たっても前に出てこない（固まっている・別の画面の裏で最小化できない、など） | 開いている画面を探す。見つからなければ stop_all.bat で閉じてから開き直す（2026-12-13 から、どこから開いても画面は1つだけ。KI-15） | logs/run/gui.json（開いている画面の PID） |
 | デスクトップの「仲良し君」ができない | PowerShell の制限など | setup の表示の原因と対処を見る。ツール → デスクトップにメイン画面のショートカットを作る でやり直せる | logs/launcher.log |
 | 「ドラッグ＆ドロップできない」 | tkinterdnd2 が無い | setup.bat をもう一度（無いときだけ入れる）。クリックで選ぶ形でも使える | — |
 
@@ -28,7 +28,7 @@
 | 3: 休場日 | 土日祝・年末年始 | 何もしなくてよい |
 | 4: 候補不足 | 条件に合う銘柄が10未満（参考で補った20銘柄は出ている） | 参考の行を確かめる |
 | 5: 入力のレイアウト不一致 | 取得元の表の列名が変わった | `status.json` の列名を見て `config/layouts/` に別名を足す。「入力の検査」と `out/errors/<日付>/一覧.md` の修復プロンプト |
-| .ods が読めない | odfpy が入っていない（KI-04） | xlsx か csv を使う。または `.venv` に odfpy を入れる |
+| .ods が読めない | odfpy が入っていない（任意の依存。setup は入れない） | xlsx か csv を使う。または `.venv` の `python -m pip install -e ".[ods]"` |
 | 予想は書いたのに erume が配信しない | 信用度が `min_confidence` 未満で `_DONE` を置かなかった | `status.json` の `held` と run.log を見る |
 | すぐ配信（[notify]）が届かない | URL が無い・送り先の設定 | `out/<日付>/<パターン>/notify.json` と run.log。URL は環境変数か outputs.local.toml |
 | 「アクセスが拒否されました」 | Excel で predict.xlsx や入力・holidays.csv を開いたまま | Excel を閉じてやり直す |

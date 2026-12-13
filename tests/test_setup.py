@@ -1,7 +1,7 @@
 """一括セットアップ（python -m stoppred setup）。タスク スケジューラ・crontab はコマンドを横取りして確かめる。"""
 import shutil
 from datetime import date
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import pytest
 
@@ -148,9 +148,9 @@ def test_task_xml_escapes_paths():
 
 def test_cron_block_and_replace():
     cfg = {"schedule": {"predict": "6:05", "judge": "19:00", "calibrate": "09:00"}}
-    b = cron_block(Path("/x/naka yoshi"), cfg, jst=False)
+    b = cron_block(PurePosixPath("/x/naka yoshi"), cfg, jst=False)  # crontab は macOS / Linux だけ
     assert "CRON_TZ=Asia/Tokyo" in b and "5 6 * * 1-5 '/x/naka yoshi/scripts/daily_predict.sh'" in b
-    assert "CRON_TZ" not in cron_block(Path("/x"), cfg, jst=True)
+    assert "CRON_TZ" not in cron_block(PurePosixPath("/x"), cfg, jst=True)
     cur = f"A\n{CRON_BEGIN}\nold\n{CRON_END}\nB\n"
     new = replace_cron_block(cur, b)
     assert "old" not in new and new.startswith("A\nB\n") and new.count(CRON_BEGIN) == 1
@@ -364,7 +364,8 @@ def test_shortcut_command_quotes_paths():
     assert "GetFolderPath('Desktop')" in ps and "'仲良し君.lnk'" in ps          # 場所が分からないときは PowerShell が聞く
     from stoppred.tools.setup_env import shortcut_vbs
     vbs = shortcut_vbs(Path('C:/a "b"'), Path("C:/a/p.exe"), None, Path("C:/デスクトップ/仲良し君.lnk"))
-    assert 'WorkingDirectory = "C:/a ""b"""' in vbs and "\r\n" in vbs
+    wd = str(Path('C:/a "b"')).replace('"', '""')          # Windows では C:\\a "b"
+    assert f'WorkingDirectory = "{wd}"' in vbs and "\r\n" in vbs
 
 
 def test_setup_cli_opens_main_screen_unless_no_open(monkeypatch):

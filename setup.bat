@@ -3,7 +3,7 @@ chcp 65001 >nul
 rem ============================================================================
 rem  仲良し君 一括セットアップ（Windows）。このファイルをダブルクリックするだけで初期設定が全部終わる。
 rem    1. Python 3.11 以上を探す（無ければ winget で Python 3.12 を入れる）
-rem    2. .venv（このフォルダ専用の Python 環境）を作り、pandas・openpyxl・xlrd・pytest を入れる
+rem    2. .venv（このフォルダ専用の Python 環境）を作り、足りないときだけ pandas・openpyxl・xlrd・Pillow・pytest を入れる
 rem    3. python -m stoppred setup を流す（フォルダ・休場日カレンダー・抽出ロイド君の場所・
 rem       タスク スケジューラへの毎日の自動実行の登録・動作確認・デスクトップに「仲良し君」のショートカット）
 rem    4. 最後にメイン画面（main.bat と同じ画面）を開く

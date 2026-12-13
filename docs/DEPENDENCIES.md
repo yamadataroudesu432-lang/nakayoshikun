@@ -23,12 +23,12 @@
 | Pillow | >=10 | 必須 | 提供スペースの画像（描くときだけ読む） | 13.0.0 |
 | pytest | >=7（`[dev]`） | 開発用（setup は入れる） | テスト | 9.2.0 |
 | tkinterdnd2 | >=0.4（`[dnd]`） | 任意 | 左下のドラッグ＆ドロップ（無ければクリックで選ぶ） | 入れていない |
-| odfpy | 指定なし | 任意（pyproject に無い） | .ods を読む（無いと .ods は読めない。KI-04） | 入れていない |
+| odfpy | >=1.4（`[ods]`） | 任意（setup は入れない） | .ods を読む（無いと .ods だけ読めず、原因と入れ方を表示。入れるときは `.venv` の `python -m pip install -e ".[ods]"`） | 入れていない |
 | numpy・python-dateutil・tzdata・et_xmlfile | pandas・openpyxl が連れてくる | 間接 | — | 2.5.5 ほか |
 
 標準ライブラリで済ませているもの: tkinter（画面）・sqlite3（DB）・urllib（通信）・tomllib（設定）・zipfile・zlib・hashlib・logging・subprocess・concurrent.futures。
 
-- 入れ方: setup.bat は `launcher deps` で足りないときだけ `pip install -e ".[dev]"`（アップグレードしない）。setup.sh は毎回 pip を上げて入れ直す（KI-03）。
+- 入れ方: setup.bat は `launcher deps` で足りないときだけ `pip install -e ".[dev]"`（アップグレードしない）。setup.sh も同じく足りないときだけ入れ、pip 自体もアップグレードしない（2026-12-13 に KI-03 を直した。setup.sh は tkinter の入った Python を先に選ぶ）。
 - 版を固定するファイル（requirements.txt・lock）は無い。下限だけの指定なので、入れた日によって版が変わる。
 
 ## 3. 外部のプログラム（OS 側）

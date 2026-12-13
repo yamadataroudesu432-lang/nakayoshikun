@@ -36,9 +36,10 @@
 | `pyproject.toml` | パッケージ定義 | 名前 stoppred・version 0.1.0・Python>=3.11・依存（pandas<4・openpyxl・Pillow・xlrd）・任意 [dev] pytest・[dnd] tkinterdnd2 | setup.bat の pip install -e .[dev] | 依存の上限（pandas<4）は .xls を読む xlrd のため | 実装済み |
 | `setup.bat` | Windows 初回セットアップ | Python3.11+ 探索（無ければ winget）→ .venv → 足りない時だけ pip → tkinterdnd2（任意）→ python -m stoppred setup | stoppred.tools.launcher deps・stoppred.tools.setup_env | UTF-8・CRLF、1行目 ASCII のまま | 実装済み |
 | `setup.command` | macOS ダブルクリック用 | setup.sh を呼ぶ | setup.sh | LF | 実装済み |
-| `setup.sh` | macOS/Linux 初回セットアップ | Python探索→.venv→pip（毎回 pip を最新化・-e .[dev] を入れ直す）→ setup | setup_env.py | LF。setup.bat と違い無条件に pip を上げる（KNOWN_ISSUES.md KI-03） | 実装済み |
+| `setup.sh` | macOS/Linux 初回セットアップ | Python探索（tkinter のある物を先に）→.venv→足りないときだけ pip install -e .[dev]（pip も上げない）→ setup | setup_env.py・launcher.py（deps） | LF。setup.bat とふるまいをそろえた（2026-12-13、KI-03） | 実装済み |
 | `start_all.bat` | Windows 一括起動 | python -m stoppred.tools.launcher start（確認→watch→gui） | launcher.py・logs/ | UTF-8・CRLF | 実装済み |
 | `stop_all.bat` | Windows 一括終了 | python -m stoppred.tools.launcher stop（gui→watch の順に終了依頼→15秒後に本体と子だけ強制） | launcher.py・logs/run/*.json・out/monitor/ | UTF-8・CRLF | 実装済み |
+| `logs/run/gui.lock`（実行時にできる） | メイン画面の二重起動を防ぐロック（開いている間だけ画面が持つ。中身は空） | stoppred.gui.app の run → launcher.register_self | logs/run/gui.json | — | 2026-12-13 追加 |
 
 ## scripts/（毎日の自動実行）
 
@@ -155,7 +156,7 @@
 | `stoppred/core/store.py` | 読み込んだデータを SQLite（data/store/nakayoshi.sqlite）に圧縮してしまっておく。 | 295 行 | 内部: core.calendar・core.datefmt・core.ready・features<br>外部: pandas | SQLite の files / loads / t_<表> を作る。表の形を変えたら DATABASE.md・MIGRATIONS.md | 実装済み |
 | `stoppred/core/universe.py` | 対象銘柄の絞り込み（設計書 2.4・v3.2・v3.5）。 | 62 行 | 内部: core.calendar・core.io_utils<br>外部: pandas | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
 | `stoppred/core/unzip.py` | zip で届いた入力を展開する（_READY なしの自動読み込み・手で置いたときの両方）。 | 353 行 | 内部: core.datefmt・core.ready | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
-| `stoppred/errorcodes.py` | エラーコードの一覧（意味・原因・対処）。メイン画面の「エラーコード」タブと `python -m stoppred codes` が読む。 | 172 行 | 標準ライブラリのみ | コードを足したらここにも1行。docstring は tests/test_errorcodes.py が見張ると書くが、実際の検査は tests/test_intake_dock_codes.py（KNOWN_ISSUES.md KI-05） | 実装済み |
+| `stoppred/errorcodes.py` | エラーコードの一覧（意味・原因・対処）。メイン画面の「エラーコード」タブと `python -m stoppred codes` が読む。 | 172 行 | 標準ライブラリのみ | コードを足したらここにも1行。抜けは tests/test_intake_dock_codes.py が見張る（docstring も 2026-12-13 に直した。KI-05） | 実装済み |
 | `stoppred/evaluate/__init__.py` | （モジュールの説明なし） | 0 行 | 標準ライブラリのみ | 答え合わせ・較正の結果が変わる。calibrate は設定を書き換えない決まりを守る | 実装済み |
 | `stoppred/evaluate/backtest.py` | バックテスト（設計書 8章 工程6）: 日付別フォルダを順に流し、前日情報 → 翌日結果で到達率を集計。 | 311 行 | 内部: contracts・core.calendar・core.datefmt・core.discover・core.gates・core.io_utils・core.layout・core.price_limit…<br>外部: pandas | 答え合わせ・較正の結果が変わる。calibrate は設定を書き換えない決まりを守る | 実装済み |
 | `stoppred/evaluate/calibrate.py` | 較正（B）。設計書 2.1・8章 工程7・10.3。 | 267 行 | 内部: core.io_utils・evaluate.judge・strategies.registry<br>外部: pandas | 答え合わせ・較正の結果が変わる。calibrate は設定を書き換えない決まりを守る | 実装済み |
@@ -171,7 +172,7 @@
 | `stoppred/fonts.py` | 提供スペース画像のフォント（仕様: 英数字 Libre Baskerville Bold・日本語 Noto Sans JP Bold／Black）。 | 112 行 | 標準ライブラリのみ | 変えたら関係する資料（PROJECT_RULES.md の対応表）を確認する | 実装済み |
 | `stoppred/gui/__init__.py` | メイン画面（python -m stoppred gui）。Windows は main.bat をダブルクリックすると開く。 | 20 行 | 内部: gui.app | 画面を変えたら SCREEN_REFERENCE.md・USER_MANUAL.md・docs/guide/index.html も直す。tests/test_gui.py は画面（DISPLAY）が無いと一部 skip | 実装済み |
 | `stoppred/gui/ai_settings.py` | ローカルAIの設定ウィンドウ（ツール → ローカルAIの設定…）。 | 153 行 | 内部: ai・ai.config<br>外部: tkinter | 画面を変えたら SCREEN_REFERENCE.md・USER_MANUAL.md・docs/guide/index.html も直す。tests/test_gui.py は画面（DISPLAY）が無いと一部 skip | 実装済み・既定オフ |
-| `stoppred/gui/app.py` | メイン画面そのもの（tkinter）。中身を集めるのは state.py、ここは並べて描くだけ。 | 3042 行 | 内部: stoppred・api・cleanup・core・core.store・extractor・gui・gui.ai_settings…<br>外部: tkinter | 画面本体（いちばん大きいファイル）。ボタンは python -m stoppred … を別プロセスで流すだけ。links_now などが別スレッドから tk.after を呼んでいる（KNOWN_ISSUES KI-18）。変えたら SCREEN_REFERENCE.md・docs/guide も | 実装済み |
+| `stoppred/gui/app.py` | メイン画面そのもの（tkinter）。中身を集めるのは state.py、ここは並べて描くだけ。 | 3042 行 | 内部: stoppred・api・cleanup・core・core.store・extractor・gui・gui.ai_settings…<br>外部: tkinter | 画面本体（いちばん大きいファイル）。ボタンは python -m stoppred … を別プロセスで流すだけ。別スレッドは queue に結果を置くだけで tkinter を触らない（2026-12-13 に KI-18 を直した。新しく別スレッドを足すときも同じにする）。どこから開いても logs/run/gui.lock・gui.json を持つ（KI-15）。変えたら SCREEN_REFERENCE.md・docs/guide も | 実装済み |
 | `stoppred/gui/calendar_page.py` | 予想と結果をカレンダーの形で見る HTML（out/calendar/index.html）。ネットにつながなくても開ける。 | 375 行 | 内部: core・gui | 画面を変えたら SCREEN_REFERENCE.md・USER_MANUAL.md・docs/guide/index.html も直す。tests/test_gui.py は画面（DISPLAY）が無いと一部 skip | 実装済み |
 | `stoppred/gui/dock.py` | メイン画面の下の欄（タブ: 提供スペース・実行ログ・run.log …）を、ブラウザのタブのように扱う。 | 359 行 | 外部: tkinter | 画面を変えたら SCREEN_REFERENCE.md・USER_MANUAL.md・docs/guide/index.html も直す。tests/test_gui.py は画面（DISPLAY）が無いと一部 skip | 実装済み |
 | `stoppred/gui/dropzone.py` | メイン画面の左下の「ここにファイルを落とす」受け口（ドラッグ＆ドロップ）。 | 171 行 | 内部: core<br>外部: tkinter・tkinterdnd2 | 画面を変えたら SCREEN_REFERENCE.md・USER_MANUAL.md・docs/guide/index.html も直す。tests/test_gui.py は画面（DISPLAY）が無いと一部 skip | 実装済み |
@@ -183,7 +184,7 @@
 | `stoppred/gui/state.py` | メイン画面に出す中身を集める（tkinter を使わない）。 | 1074 行 | 内部: collect・control・core.calendar・core.datefmt・core.discover・core.readiness・export・imaging… | 画面を変えたら SCREEN_REFERENCE.md・USER_MANUAL.md・docs/guide/index.html も直す。tests/test_gui.py は画面（DISPLAY）が無いと一部 skip | 実装済み |
 | `stoppred/gui/stats.py` | 期間別の成績（直近1週間・1カ月・1年）。メイン画面の上の帯と、カレンダーの HTML が使う。 | 173 行 | 標準ライブラリのみ | 画面を変えたら SCREEN_REFERENCE.md・USER_MANUAL.md・docs/guide/index.html も直す。tests/test_gui.py は画面（DISPLAY）が無いと一部 skip | 実装済み |
 | `stoppred/gui/types_window.py` | 「予想タイプの一覧」ウィンドウ（管理側が見る画面。tkinter）。 | 293 行 | 内部: stoppred・ptypes.report<br>外部: tkinter | 画面を変えたら SCREEN_REFERENCE.md・USER_MANUAL.md・docs/guide/index.html も直す。tests/test_gui.py は画面（DISPLAY）が無いと一部 skip | 実装済み |
-| `stoppred/gui/zoom.py` | 画面の表示倍率（メイン画面の「−」「100%」「＋」、Ctrl+＋ / Ctrl+− / Ctrl+0）。 | 211 行 | 外部: tkinter | モジュールの先頭で tkinter を import するので、tkinter の無い Python では tests/test_zoom.py の収集が失敗する（KNOWN_ISSUES.md KI-01） | 実装済み |
+| `stoppred/gui/zoom.py` | 画面の表示倍率（メイン画面の「−」「100%」「＋」、Ctrl+＋ / Ctrl+− / Ctrl+0）。 | 211 行 | 外部: tkinter | モジュールの先頭で tkinter を import する（tests/test_zoom.py は tkinter の無い Python では飛ばす。2026-12-13 に KI-01 を直した） | 実装済み |
 | `stoppred/imaging.py` | 提供スペースの画像を PNG に書き出す（上昇・下落をまとめて1枚／別々の2枚／上昇だけ／下落だけ）。 | 624 行 | 内部: control・fonts・gui・sheet・tne<br>外部: PIL | 変えたら関係する資料（PROJECT_RULES.md の対応表）を確認する | 実装済み |
 | `stoppred/links.py` | 抽出ロイド君・erume とのつながり（いま動いていて、つながっているか・in と out のどちら向きか）。 | 474 行 | 内部: stoppred・collect・control・gui.state・tools.launcher・writers | 変えたら関係する資料（PROJECT_RULES.md の対応表）を確認する | 実装済み |
 | `stoppred/loaders/__init__.py` | ローダーの共通部分と一括読み込み（設計書 11.1）。 | 282 行 | 内部: contracts・core.calendar・core.discover・core.io_utils・core.layout・core.readiness・loaders.substitute<br>外部: odf・pandas | 入力の読み方が変わる。config/sources.toml・config/layouts/ と合わせ、tests/test_real_1207.py・test_layout.py で確かめる。SQLite の t_<表> の列も変わる（DATABASE.md） | 実装済み |
