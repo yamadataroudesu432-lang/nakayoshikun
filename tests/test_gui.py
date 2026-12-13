@@ -190,6 +190,7 @@ def test_build_job_allow_missing(repo):
 
 def test_help_covers_every_widget():
     """画面に付けた説明（self.tip の key・ボタンの btn.<kind>・列の col./lcol.）が state.HELP に全部ある。"""
+    pytest.importorskip("tkinter")                   # 後で stoppred.gui.app を読む（KI-01）
     import re
     src = (ROOT / "stoppred" / "gui" / "app.py").read_text(encoding="utf-8")
     keys = set(re.findall(r'"((?:nav|list|card|btn|opt|tab|col|miss|lcol)\.[a-z_]+)"', src))

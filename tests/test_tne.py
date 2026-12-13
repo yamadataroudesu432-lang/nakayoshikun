@@ -321,3 +321,24 @@ def test_folder_names_are_safe():
     assert T.safe_name('a/b:c*?"<>|') == "a_b_c______"
     assert T.type_dir_name("L11", "季節性") == "予想銘柄タイプL11_季節性"
     assert T.type_dir_name("3", "x") == "予想銘柄タイプ3_x"
+
+
+def test_auto_images_for_tne_only_main_strategy(app, tmp_path):
+    """[image] auto が切でも、T_N_E があれば翌日ストップの画像だけは予想のたびに書く（erume が朝に読む）。"""
+    from types import SimpleNamespace
+    from stoppred.control import load_control, save_control
+    from stoppred.writers import image as W
+
+    def ctx(name):
+        return SimpleNamespace(root=app, strategy=SimpleNamespace(name=name))
+
+    assert load_control(app)["image"]["auto"] is False
+    assert not W._for_tne(ctx("stop_next_day"), load_control(app))          # T_N_E が無い PC: 今までどおり書かない
+    T.setup(app)
+    assert W._for_tne(ctx("stop_next_day"), load_control(app))
+    assert not W._for_tne(ctx("hold_1week"), load_control(app))             # ほかのパターンは書かない（軽い）
+    save_control(app, {"tne": {"auto_images": False}})
+    assert not W._for_tne(ctx("stop_next_day"), load_control(app))          # 設定で切れる
+    save_control(app, {"tne": {"auto_images": True, "save_images": False}})
+    assert not W._for_tne(ctx("stop_next_day"), load_control(app))          # T_N_E に置かないなら書かない
+    assert any("自動で書く" in s for s in T.describe(app))

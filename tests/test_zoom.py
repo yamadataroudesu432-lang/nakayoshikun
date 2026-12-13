@@ -3,7 +3,9 @@ import pytest
 
 from conftest import ROOT
 from stoppred.gui import state as S
-from stoppred.gui.zoom import MAX, MIN, clamp, size_at
+
+pytest.importorskip("tkinter")                       # stoppred.gui.zoom は tkinter を読む。無い Python では飛ばす（KI-01）
+from stoppred.gui.zoom import MAX, MIN, clamp, size_at  # noqa: E402
 
 
 def test_clamp_rounds_to_10_and_limits():

@@ -6,7 +6,7 @@
   E01〜E21               … 入力データで起きる想定エラー（docs/設計書.md の 6 章。run.log・status.json の警告）
   入力の診断  D-種類     … 悪い入力ファイルの判定（stoppred/core/diagnose.py の Problem.kind。out/errors/）
   起動・BAT   B-名前-番号 … setup.bat・start_all.bat・stop_all.bat・health_check.bat（logs/launcher.log）
-コードを足したら、ここにも1行足す（tests/test_errorcodes.py が終了コードの抜けを見張る）。
+コードを足したら、ここにも1行足す（tests/test_intake_dock_codes.py が終了コードの抜けを見張る）。
 """
 from __future__ import annotations
 

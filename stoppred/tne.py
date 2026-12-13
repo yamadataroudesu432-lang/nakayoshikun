@@ -23,6 +23,8 @@
   root = ""           … T_N_E の場所。空ならデスクトップの T_N_E（3つのツールで同じ場所にそろえる）
   read_raw・read_in   … 抽出ロイド君out/Raw・仲良し君in の日付フォルダを読むか
   save_types・save_images … 予想タイプ別・提供画像を置くか
+  auto_images         … [image] auto が切でも、予想・答え合わせのたびに stop_next_day の画像を書いて T_N_E に置く
+                        （erume が朝に読むため。T_N_E が無い PC では何もしない）
 「セット」（設定画面のボタン・python -m stoppred tne setup）で T_N_E と中のフォルダを作る。
 T_N_E がもうあれば、その中に足りないフォルダだけを作る。既存のファイル・フォルダは消さない・上書きしない。
 
@@ -59,8 +61,8 @@ MAIN_STRATEGY = "stop_next_day"
 MAX_COPY_PER_PATTERN = 200
 
 DEFAULTS: dict[str, Any] = {"enabled": True, "root": "", "read_raw": True, "read_in": True,
-                            "save_types": True, "save_images": True}
-_FLAGS = ("enabled", "read_raw", "read_in", "save_types", "save_images")
+                            "save_types": True, "save_images": True, "auto_images": True}
+_FLAGS = ("enabled", "read_raw", "read_in", "save_types", "save_images", "auto_images")
 _DESKTOPS = ("~/Desktop", "~/OneDrive/Desktop", "~/OneDrive/デスクトップ", "~/デスクトップ")
 _BAD = re.compile(r'[\\/:*?"<>|\r\n\t]')
 DIR_TEXT = {"up": "上昇", "down": "下落"}
@@ -488,6 +490,8 @@ def describe(root: str | Path) -> list[str]:
     for title, sub in (("予想画像", PREDICT_IMAGES), ("結果画像", JUDGE_IMAGES)):
         lines.append(f"  {title}: {img / sub}{os.sep}<予想日>.png・<予想日>_<予想の時刻>.png"
                      + ("" if tc["save_images"] else "（オフ）"))
+    lines.append("  画像を自動で書く（翌日ストップ・erume 用）: "
+                 + ("はい" if tc["auto_images"] and tc["save_images"] else "いいえ（「画像を書き出す」を押したときだけ）"))
     return lines
 
 

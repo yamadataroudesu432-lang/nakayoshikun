@@ -1556,6 +1556,15 @@ class App:
             self.status.configure(text=f"実行中: {self.job_title}（{sec // 60:02d}:{sec % 60:02d}）")
         if self.links_busy:
             self._links_poll()
+        if C.raise_path(self.root_dir).exists() and C.take_raise(self.root_dir):   # 2つ目を開こうとした → こちらを前に
+            try:
+                self.tk.deiconify()
+                self.tk.lift()
+                self.tk.attributes("-topmost", True)
+                self.tk.after(300, lambda: self.tk.attributes("-topmost", False))
+                self.tk.focus_force()
+            except tk.TclError:
+                pass
         if C.quit_requested(self.root_dir, "gui"):        # stop_all.bat の「閉じて」: 確かめずに止めて閉じる
             C.clear_quit(self.root_dir, "gui")
             if self.runner.running:
@@ -3021,6 +3030,16 @@ def _windows_dpi() -> None:
 def run(root: str | Path | None = None, start_date: str | None = None) -> int:
     from stoppred.api import ROOT
     root_dir = Path(root).resolve() if root else ROOT
+    # どこから開いても（main.bat・デスクトップの「仲良し君」・start_all.bat・main.sh）同じロックと記録 logs/run/gui.json を持つ。
+    # 2つ目は開かず、開いている方を前に出す（KI-15）。stop_all.bat はこの記録で画面を見つけて閉じる。
+    reg = None
+    try:
+        from stoppred.tools.launcher import register_self
+        reg, other = register_self(root_dir, "gui")
+    except Exception:  # noqa: BLE001  記録が書けなくても画面は開く（二重起動防止だけ効かない）
+        other = None
+    if reg is None and other is not None:
+        return _already_open(root_dir, other)
     if platform.system() == "Windows":
         _windows_dpi()
     try:
@@ -3040,3 +3059,26 @@ def run(root: str | Path | None = None, start_date: str | None = None) -> int:
         except Exception:  # noqa: BLE001
             print(msg, file=sys.stderr)
         return 1
+    finally:
+        if reg is not None:
+            reg.release()
+
+
+def _already_open(root_dir: Path, other) -> int:
+    """メイン画面はもう開いている。開いている方に前へ出てもらい、3秒で応えなければ理由を出す。"""
+    from stoppred import control as C
+    C.request_raise(root_dir)
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < 3:
+        if not C.raise_path(root_dir).exists():
+            return 0                                     # 前に出た
+        time.sleep(0.2)
+    C.take_raise(root_dir)
+    pid = getattr(other, "pid", 0) or "不明"
+    msg = (f"メイン画面はもう開いています（PID {pid}）。2つ目は開きません。\n\n"
+           "見当たらないときは、stop_all.bat をダブルクリックして閉じてから開き直してください。")
+    try:
+        messagebox.showinfo("仲良し君", msg)
+    except Exception:  # noqa: BLE001
+        print(msg, file=sys.stderr)
+    return 0

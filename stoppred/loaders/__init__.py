@@ -108,7 +108,7 @@ class LoadContext:
                 import odf  # noqa: F401
             except ImportError as e:
                 raise LayoutError(f"{fi.name}: .ods（LibreOffice）を読むには odfpy が要る"
-                                  "（pip install odfpy。または Excel で .xlsx に保存し直す）",
+                                  "（.venv の python -m pip install -e \".[ods]\"。または Excel で .xlsx に保存し直す）",
                                   file=fi.name, column=None) from e
         if suffix in (".xlsx", ".xlsm", ".xls", ".ods"):
             sh = sheet if sheet is not None else self.resolve_sheet(fi, src.sheet)

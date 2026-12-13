@@ -104,3 +104,53 @@ def test_deps_and_health_run(root, capsys):
     assert (root / "logs" / "launcher.log").exists()
     text = (root / "logs" / "launcher.log").read_text(encoding="utf-8")
     assert "health" in text
+
+
+def test_gui_registers_itself_whatever_launched_it(root):
+    """main.bat・デスクトップの「仲良し君」で開いた画面も logs/run/gui.json を持つ（KI-15）。
+    2つ目は開かない（None と動いている方を返す）。閉じたら記録を消す。"""
+    reg, other = L.register_self(root, "gui")
+    assert reg is not None and other is None
+    rec = L.read_record(root, "gui")
+    assert rec["pid"] == os.getpid() and rec["by"] == "self"
+    r = L.find_running(root, "gui")
+    assert r and r.pid == os.getpid() and r.how == "記録"          # start_all・stop_all・health から見える
+    reg2, other2 = L.register_self(root, "gui")                     # 2つ目
+    assert reg2 is None and other2.pid == os.getpid()
+    reg.release()
+    assert not L.run_file(root, "gui").exists()
+    assert L.find_running(root, "gui") is None
+    reg3, _ = L.register_self(root, "gui")                          # 閉じたあとはまた開ける
+    assert reg3 is not None
+    reg3.release()
+
+
+def test_gui_keeps_record_written_by_start_all_for_parent(root):
+    """Windows の .venv の python は本物の Python を子として動かす。一括起動が書いた親の PID の記録はそのまま使う。"""
+    ppid = os.getppid()
+    L.write_record(root, "gui", {"pid": ppid, "create_time": L.create_time(ppid), "tool": "gui"})
+    assert ppid in L.self_and_ancestors()
+    reg, other = L.register_self(root, "gui")
+    assert reg is not None and other is None
+    assert L.read_record(root, "gui")["pid"] == ppid
+    reg.release()
+    assert not L.run_file(root, "gui").exists()
+
+
+def test_gui_refuses_when_older_screen_without_lock_is_recorded(root):
+    """ロックを持たない画面（記録だけ）が動いていても2つ目は開かない。"""
+    p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    try:
+        ct = None
+        for _ in range(20):
+            ct = L.create_time(p.pid)
+            if ct:
+                break
+            time.sleep(0.05)
+        L.write_record(root, "gui", {"pid": p.pid, "create_time": ct, "tool": "gui"})
+        reg, other = L.register_self(root, "gui")
+        assert reg is None and other.pid == p.pid
+        assert not L.tool_lock_held(root, "gui")                    # 断ったときロックを持ち続けない
+    finally:
+        p.kill()
+        p.wait()

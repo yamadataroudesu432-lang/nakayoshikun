@@ -278,6 +278,92 @@ def watch_lock_held(root: Path) -> bool:
     return True
 
 
+def lock_file(root: Path, tool: str) -> Path:
+    """二重起動を防ぐロック。watch は前からの out/watch.lock、gui は logs/run/gui.lock。"""
+    return root / "out" / "watch.lock" if tool == "watch" else root / "logs" / "run" / f"{tool}.lock"
+
+
+def tool_lock_held(root: Path, tool: str) -> bool:
+    if tool == "watch":
+        return watch_lock_held(root)
+    from stoppred.watch import SingleInstance
+    lk = SingleInstance(lock_file(root, tool))
+    if lk.acquire():
+        try:
+            lk.fh.close()
+        except OSError:
+            pass
+        return False
+    return True
+
+
+def _parent_of(pid: int, table: dict[int, tuple[int, str]] | None) -> int:
+    if table is not None:
+        return table.get(pid, (0, ""))[0]
+    try:
+        st = Path(f"/proc/{pid}/stat").read_text()
+        return int(st[st.rindex(")") + 2:].split()[1])
+    except (OSError, ValueError, IndexError):
+        return 0
+
+
+def self_and_ancestors(pid: int | None = None) -> set[int]:
+    """自分と親・祖父…の PID。Windows の .venv の python.exe は本物の Python を子として起動するので、
+    一括起動の記録（親の PID）を「自分のこと」と見分けるのに使う。起動・終了のときに1回だけ調べる（軽い）。"""
+    pid = pid or os.getpid()
+    table = process_table() if IS_WIN else None
+    out: set[int] = set()
+    while pid and pid not in out and len(out) < 64:
+        out.add(pid)
+        pid = _parent_of(pid, table)
+    out.discard(0)
+    return out
+
+
+@dataclass
+class Registration:
+    """起動した経路に関係なく、メイン画面が自分で持つロックと記録（KI-15）。"""
+    root: Path
+    tool: str
+    lock: Any
+    mine: set[int]
+
+    def release(self) -> None:
+        rec = read_record(self.root, self.tool)
+        if rec and int(rec.get("pid") or 0) in self.mine:
+            clear_record(self.root, self.tool)
+        try:
+            self.lock.fh.close()
+        except (OSError, AttributeError):
+            pass
+
+
+def register_self(root: Path, tool: str = "gui") -> tuple[Registration | None, "Running | None"]:
+    """main.bat・デスクトップの「仲良し君」・start_all.bat のどれから開いても同じ記録（logs/run/<tool>.json）を残す。
+    もう1つ動いていれば (None, そのプロセス) を返す（呼んだ側は開かずに終わる）。"""
+    from stoppred.watch import SingleInstance
+    lk = SingleInstance(lock_file(root, tool))
+    if not lk.acquire():
+        return None, find_running(root, tool) or Running(0, "ロック")
+    mine = self_and_ancestors()
+    rec = read_record(root, tool)
+    if rec:
+        pid = int(rec.get("pid") or 0)
+        if pid not in mine and is_alive(pid) and create_time(pid) == rec.get("create_time"):
+            try:                                        # ロックを持たない古い版の画面が動いている
+                lk.fh.close()
+            except OSError:
+                pass
+            return None, Running(pid, "記録")
+        if pid in mine:                                 # 一括起動が書いた記録（親の PID）。そのまま使う
+            return Registration(root, tool, lk, mine), None
+    me = os.getpid()
+    write_record(root, tool, {"pid": me, "create_time": create_time(me), "tool": tool,
+                              "started_at": datetime.now().isoformat(timespec="seconds"),
+                              "python": sys.executable, "by": "self"})
+    return Registration(root, tool, lk, mine), None
+
+
 @dataclass
 class Running:
     pid: int
@@ -303,6 +389,8 @@ def find_running(root: Path, tool: str) -> Running | None:
             if "stoppred" in cl and "watch" in cl:
                 return Running(pid, "見張り役の状態")
         return Running(0, "ロック")                    # 動いているが PID を確かめられない（触らない）
+    if tool != "watch" and tool_lock_held(root, tool):
+        return Running(0, "ロック")
     return None
 
 
@@ -551,16 +639,16 @@ def stop_tool(root: Path, tool: str, log: logging.Logger) -> bool:
     C.request_quit(root, tool)
     t0 = time.monotonic()
     while time.monotonic() - t0 < QUIT_WAIT_SEC:
-        if (r.pid and not is_alive(r.pid)) or (not r.pid and not watch_lock_held(root)):
+        if (r.pid and not is_alive(r.pid)) or (not r.pid and not tool_lock_held(root, tool)):
             break
         time.sleep(0.3)
-    gone = (not is_alive(r.pid)) if r.pid else not watch_lock_held(root)
+    gone = (not is_alive(r.pid)) if r.pid else not tool_lock_held(root, tool)
     how = "自分で閉じた"
     if not gone:
         if not r.pid:
             C.clear_quit(root, tool)
             say(log, "✗", f"{name}が止まらず、PID も確かめられない（ほかのプロセスを巻き込まないよう触らない）",
-                "タスク マネージャーで python / pythonw の「stoppred watch」を終了する")
+                f"タスク マネージャーで python / pythonw の「stoppred {tool}」を終了する")
             return False
         kill_tree(r.pid)
         how = "強制的に止めた（閉じる頼みに 15 秒答えなかった）"

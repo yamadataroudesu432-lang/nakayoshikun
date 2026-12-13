@@ -33,7 +33,7 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     "force": {"notify": False},
     "extract": {"mode": "", "collect_after": True},
     "urls": {"timeout_sec": 8, "workers": 4},
-    "cleanup": {"raw_keep_days": 60, "out_keep_days": 0, "errors_keep_days": 30, "temp_files": True,
+    "cleanup": {"raw_keep_days": 60, "out_keep_days": 0, "errors_keep_days": 30, "store_keep_days": 0, "temp_files": True,
                 "log_max_mb": 5},
     "image": {"predict_columns": ["code", "name", "base"],
               "judge_columns": ["code", "name", "base", "mark", "return", "remark"],
@@ -48,7 +48,8 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     # 予想する銘柄数（上昇・下落それぞれ 0〜MAX_COUNT。0 はその側を出さない）。予想・画像・見本の行数がこれに合う
     "count": {"up": 10, "down": 10},
     # T_N_E フォルダ（ツールどうしの受け渡し。stoppred/tne.py）。root が空なら デスクトップ/T_N_E
-    "tne": {"enabled": True, "root": "", "read_raw": True, "read_in": True, "save_types": True, "save_images": True},
+    "tne": {"enabled": True, "root": "", "read_raw": True, "read_in": True, "save_types": True, "save_images": True,
+            "auto_images": True},
 }
 MAX_COUNT = 10          # 1方向の上限（strategies/*.toml の n。今までの「上昇10・下落10」）
 
@@ -366,6 +367,28 @@ def clear_quit(root: str | Path, tool: str) -> None:
         pass
 
 
-__all__ = ["DEFAULTS", "MAX_COUNT", "pick_counts", "clear_quit", "quit_path", "quit_requested", "request_quit", "FIXED_IMAGE_COLUMNS", "IMAGE_COLUMNS", "OPTION_LABELS", "clear_stop", "config_mtime",
+# 2つ目を開こうとしたとき、開いている方を前に出す頼み（KI-15）。開いている画面は quit と同じ1秒ごとの stat で見る。
+def raise_path(root: str | Path, tool: str = "gui") -> Path:
+    return Path(root) / "out" / "monitor" / f"raise_{tool}.request"
+
+
+def request_raise(root: str | Path, tool: str = "gui") -> Path:
+    p = raise_path(root, tool)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(datetime.now(JST).isoformat(timespec="seconds") + "\n", encoding="utf-8")
+    return p
+
+
+def take_raise(root: str | Path, tool: str = "gui") -> bool:
+    """頼みがあれば消して True。"""
+    p = raise_path(root, tool)
+    try:
+        p.unlink()
+        return True
+    except OSError:
+        return False
+
+
+__all__ = ["DEFAULTS", "MAX_COUNT", "pick_counts", "clear_quit", "raise_path", "request_raise", "take_raise", "quit_path", "quit_requested", "request_quit", "FIXED_IMAGE_COLUMNS", "IMAGE_COLUMNS", "OPTION_LABELS", "clear_stop", "config_mtime",
            "column_key", "due_times", "edit_columns", "image_spec", "rename_column", "load_control", "next_time", "normalize_columns", "normalize_times",
            "request_stop", "save_control", "stop_path", "stop_requested"]

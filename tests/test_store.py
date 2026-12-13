@@ -79,3 +79,32 @@ def test_disabled_by_config(world):
     make_raw(world / "data" / "raw" / "2026-12-08", ready=True, with_result_quote=True)
     api.run_predict("2026-12-08", root=world)
     assert not (world / "data" / "store" / "nakayoshi.sqlite").exists()
+
+
+def test_prune_old_days_by_cleanup(world):
+    """いらないデータの削除: store_keep_days より前の日だけ消して小さくし直す。既定 0 は消さない（KI-16）。"""
+    from stoppred.cleanup import plan_cleanup, run_cleanup
+    from stoppred.control import load_control
+    import pandas as pd
+    df = pd.DataFrame({"code": ["7000", "7001"], "v": [1, 2]})
+    for d in (date(2026, 10, 1), date(2026, 10, 2), date(2026, 12, 8)):
+        f = world / f"in_{d}.csv"
+        f.write_bytes(b"a,b\n" * 20000 + str(d).encode())
+        store.save_files(world, d, [f])
+        store.save_tables(world, d, {"quote_today": df})
+    cfg = load_control(world)["cleanup"]
+    assert cfg["store_keep_days"] == 0
+    assert not [i for i in plan_cleanup(world, cfg, today=date(2026, 12, 13)).items if i.kind == "store"]
+    plan = plan_cleanup(world, dict(cfg, store_keep_days=30, raw_keep_days=0, temp_files=False, log_max_mb=0),
+                        today=date(2026, 12, 13))
+    items = [i for i in plan.items if i.kind == "store"]
+    assert len(items) == 1 and "2 日分" in items[0].why
+    assert store.stored_dates(world) == ["2026-10-01", "2026-10-02", "2026-12-08"]   # 一覧を出すだけでは消さない
+    failed, lines = run_cleanup(world, plan)
+    assert failed == 0 and any("2 日分を消し" in s for s in lines)
+    assert store.stored_dates(world) == ["2026-12-08"]
+    con = sqlite3.connect(store.db_path(world))
+    assert {r[0] for r in con.execute('SELECT DISTINCT "_date" FROM t_quote_today')} == {"2026-12-08"}
+    assert {r[0] for r in con.execute("SELECT DISTINCT date FROM loads")} == {"2026-12-08"}
+    con.close()
+    assert store.prune(world, date(2026, 11, 1)) == (0, 0)                             # もう無い → 何もしない
