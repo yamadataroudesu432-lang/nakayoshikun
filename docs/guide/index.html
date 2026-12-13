@@ -419,6 +419,25 @@ pre{background:var(--well);padding:10px 14px;border-radius:8px;overflow:auto;fon
   <div class="warn"><b>気をつけること</b>英字だけのフォントを選ぶと日本語が □ になります。そのほかのセルの文字の色を変えても、的中の記号（◎〇☆×）と騰落率のプラス赤／マイナス青は意味があるのでそのままです。画像の大きさ（列の幅・行の高さ）は変わらないので、文字を大きくしすぎるとはみ出した分が切れます。</div>
 </section>
 
+<section id="pick-counts" data-title="予想する銘柄数を変える（上昇・下落 0〜10）" data-new>
+  <h2>予想する銘柄数を変える（上昇・下落 0〜10）</h2>
+  <p><b class="menu">設定</b> → <b>予想する銘柄数…</b>（設定の窓の <b>銘柄数</b> タブ）で、上昇と下落の銘柄数を別々に選べます。どちらも <b>0〜10 の好きな数</b>です（はじめは今までどおり上昇 10・下落 10）。</p>
+  <ol>
+    <li>上昇（ストップ高）と下落（ストップ安）の欄に数を入れるか、▲▼で選びます。下に合計が出ます。</li>
+    <li><b class="btn">保存</b> を押します。メイン画面の提供スペースの見本がすぐその行数になります。</li>
+    <li>次に <b class="btn">② 予想する</b>（または自動の予想）をしたときから、予想そのものもその数になります。</li>
+  </ol>
+  <table>
+    <tr><th>選んだ数で変わるもの</th><th>どう変わるか</th></tr>
+    <tr><td>予想（predict.json・Excel・erume に渡す中身）</td><td>上から数えてその数だけ。0 にした側は予想しません</td></tr>
+    <tr><td>提供スペースの見本・<b class="btn">画像を書き出す</b> の画像</td><td>行の数がその数になり、画像の高さも行の数だけ縮みます。幅・行の高さ・余白・文字の大きさ・色は今までと同じです。0 にした側は描きません（「別々の2枚」なら、その側の画像は作らず、前に作ったものは消します）</td></tr>
+    <tr><td>1週間保有・長期目線（上昇だけのパターン）</td><td>上昇の数を使います</td></tr>
+  </table>
+  <p>例: 上昇 3・下落 5 にすると、予想の画像（5列）は 1,934×738 画素、的中記録の画像（8列）は 3,354×894 画素になります（10・10 のときは 1,934×1,482・3,354×1,638）。</p>
+  <p>保存先は <code>config\control.local.toml</code> の <code>[count]</code>（<code>up</code>・<code>down</code>）で、次に開いたときも、自動読み込みも同じ数で動きます。</p>
+  <div class="warn"><b>気をつけること</b>前に予想した日の見本や画像は、その日の予想の上から数えて選んだ数だけ描きます（予想のファイルは書き換えません）。数を <b>増やした</b> ときは、その日の予想にそれだけの銘柄が無いので、もう一度 <b class="btn">② 予想する</b> を押してください。条件に合う銘柄が選んだ数より少ない日は、今までどおり参考の銘柄で埋めます。</div>
+</section>
+
 <section id="download" data-title="予想データのダウンロード（Excel / CSV）" data-new>
   <h2>予想データのダウンロード（Excel / CSV）</h2>
   <p>予想に使ったデータを Excel か CSV で取り出せます。メイン画面右の <b class="btn">予想データのダウンロード…</b>（または <b class="menu">ファイル</b> → <b>予想データのダウンロード…</b>）を押し、ほしい項目に印を付けて書き出します。<b>一括</b>を選ぶと全部の項目をまとめて書き出します。</p>
@@ -508,6 +527,7 @@ pre{background:var(--well);padding:10px 14px;border-radius:8px;overflow:auto;fon
     <tr><td>メイン画面の初めの状態（代用の印・画像のフォルダ・下の欄と受け口のオン／オフ）</td><td><code>gui.toml</code>（画面から変えた分・配置は <code>gui.local.toml</code>）</td></tr>
     <tr><td>画面の文字の大きさ（表示倍率 50〜200%）</td><td>メイン画面右上の <b>−</b>・<b>＋</b>（保存先 <code>gui.local.toml</code> の <code>zoom</code>。<a href="#zoom">表示倍率</a>）</td></tr>
     <tr><td>_READY を待つか・書き終わりの待ち時間</td><td><code>sources.toml</code> の <code>ready_mode</code>・<code>settle_sec</code></td></tr>
+    <tr><td>予想する銘柄数（上昇・下落 0〜10）</td><td><b class="menu">設定</b> → <b>予想する銘柄数…</b>（保存先 <code>control.local.toml</code> の <code>[count]</code>。<a href="#pick-counts">銘柄数を変える</a>）</td></tr>
     <tr><td>画像の列・画像の文字と色</td><td><b class="menu">設定</b> → <b>画像の列…</b>・<b>画像の文字と色…</b>（保存先 <code>control.local.toml</code>。<a href="#image-style">画像の文字と色を変える</a>）</td></tr>
     <tr><td>読み込んだデータをデータベースにしまうか・場所・圧縮の強さ</td><td><code>store.toml</code>（<a href="#store-sql">データベース（SQL）</a>）</td></tr>
   </table>

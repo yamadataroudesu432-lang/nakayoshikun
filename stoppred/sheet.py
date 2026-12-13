@@ -100,8 +100,11 @@ def _rids(rows: list[dict[str, Any]]) -> list[str]:
 
 
 def build(body: dict[str, Any], *, judged: bool, keys: list[str], edits: dict[str, Any] | None = None,
-          dirs: tuple[str, ...] | list[str] = ("up", "down"), show_hidden: bool = False) -> list[Group]:
-    """表の中身（方向ごとの行。手直しを重ねたもの）。"""
+          dirs: tuple[str, ...] | list[str] = ("up", "down"), show_hidden: bool = False,
+          counts: dict[str, int] | None = None) -> list[Group]:
+    """表の中身（方向ごとの行。手直しを重ねたもの）。
+    counts は予想する銘柄数（{"up": 3, "down": 5}。control.pick_counts）。予想の上から数えてその数だけ使い、
+    0 の方向は出さない（前に10で予想した日でも、今の設定の数で描く）。None なら予想にある行を全部。"""
     from stoppred.imaging import cell_values
     e = edits or empty()
     hidden = set(e.get("hidden") or [])
@@ -109,8 +112,11 @@ def build(body: dict[str, Any], *, judged: bool, keys: list[str], edits: dict[st
     for key, (direction, title, color) in zip(("stop_high", "stop_low"), DIRECTIONS):
         if direction not in dirs:
             continue
+        limit = None if counts is None else max(0, int(counts.get(direction, 0)))
+        if limit == 0:
+            continue
         src = sorted(({"direction": direction, **r} for r in body.get(key) or []),
-                     key=lambda r: int(r.get("rank") or 0))
+                     key=lambda r: int(r.get("rank") or 0))[:limit]
         rows = [Row(rid, cell_values(r, judged, keys)) for rid, r in zip(_rids(src), src)]
         for rid in (e.get("added") or {}).get(direction, []):
             rows.append(Row(rid, [("", "black") for _ in keys], added=True))

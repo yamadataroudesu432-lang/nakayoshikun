@@ -174,8 +174,9 @@ def image_columns(ctx) -> dict[str, Any] | None:
     """画像（提供スペース）に出す列（config/control.toml の [image]・メイン画面の「設定」→「画像の列」）。
     erume が画像を作るときに読む。split は出し方（both 1枚 / separate 上昇・下落を別々 / up / down）。項目の追加は契約上自由。"""
     try:
-        from stoppred.control import image_spec, load_control
+        from stoppred.control import image_spec, load_control, pick_counts
         cfg = load_control(ctx.root)
+        counts = pick_counts(cfg)
         spec = image_spec(cfg, ctx.kind == "judge")
         split = str(cfg["image"].get("split", "both"))
         from stoppred.imaging import norm_style
@@ -185,7 +186,9 @@ def image_columns(ctx) -> dict[str, Any] | None:
     # style: 見た目（「設定」→「画像の文字と色」）。フォントはファイル名だけ（空 = 仕様どおり）。色は #RRGGBB、
     # 大きさは画像の画素（body_size 0 = 列ごとの仕様の大きさ）
     style = {k: (Path(v).name if k.endswith("_font") and v else v) for k, v in style.items()}
-    return {"columns": [{"key": k, "label": label} for k, label, _, _ in spec], "split": split, "style": style}
+    # counts: 予想する銘柄数（「設定」→「銘柄数」）。画像の行数（0 の方向は描かない）
+    return {"columns": [{"key": k, "label": label} for k, label, _, _ in spec], "split": split, "style": style,
+            "counts": counts}
 
 
 def summary(pred: pd.DataFrame) -> dict[str, Any]:

@@ -60,6 +60,13 @@ class StrategyConfig:
     output_sheets: list[str] = field(default_factory=list)
     params: dict[str, Any] = field(default_factory=dict)   # strategies/<name>.toml の判定の閾値（B）
     raw: dict[str, Any] = field(default_factory=dict)      # toml の全体
+    # 方向ごとの銘柄数（config/control.toml の [count]。api.run_predict が入れる）。無い方向は n
+    n_by_dir: dict[str, int] = field(default_factory=dict)
+
+    def n_for(self, direction: str) -> int:
+        """その方向で予想する銘柄数（n を上限に、[count] の数。0 なら出さない）。"""
+        v = self.n_by_dir.get(direction)
+        return self.n if v is None else max(0, min(int(v), self.n))
 
 
 class Strategy(ABC):
