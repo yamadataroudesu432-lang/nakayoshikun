@@ -213,7 +213,75 @@ def test_images_go_to_predict_and_result_folders(app, tmp_path):
     imgs = tmp_path / "desktop" / "T_N_E" / "仲良し君out" / "提供画像"
     assert (imgs / "予想画像" / "2026-12-14.png").read_bytes() == paths[0].read_bytes()
     paths, _ = I.write_images(app, out, kind="judge", body=body, split="separate")
-    assert sorted(p.name for p in (imgs / "結果画像").iterdir()) == ["2026-12-14_上昇.png", "2026-12-14_下落.png"]
+    # <予想日>.png は erume の9列（上昇と下落を1枚に）。分けた画像は今までどおり _上昇・_下落
+    assert sorted(p.name for p in (imgs / "結果画像").iterdir()) == ["2026-12-14.png", "2026-12-14_上昇.png",
+                                                                  "2026-12-14_下落.png"]
+
+
+def _judge_rows(n=10):
+    return [{"rank": i + 1, "code": str(7000 + i), "name": f"銘柄{i}", "base": 1000 + i, "prev_close": 1000 + i,
+             "close": 1100 + i, "mark": "◎", "return": 0.1} for i in range(n)]
+
+
+def test_result_image_for_erume_is_nine_columns(app, tmp_path):
+    """erume（scripts/import_images.py）は結果画像を9列 約3,756×1,700（±6%）だけ受け付ける。
+    T_N_E の結果画像 <予想日>.png はいつもその大きさにし、out/ の画像は設定どおり（8列）のまま。"""
+    PIL = pytest.importorskip("PIL.Image")
+    from stoppred import imaging as I
+    T.setup(app)
+    body = {"target_date": "2026-12-14", "stop_high": _judge_rows(), "stop_low": _judge_rows()}
+    out = app / "out" / "2026-12-14" / "stop_next_day"
+    paths, why = I.write_images(app, out, kind="judge", body=body)
+    assert not why and [p.name for p in paths] == ["image_judge.png"]
+    with PIL.open(paths[0]) as im:
+        assert im.size == (3354, 1638)                                    # 設定どおりの8列
+    res = tmp_path / "desktop" / "T_N_E" / "仲良し君out" / "提供画像" / "結果画像" / "2026-12-14.png"
+    with PIL.open(res) as im:
+        w, h = im.size
+    assert (w, h) == (3756, 1638)
+    assert abs(w - 3756) <= 3756 * 0.06 and abs(h - 1700) <= 1700 * 0.06   # erume の expectSize
+    assert res.read_bytes() == (out / I.ERUME_JUDGE_FILE).read_bytes()
+
+
+def test_result_image_for_erume_keeps_size_with_fewer_picks(app, tmp_path):
+    """銘柄数を減らしても（上昇3・下落0）、T_N_E の結果画像は空の行で10行に埋めて同じ大きさ。"""
+    PIL = pytest.importorskip("PIL.Image")
+    from stoppred import imaging as I
+    from stoppred.control import save_control
+    T.setup(app)
+    save_control(app, {"count": {"up": 3, "down": 0}})
+    body = {"target_date": "2026-12-14", "stop_high": _judge_rows(), "stop_low": _judge_rows()}
+    out = app / "out" / "2026-12-14" / "stop_next_day"
+    paths, why = I.write_images(app, out, kind="judge", body=body)
+    assert not why and paths
+    with PIL.open(paths[0]) as im:
+        assert im.size[1] < 1638                                          # out の画像は銘柄数どおり低い
+    res = tmp_path / "desktop" / "T_N_E" / "仲良し君out" / "提供画像" / "結果画像" / "2026-12-14.png"
+    with PIL.open(res) as im:
+        assert im.size == (3756, 1638)
+
+
+def test_result_image_not_redrawn_when_already_nine_columns(app, tmp_path):
+    pytest.importorskip("PIL")
+    from stoppred import imaging as I
+    from stoppred.control import save_control
+    T.setup(app)
+    save_control(app, {"image": {"judge_columns": list(I.ERUME_JUDGE_COLUMNS)}})
+    body = {"target_date": "2026-12-14", "stop_high": _judge_rows(), "stop_low": _judge_rows()}
+    out = app / "out" / "2026-12-14" / "stop_next_day"
+    paths, _ = I.write_images(app, out, kind="judge", body=body)
+    assert not (out / I.ERUME_JUDGE_FILE).exists()
+    res = tmp_path / "desktop" / "T_N_E" / "仲良し君out" / "提供画像" / "結果画像" / "2026-12-14.png"
+    assert res.read_bytes() == paths[0].read_bytes()
+
+
+def test_no_erume_image_without_tne(app):
+    pytest.importorskip("PIL")
+    from stoppred import imaging as I
+    body = {"target_date": "2026-12-14", "stop_high": _judge_rows(), "stop_low": _judge_rows()}
+    out = app / "out" / "2026-12-14" / "stop_next_day"
+    I.write_images(app, out, kind="judge", body=body)
+    assert not (out / I.ERUME_JUDGE_FILE).exists()                       # T_N_E が無い PC では描かない（軽い）
 
 
 def test_images_are_named_by_prediction_time(base):

@@ -70,7 +70,7 @@
 | 予想データのダウンロード（項目別・一括、Excel/CSV） | 実装済み | 「予想データのダウンロード…」・`export` | export.py | R-10 |
 | 予想が出たらすぐ配信（Discord・Slack・Webhook・コマンド） | 実装済み・既定オフ | outputs.toml `[notify]` | writers/notify.py | NOT TESTED（実送信） |
 | 状況モニター（out/monitor/ に状態と出来事） | 実装済み | 自動 | monitor.py | 自動テストのみ |
-| T_N_E に置く（仲良し君out/予想銘柄タイプ<番号>_<名前>/<予想日>/・提供画像/予想画像・結果画像/<予想日>.png と <予想日>_<HHMM>.png） | 実装済み（T_N_E のフォルダがあるときだけ。同じドライブならハードリンク） | 予想タイプ・画像を書いたとき自動（`[tne]` save_types・save_images） | tne.py・imaging.py・ptypes/runner.py | R-32・R-33 |
+| T_N_E に置く（仲良し君out/予想銘柄タイプ<番号>_<名前>/<予想日>/・提供画像/予想画像・結果画像/<予想日>.png と <予想日>_<HHMM>.png） | 実装済み（T_N_E のフォルダがあるときだけ。同じドライブならハードリンク。結果画像の <予想日>.png は erume の9列。PR #68） | 予想タイプ・画像を書いたとき自動（`[tne]` save_types・save_images） | tne.py・imaging.py・ptypes/runner.py | R-32・R-33 |
 | T_N_E のフォルダを作る（セット）・場所を見る | 実装済み（作るのは押したときだけ。既存は消さない・上書きしない） | 設定 → 保存先（T_N_E）・`tne setup` / `tne` | tne.py・gui/settings.py | R-29・R-30 |
 | 抽出ロイド君（in）・erume（out）とのつながり表示 | 実装済み | 画面上の帯・`links` | links.py | R-20 |
 
