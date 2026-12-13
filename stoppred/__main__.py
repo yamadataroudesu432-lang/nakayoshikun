@@ -74,6 +74,11 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true", help="JSON で出す")
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
+    p = sub.add_parser("daycheck", help="予想の前に、前日（前営業日）と当日の日付のファイルがあるか・足りないデータのファイル名を出す")
+    p.add_argument("--date", required=True, help="予想する日 YYYY-MM-DD")
+    p.add_argument("--raw", default=None, help="入力フォルダ（既定は data/raw/<date>/）")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+
     p = sub.add_parser("judge", help="答え合わせ（当日15:30以降）")
     p.add_argument("--date", required=True)
     p.add_argument("--raw", default=None)
@@ -295,8 +300,33 @@ def _print_payload(d: dict | None) -> None:
         print(json.dumps(d, ensure_ascii=False, indent=2))
 
 
+def _daycheck_lines(root: Path, date_s: str, raw: str | None) -> tuple[bool, list[str]]:
+    from stoppred.core.calendar import to_date
+    from stoppred.core.dayfolders import check_days
+    dc = check_days(root, to_date(date_s), raw_dir=raw)
+    return dc.ok, dc.lines()
+
+
+def cmd_daycheck(args) -> int:
+    """終了コード: 0 前日・当日のファイルも必須の入力もそろっている / 1 足りないものがある。"""
+    ok, lines = _daycheck_lines(_root(args), args.date, args.raw)
+    for line in lines:
+        print(line)
+    return 0 if ok else 1
+
+
 def cmd_predict(args) -> int:
     from stoppred.api import run_predict
+    # 予想の前に、前日（前営業日）と当日の日付のファイルがそろっているかを出す（止めはしない。
+    # 設定 config/collect.toml [folders].daycheck。標準出力は --dry-run の JSON に使うので標準エラーへ）
+    try:
+        from stoppred.collect import load_collect_config
+        from stoppred.core.dayfolders import folders_config
+        if folders_config(load_collect_config(_root(args)))["daycheck"]:
+            for line in _daycheck_lines(_root(args), args.date, args.raw)[1]:
+                print(line, file=sys.stderr)
+    except Exception as e:  # noqa: BLE001
+        print(f"⚠ 前日・当日のファイルの確認ができなかった: {e}", file=sys.stderr)
     res = run_predict(args.date, args.strategy, args.raw, root=_root(args), out_root=args.out,
                       n=args.n, strict=args.strict, write=not args.dry_run, allow_missing=args.allow_missing,
                       notify=None if args.notify is None else args.notify == "on", force=args.force)
@@ -796,7 +826,7 @@ def cmd_export(args) -> int:
     return 0
 
 
-COMMANDS = {"predict": cmd_predict, "readiness": cmd_readiness, "judge": cmd_judge, "backtest": cmd_backtest,
+COMMANDS = {"predict": cmd_predict, "readiness": cmd_readiness, "daycheck": cmd_daycheck, "judge": cmd_judge, "backtest": cmd_backtest,
             "calibrate": cmd_calibrate, "check-layout": cmd_check_layout, "collect": cmd_collect,
             "calendar": cmd_calendar, "setup": cmd_setup, "gui": cmd_gui, "doctor": cmd_doctor,
             "extractor": cmd_extractor, "watch": cmd_watch, "store": cmd_store, "codes": cmd_codes, "diagnose": cmd_diagnose, "export": cmd_export,

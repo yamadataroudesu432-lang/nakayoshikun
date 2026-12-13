@@ -102,14 +102,24 @@ class SettingsWindow:
         ttk.Label(f, text="抽出ロイド君のフォルダで「python cli.py run --mode <モード>」を流します。"
                           "予想用は朝 8:30 まで（それより後に取ると答えが混ざるため）。",
                   foreground="#6B6B6B", wraplength=780).grid(row=3, column=0, columnspan=4, sticky="w", padx=(22, 0))
+        self.folders_var = tk.BooleanVar(value=True)
+        self.daycheck_var = tk.BooleanVar(value=True)
+        self.folders_chk = ttk.Checkbutton(
+            f, text="抽出ロイド君の date・output フォルダの中の日付フォルダ（前日と当日）からも自動で読み込む",
+            variable=self.folders_var)
+        self.folders_chk.grid(row=4, column=0, columnspan=4, sticky="w", pady=(6, 0))
+        self.daycheck_chk = ttk.Checkbutton(
+            f, text="予想の前に、前日（前営業日）と当日の日付のファイルがあるか確かめ、足りないデータのファイル名を出す",
+            variable=self.daycheck_var)
+        self.daycheck_chk.grid(row=5, column=0, columnspan=4, sticky="w")
 
-        ttk.Label(f, text="output フォルダ:").grid(row=4, column=0, sticky="w", pady=(12, 0))
+        ttk.Label(f, text="output フォルダ:").grid(row=6, column=0, sticky="w", pady=(12, 0))
         e = ttk.Entry(f, textvariable=self.path_var)
-        e.grid(row=4, column=1, columnspan=2, sticky="ew", pady=(12, 0), padx=4)
-        ttk.Button(f, text="参照…", command=self.browse).grid(row=4, column=3, sticky="e", pady=(12, 0))
+        e.grid(row=6, column=1, columnspan=2, sticky="ew", pady=(12, 0), padx=4)
+        ttk.Button(f, text="参照…", command=self.browse).grid(row=6, column=3, sticky="e", pady=(12, 0))
 
         btns = ttk.Frame(f)
-        btns.grid(row=5, column=0, columnspan=4, sticky="w", pady=6)
+        btns.grid(row=7, column=0, columnspan=4, sticky="w", pady=6)
         self.find_btn = ttk.Button(btns, text="PC の中から探す", command=lambda: self.find(deep=False))
         self.find_btn.pack(side="left")
         self.deep_btn = ttk.Button(btns, text="ドライブ全体を深く探す（最大1分）", command=lambda: self.find(deep=True))
@@ -117,22 +127,22 @@ class SettingsWindow:
         self.inspect_btn = ttk.Button(btns, text="出力を調べる", command=self.inspect)
         self.inspect_btn.pack(side="left", padx=4)
 
-        ttk.Label(f, text="見つかった候補（ダブルクリックで使う）:").grid(row=6, column=0, columnspan=4, sticky="w")
+        ttk.Label(f, text="見つかった候補（ダブルクリックで使う）:").grid(row=8, column=0, columnspan=4, sticky="w")
         self.lb = tk.Listbox(f, height=4, activestyle="dotbox")
-        self.lb.grid(row=7, column=0, columnspan=4, sticky="ew")
+        self.lb.grid(row=9, column=0, columnspan=4, sticky="ew")
         self.lb.bind("<Double-Button-1>", self.pick)
         self.lb.bind("<Return>", self.pick)
 
-        ttk.Label(f, text="調べた結果:").grid(row=8, column=0, columnspan=4, sticky="w", pady=(8, 0))
+        ttk.Label(f, text="調べた結果:").grid(row=10, column=0, columnspan=4, sticky="w", pady=(8, 0))
         box = ttk.Frame(f)
-        box.grid(row=9, column=0, columnspan=4, sticky="nsew")
+        box.grid(row=11, column=0, columnspan=4, sticky="nsew")
         self.out = tk.Text(box, height=10, wrap="none", font=self.fonts.get("mono"))
         sy = ttk.Scrollbar(box, orient="vertical", command=self.out.yview)
         self.out.configure(yscrollcommand=sy.set, state="disabled")
         self.out.pack(side="left", fill="both", expand=True)
         sy.pack(side="right", fill="y")
         f.columnconfigure(1, weight=1)
-        f.rowconfigure(9, weight=1)
+        f.rowconfigure(11, weight=1)
         self.loaders.append(self._load_extractor)
         self.savers.append(self._save_extractor)
 
@@ -792,6 +802,14 @@ class SettingsWindow:
         self.use_var.set(st.use_extractor)
         self.auto_var.set(st.auto_extract)
         try:
+            from stoppred.collect import load_collect_config
+            from stoppred.core.dayfolders import folders_config
+            fc = folders_config(load_collect_config(self.root_dir))
+            self.folders_var.set(fc["enabled"])
+            self.daycheck_var.set(fc["daycheck"])
+        except Exception:  # noqa: BLE001
+            pass
+        try:
             from stoppred.collect import extractor_out_dir, load_collect_config
             p = extractor_out_dir(load_collect_config(self.root_dir), self.root_dir)
             self.path_var.set(str(p))
@@ -800,7 +818,8 @@ class SettingsWindow:
         self._sync()
 
     def _sync(self) -> None:
-        self.auto_chk.state(["!disabled"] if self.use_var.get() else ["disabled"])
+        for w in (self.auto_chk, self.folders_chk):
+            w.state(["!disabled"] if self.use_var.get() else ["disabled"])
 
     def _save_extractor(self) -> bool:
         raw = self.path_var.get().strip()
@@ -810,7 +829,8 @@ class SettingsWindow:
                                        parent=self.win):
                 return False
         p = X.save_settings(self.root_dir, use_extractor=self.use_var.get(), auto_extract=self.auto_var.get(),
-                            extractor_out=out if out is not None else None)
+                            extractor_out=out if out is not None else None,
+                            folders={"enabled": bool(self.folders_var.get()), "daycheck": bool(self.daycheck_var.get())})
         if out is not None:
             self.path_var.set(str(out))
         return p is not None

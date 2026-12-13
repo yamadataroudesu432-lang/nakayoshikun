@@ -439,6 +439,10 @@ class App:
         self._apply_stats_visible()
         self._left(body)
         self._right(body)
+        # 右の縦のボタンで「メイン画面」⇔「実行中ログ」を切り替える（gui/livelog.py）
+        from stoppred.gui.livelog import LiveLog
+        self.live = LiveLog(self.tk, body=body, root_dir=root_dir, fonts=self.fonts, scale=self.scale, tip=self.tip,
+                            show_button=bool(self.cfg.get("live_button", True)))
 
         self.zoom.set(clamp(self.cfg.get("zoom", 100)), save=False)   # 前に選んだ倍率（部品ができてから掛ける）
         for seq, d in (("<Control-plus>", 1), ("<Control-equal>", 1), ("<Control-KP_Add>", 1),
@@ -446,6 +450,7 @@ class App:
             self.tk.bind_all(seq, lambda _e, d=d: self.zoom.step(d) and "break")
         for seq in ("<Control-0>", "<Control-KP_0>", "<Control-KP_Insert>"):
             self.tk.bind_all(seq, lambda _e: self.zoom.reset() and "break")
+        self.tk.bind_all("<F9>", lambda _e: self.live.toggle() or "break")
 
         self.tk.protocol("WM_DELETE_WINDOW", self.on_close)
         self.tk.after(50, lambda: self.refresh(force=True))
@@ -617,6 +622,11 @@ class App:
         v.add_command(label="下の欄を上いっぱいまで広げる／元に戻す", command=lambda: self.dock.toggle_wide())
         v.add_command(label="切り離した窓を全部メイン画面に戻す", command=lambda: self.dock.dock_all())
         v.add_command(label="エラーコードの一覧", command=lambda: self.show_code())
+        v.add_separator()
+        v.add_command(label="実行中ログ ⇔ メイン画面（切り替え）", accelerator="F9", command=lambda: self.live.toggle())
+        self.live_btn_var = tk.BooleanVar(value=bool(self.cfg.get("live_button", True)))
+        v.add_checkbutton(label="右に「実行中ログ」の切り替えボタンを出す", variable=self.live_btn_var,
+                          command=self._live_button_toggled)
         v.add_separator()
         v.add_command(label="拡大（＋10%）", accelerator="Ctrl+＋", command=lambda: self.zoom.step(1))
         v.add_command(label="縮小（−10%）", accelerator="Ctrl+−", command=lambda: self.zoom.step(-1))
@@ -1326,6 +1336,14 @@ class App:
         except ValueError:
             return None
 
+    def _live_button_toggled(self) -> None:
+        on = bool(self.live_btn_var.get())
+        try:
+            T.save_local(self.root_dir, live_button=on)
+        except OSError as e:
+            messagebox.showwarning("仲良し君", f"設定を保存できませんでした（今回だけ切り替えます）:\n{e}", parent=self.tk)
+        self.live.set_button_visible(on)
+
     def _drop_toggled(self) -> None:
         on = bool(self.drop_var.get())
         self.cfg["drop_enabled"] = on
@@ -1384,6 +1402,7 @@ class App:
         """ドラッグ＆ドロップで入れ終わった。表示を数え直し、設定が入なら SQLite にもしまう。"""
         if not res.copied:
             return
+        self.live.add(f"✓ ドラッグ＆ドロップで {len(res.copied)} 本のファイルを入力フォルダに入れました")
         self.refresh(force=True)
         if not self.cfg.get("drop_store", False):
             return
@@ -1399,6 +1418,8 @@ class App:
         self._start_job("store_import", "落としたファイルを SQLite にしまう", steps)
 
     def set_day(self, d: date) -> None:
+        if d != self.day and getattr(self, "live", None) is not None:
+            self.live.add(f"・表示する日付を {d.isoformat()} に切り替えました")
         self.day = d
         self.date_var.set(d.isoformat())
         if self.drop is not None and not self.drop.busy:
@@ -2543,6 +2564,8 @@ class App:
         self.job_started = datetime.now()
         self.append_log("")
         self.append_log(f"===== {S.jst_now():%Y-%m-%d %H:%M:%S}　{self.job_title} =====", "head")
+        self.job_total = len(steps)
+        self.live.job_start(self.job_title, [st.label for st in steps])
         self.dock.show(self.tab_log)
         for b in self.buttons:
             b.state(["disabled"])
@@ -2553,6 +2576,7 @@ class App:
     def stop_job(self) -> None:
         if self.runner.running:
             self.append_log("■ 中止しました（いま流れているコマンドを止め、残りは流しません）", "warn")
+            self.live.add("■ 中止を押しました（いま流れている処理を止め、残りは流しません）", "warn")
             self.runner.stop()
 
     def stop_analysis(self) -> None:
@@ -2600,11 +2624,13 @@ class App:
                 kind = msg[0]
                 if kind == "line":
                     self.append_log(msg[1])
+                    self.live.add_output(msg[1])
                 elif kind == "step":
                     st: S.Step = msg[1]
                     self.append_log(f"▶ {st.label}: {S.shown_command(st)}", "head")
                     self.monitor.step(self.job_step, st.label)
                     self.job_step += 1
+                    self.live.step(self.job_step, getattr(self, "job_total", self.job_step), st.label)
                 elif kind == "step_done":
                     st, code = msg[1], msg[2]
                     self.monitor.step_done(st.label, code)
@@ -2632,6 +2658,7 @@ class App:
 
     def _step_done(self, st: S.Step, code: int) -> None:
         cmd = st.args[0]
+        self.live.step_done(st.label, code, S.exit_text(code) if cmd in ("predict", "judge") and code > 0 else "")
         if code == -1:
             self.append_log(f"■ {st.label}: 中止", "warn")
         elif cmd in ("predict", "judge"):
@@ -2653,6 +2680,8 @@ class App:
         else:
             self.status.configure(text=f"終わった: {title}（最大の終了コード {worst}）　{S.jst_now():%H:%M:%S}")
         self.append_log(f"===== 終わり: {title} =====", "head")
+        took = (datetime.now() - self.job_started).total_seconds() if self.job_started else None
+        self.live.job_done(title, worst, cancelled, took)
         if any(k in self.job_kinds for k in ("setup", "unschedule")):
             self.check_schedule()
         if "export" in self.job_kinds:

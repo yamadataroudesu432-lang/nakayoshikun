@@ -954,8 +954,9 @@ HELP: dict[str, str] = {
     "card.auto": "Windows のタスク スケジューラ（macOS・Linux は crontab）に登録した毎日の自動実行。"
                  "画面を閉じていても決まった時刻に動く。",
     # 操作
-    "btn.collect": "① 抽出ロイド君の取得記録（output/manifest）から、この日の予想に使うファイルを data/raw/日付/ に集めて "
-                   "_READY を置く（python -m stoppred collect）。",
+    "btn.collect": "① 抽出ロイド君の取得記録（output/manifest）と、date・output フォルダの中の前日・当日の日付フォルダ"
+                   "（2026-12-13・20261213・2026年12月13日 など、どの書き方でも）から、この日の予想に使うファイルを "
+                   "data/raw/日付/ に集めて _READY を置く（python -m stoppred collect）。",
     "btn.predict": "② 集めたデータから翌営業日のストップ高10・ストップ安10を予想して、predict.json・predict.xlsx と _DONE を書く"
                    "（python -m stoppred predict）。「足りなくても代用して予想する」に印があれば、足りないデータを代わりのもので済ませる。",
     "btn.morning": "毎朝の自動実行と同じ並びで、休場日カレンダーの確認 → ① → ② を続けて流す。",
@@ -1019,6 +1020,9 @@ HELP: dict[str, str] = {
                    "ダブルクリックで取得元のページを開く。",
     "tab.list": "予想した銘柄の全部の列（条件・r・到達率見積りなど）。",
     "tab.log": "この画面から流したコマンドの出力（out/gui.log にも残る）。",
+    "live.button": "実行中ログ: いま何をしているかを時刻つきの日本語で流す画面に切り替える（F9 でも切り替わる）。"
+                   "● は処理が動いている印、数字はまだ見ていない行の数。logs/実行中ログ.log にも残る。",
+    "live.main": "メイン画面（日付の一覧・ボタン・下の欄）に戻る。",
     "tab.runlog": "予想・答え合わせの記録（out/日付/パターン/run.log）。使ったファイル・各チェックの結果・代用した中身が出る。",
     "tab.files": "入力フォルダにあるファイルと、collect が何をどこから集めたか（collect.json）。",
     "tab.images": "この日の画像（提供スペースなど）。erume の画像フォルダは config/gui.toml の image_dirs に書くとここに出る。",
