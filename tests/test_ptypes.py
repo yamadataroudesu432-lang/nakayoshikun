@@ -270,6 +270,7 @@ def test_types_window_lists_toggles_and_shows_admin_data(troot, traw):
         r.destroy()
 
 
+@pytest.mark.skipif(not _can_open_window(), reason="tkinter か画面（DISPLAY）が無い")
 def test_types_window_on_off_buttons_save_and_survive_reopen(troot, traw):
     """オン・オフ・全部オン・全部オフ: 押すとすぐ保存され、開き直しても残り、予想のときもそのとおりに流す。"""
     import tkinter as tk
