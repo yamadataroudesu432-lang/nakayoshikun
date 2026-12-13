@@ -59,12 +59,14 @@ class CollectResult:
     lacking_modes: list[str] = field(default_factory=list)   # 範囲内に取得記録が無かったモード
     skipped: bool = False                                     # 設定（use_extractor = false）で何もしなかった
     extract_runs: list[str] = field(default_factory=list)     # 足りない分を抽出ロイド君に取らせた記録
+    folder_lines: list[str] = field(default_factory=list)     # 抽出ロイド君の data・output の日付フォルダから読んだ記録
 
     def lines(self) -> list[str]:
         out = [f"フォルダ: {self.raw_dir}"]
         if self.skipped:
             return out + [f"－ {w}" for w in self.warnings]
         out += self.extract_runs
+        out += self.folder_lines
         for m in self.manifests:
             out.append(f"取得記録 {m['file']}  {m['mode']}  {m['started_at']}〜{m['finished_at']}  {m['state']}")
             for w in m.get("warnings") or []:
@@ -103,7 +105,15 @@ def load_collect_config(root: Path) -> dict[str, Any]:
     return cfg
 
 
-def extractor_out_dir(cfg: dict[str, Any], root: Path, given: str | Path | None = None) -> Path:
+def extractor_out_dir(cfg: dict[str, Any], root: Path, given: str | Path | None = None, *, tne: bool = True) -> Path:
+    """抽出ロイド君の output（取得記録 manifest/ がある所）。tne=False なら T_N_E を見ず、設定の場所だけ
+    （設定画面に出す・保存する場所、抽出ロイド君の本体の場所を決めるとき）。"""
+    if tne and not given and not os.environ.get(ENV_EXTRACTOR_OUT):
+        # T_N_E/抽出ロイド君out に取得記録があればそこを読む（「取りに行くときはツール名out」。stoppred/tne.py）
+        from stoppred.tne import extractor_out
+        t = extractor_out(root)
+        if t is not None:
+            return t
     raw = given or os.environ.get(ENV_EXTRACTOR_OUT) or cfg.get("extractor_out") or ""
     if not raw:
         raise MissingInputError("抽出ロイド君の output フォルダが決まっていない"
@@ -357,10 +367,18 @@ def _collect_once(target_date: date | str, *, purpose: str = "predict", root: st
                 continue
             chosen.append((e, src))
 
+    # 抽出ロイド君の data・output の日付フォルダ（D と T）からも読む（core/dayfolders.py）。
+    # 取得記録で集めた入力（論理名）は取得記録の方を使い、ここでは足さない
+    fplan = None
+    if purpose == "predict":
+        fplan = _folder_plan(cfg, root, extractor_out, t, d, sources, ignore, start, end, chosen, res)
+
     if not write:
         res.copied = [_entry(e, src, Path(e["path"]).name) for e, src in chosen]
+        if fplan is not None:
+            res.copied += [_folder_entry(p, p.name) for p in fplan.picks]
         return res
-    if not recs:
+    if not recs and not (fplan and fplan.picks):
         # 取得記録が1つも無い（抽出ロイド君が古い版・output の場所違い・まだ取っていない）。
         # 手で置いたフォルダを壊さないよう、何も書かずに終わる
         res.warnings.append("集める取得記録が無いのでフォルダには何もしない")
@@ -389,6 +407,23 @@ def _collect_once(target_date: date | str, *, purpose: str = "predict", root: st
         _copy(src, dst)
         new_names.append(dst.name)
         res.copied.append(_entry(e, src, dst.name))
+    if fplan is not None and fplan.picks:
+        from stoppred.core.dayfolders import copy_fast
+        taken = set(new_names)
+        zips = False
+        for p in fplan.picks:
+            if p.name in taken:
+                continue
+            copy_fast(p.src, raw / p.name)
+            new_names.append(p.name)
+            taken.add(p.name)
+            res.copied.append(_folder_entry(p, p.name))
+            zips = zips or p.logical == "(zip)"
+        if zips:
+            from stoppred.core.unzip import unpack_dir
+            rep = unpack_dir(raw, now=time.time() + 3600)        # コピー済みなので書きかけの待ちは飛ばす
+            for line in rep.lines() if hasattr(rep, "lines") else []:
+                res.folder_lines.append(f"  {line}")
     # 前回この collect が置いて、今回は選ばなかったファイルを片付ける（古い版が残って紛れないように）
     for stale in set(old.get("names", [])) - set(new_names):
         p = raw / stale
@@ -398,6 +433,12 @@ def _collect_once(target_date: date | str, *, purpose: str = "predict", root: st
     if purpose == "predict":
         inv = discover(raw, root / "config" / "sources.toml", require_ready=False, pins=res.pins)
         res.missing = inv.missing_required()
+        if lacking and fplan is not None and fplan.picks and not res.missing:
+            # 取得記録は無いが、日付フォルダから必須がそろった
+            res.warnings.append(f"{'・'.join(lacking)} の取得記録は無いが、日付フォルダから必須の入力がそろったので使う")
+            lacking = []
+            res.lacking_modes = []
+            res.exit_code = EXIT_OK
         if res.missing:
             res.exit_code = EXIT_MISSING_INPUT
     body = {
@@ -415,6 +456,10 @@ def _collect_once(target_date: date | str, *, purpose: str = "predict", root: st
         "files": res.copied,
         "warnings": res.warnings,
         "missing_required": res.missing,
+        "folders": None if fplan is None else {
+            "home": str(fplan.home) if fplan.home else "",
+            "days": {dd.isoformat(): [str(e.path) for e in fplan.day_entries(dd)] for dd in (d, t)},
+            "late": fplan.late[:50]},
     }
     tmp = raw / (rec_name + ".tmp")
     tmp.write_text(json.dumps(body, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
@@ -423,6 +468,54 @@ def _collect_once(target_date: date | str, *, purpose: str = "predict", root: st
         (raw / marker).write_text("", encoding="utf-8")   # 最後に置く（必須が欠けていても predict に理由を書かせる）
         res.ready = True
     return res
+
+
+def _folder_plan(cfg, root, extractor_out, t, d, sources, ignore, start, end, chosen, res):
+    """抽出ロイド君の日付フォルダ（D・T）から読む分を選ぶ。設定 [folders].enabled = false なら None。"""
+    from stoppred.core import dayfolders as F
+    fc = F.folders_config(cfg)
+    if not fc["enabled"]:
+        return None
+    home = F.extractor_home(cfg, root, extractor_out)
+    have = {F._logical_of(Path(e["path"]).name, sources, ignore) for e, _src in chosen}
+    have.discard(None)
+    dirs = F.dirs_with_tne(root, fc["dirs"])
+    fp = F.plan(home, t, d, sources=sources, ignore=ignore, dirs=dirs, max_depth=fc["max_depth"],
+                start=start, end=end, skip_logicals=have)
+    L = res.folder_lines
+    L.append(f"抽出ロイド君の日付フォルダ（{'・'.join(fc['dirs'])}）: {home}")
+    for x in dirs[len(fc["dirs"]):]:
+        L.append(f"T_N_E の日付フォルダ: {x}")
+    for n in fp.notes:
+        L.append(f"  ⚠ {n}")
+    for title, dd in (("前日（前営業日）", d), ("当日", t)):
+        ents = fp.day_entries(dd)
+        if ents:
+            for e in ents:
+                try:
+                    rel = e.path.relative_to(home)
+                except (ValueError, TypeError):
+                    rel = e.path
+                L.append(f"  ✓ {title} {dd.isoformat()} → {rel}")
+        elif (home is not None and Path(home).is_dir()) or len(dirs) > len(fc["dirs"]):
+            L.append(f"  － {title} {dd.isoformat()} の日付のフォルダは無い")
+    if fp.picks:
+        L.append(f"  日付フォルダから {len(fp.picks)} 本を読む（下の ✓ の行。取得記録で集めた入力はそちらを使う）")
+    for p in fp.picks:
+        if p.early:
+            L.append(f"  ⚠ {p.name} は前日 {start:%H:%M} より前の保存だが、ほかに無いので使う")
+    if fp.late:
+        L.append(f"  － 当日 {end:%H:%M} より後に保存した {len(fp.late)} 本は使わない（答えが混ざるため）: "
+                 + "、".join(fp.late[:5]) + (" …" if len(fp.late) > 5 else ""))
+    if not fp.picks and ((home is not None and Path(home).is_dir()) or len(dirs) > len(fc["dirs"])):
+        L.append("  （日付フォルダから足すファイルは無い）")
+    return fp
+
+
+def _folder_entry(p, name: str) -> dict[str, Any]:
+    return {"name": name, "src": str(p.src), "kind": "folder", "mode": f"フォルダ:{p.base}",
+            "saved_at": datetime.fromtimestamp(p.mtime).isoformat(timespec="seconds"), "manifest": "",
+            "sha256": "", "logical": p.logical}
 
 
 def _entry(e: dict[str, Any], src: Path, name: str) -> dict[str, Any]:

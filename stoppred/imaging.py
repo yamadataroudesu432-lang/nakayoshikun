@@ -563,7 +563,26 @@ def write_images(root: str | Path, out_dir: str | Path, *, kind: str, body: dict
         written.append(p)
     if not written:
         return [], "上昇・下落の銘柄数がどちらも 0（設定 → 銘柄数）なので画像は書かない"
+    _to_tne(root, out_dir, kind, body, written)
     return written, ""
+
+
+def _to_tne(root, out_dir: Path, kind: str, body: dict[str, Any], written: list[Path]) -> None:
+    """T_N_E/仲良し君out/提供画像/予想画像・結果画像 にも写す（stoppred/tne.py。T_N_E が無い・オフなら何もしない）。
+    名前は <予想日>.png（erume が読む）と <予想日>_<予想を作った時刻>.png。結果画像も予想の時刻にして、予想画像と並ぶようにする。"""
+    try:
+        from stoppred.tne import save_images
+        gen = body.get("generated_at")
+        if kind == "judge":
+            try:
+                gen = json.loads((out_dir / "predict.json").read_text(encoding="utf-8")).get("generated_at") or gen
+            except (OSError, ValueError):
+                pass
+        save_images(root, written, kind=kind, target_date=str(body.get("target_date") or ""),
+                    strategy=out_dir.name, generated_at=gen)
+    except Exception as e:  # noqa: BLE001  写せなくても out の画像はできている
+        import sys
+        print(f"⚠ T_N_E に画像を写せなかった: {type(e).__name__}: {e}", file=sys.stderr)
 
 
 def write_selection(root: str | Path, out_dir: str | Path, *, kind: str, cols: list[str],

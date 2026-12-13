@@ -291,7 +291,7 @@ def setup_extractor(root: Path, cfg: dict, rep: Report, dry_run: bool, given: st
             return None
     else:
         try:
-            cur = extractor_out_dir(load_collect_config(root), root)
+            cur = extractor_out_dir(load_collect_config(root), root, tne=False)
         except Exception:  # noqa: BLE001
             cur = None
         if cur is not None and cur.is_dir():
