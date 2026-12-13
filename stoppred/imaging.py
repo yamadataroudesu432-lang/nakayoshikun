@@ -378,7 +378,8 @@ def layout(spec: list[tuple[str, str, float, str]]) -> list[tuple[str, str, int,
 
 
 def image_size(ncols_px: int, rows_per_block: list[int], footnote: bool) -> tuple[int, int]:
-    """仕様の大きさ: 5列 1,934×1,482／7列 2,414×1,482／8列 3,354×1,638（各ブロック10行）。"""
+    """仕様の大きさ: 5列 1,934×1,482／7列 2,414×1,482／8列 3,354×1,638（各ブロック10行）。
+    銘柄数を変えたときは、ブロックの行数ぶんだけ高さが変わる（幅・行の高さ・見出しの高さは同じ）。"""
     return ncols_px + OUTER_W, sum(HEAD_H + ROW_H * n for n in rows_per_block) + 2 + (NOTE_H if footnote else 0)
 
 
@@ -386,10 +387,12 @@ def render(body: dict[str, Any], *, judged: bool, spec: list[tuple[str, str, flo
            day_text: str, width: int = 0, font_path: str = "", edits: dict[str, Any] | None = None,
            rows: dict[str, list[str]] | None = None, footnote: bool | None = None,
            root: str | Path | None = None, cfg_image: dict[str, Any] | None = None, fonts: Fonts | None = None,
-           style: dict[str, Any] | None = None):
+           style: dict[str, Any] | None = None, counts: dict[str, int] | None = None):
     """提供スペースの絵（Pillow の Image）。spec は control.image_spec（の一部でもよい）。
     style は見た目（[image_style]。変えた項目だけでよい。None なら仕様どおり）。
     edits は見本での手直し（sheet.py）。rows を渡すと方向ごとにその行だけ（ドラッグで選んだ範囲）。
+    counts は予想する銘柄数（{"up": 3, "down": 5}。control.pick_counts）。行数がこの数になり、絵の高さも縮む
+    （行の高さ・余白・文字の大きさは仕様のまま）。0 の方向は描かない。None なら予想にある行を全部。
     width は昔の設定の名残で、使わない（大きさは仕様で決まる）。"""
     from PIL import Image, ImageDraw
 
@@ -403,7 +406,7 @@ def render(body: dict[str, Any], *, judged: bool, spec: list[tuple[str, str, flo
     ff = {c: font_file(root, st[f"{c}_font"]) for c in STYLE_CELLS}
     body_fg = _hex_rgb(st["body_fg"])
     keys = [k for k, *_ in spec]
-    groups = build(body, judged=judged, keys=keys, edits=edits, dirs=dirs)
+    groups = build(body, judged=judged, keys=keys, edits=edits, dirs=dirs, counts=counts)
     if rows is not None:
         for g in groups:
             g.rows = [r for r in g.rows if r.rid in set(rows.get(g.direction, []))]
@@ -502,13 +505,16 @@ def preview(root: str | Path | None, spec: list[tuple[str, str, float, str]], st
     return img
 
 
-def check_image(img, *, ncols: int, rows_per_block: list[int]) -> list[str]:
-    """仕様のチェックリストのうち、絵だけで分かるもの（大きさ・ブロックの行数）。食い違いの説明を返す。"""
+def check_image(img, *, ncols: int, rows_per_block: list[int], counts: list[int] | None = None) -> list[str]:
+    """仕様のチェックリストのうち、絵だけで分かるもの（大きさ・ブロックの行数）。食い違いの説明を返す。
+    counts はブロックごとに期待する行数（設定の銘柄数。None なら仕様の10行）。"""
     want = {5: (1934, 1482), 7: (2414, 1482), 8: (3354, 1638)}.get(ncols)
+    expect = list(counts) if counts is not None else [10] * len(rows_per_block)
     out = []
-    if any(n != 10 for n in rows_per_block):
-        out.append("ブロックの銘柄数が10ではない: " + "・".join(str(n) for n in rows_per_block))
-    elif want and len(rows_per_block) == 2 and tuple(img.size) != want:
+    if list(rows_per_block) != expect:
+        out.append("ブロックの銘柄数が設定と合わない: " + "・".join(str(n) for n in rows_per_block)
+                   + "（設定は " + "・".join(str(n) for n in expect) + "）")
+    elif want and len(rows_per_block) == 2 and expect == [10, 10] and tuple(img.size) != want:
         out.append(f"大きさが {img.size[0]}×{img.size[1]}（仕様は {want[0]}×{want[1]}）")
     return out
 
@@ -516,10 +522,11 @@ def check_image(img, *, ncols: int, rows_per_block: list[int]) -> list[str]:
 def write_images(root: str | Path, out_dir: str | Path, *, kind: str, body: dict[str, Any] | None = None,
                  split: str | None = None, cfg: dict[str, Any] | None = None) -> tuple[list[Path], str]:
     """(書いた PNG, 書けなかった理由)。body が無ければ out_dir の predict.json / judge.json を読む。"""
-    from stoppred.control import image_spec, load_control
+    from stoppred.control import image_spec, load_control, pick_counts
     out_dir = Path(out_dir)
     cfg = cfg or load_control(root)
     split = split or str(cfg["image"].get("split", "both"))
+    counts = pick_counts(cfg)
     if body is None:
         p = out_dir / ("judge.json" if kind == "judge" else "predict.json")
         try:
@@ -540,13 +547,22 @@ def write_images(root: str | Path, out_dir: str | Path, *, kind: str, body: dict
     written = []
     fonts = Fonts(root, cfg["image"])
     for dirs in blocks(split):
-        img = render(body, judged=judged, spec=spec, dirs=dirs, day_text=day_text, edits=edits, fonts=fonts,
-                     root=root, style=cfg.get("image_style"))
         p = out_dir / file_name(kind, dirs)
+        dirs = [d for d in dirs if counts[d] > 0]       # 銘柄数 0 の方向は描かない
+        if not dirs:
+            try:                                        # 前に書いたその方向だけの画像は古いので消す
+                p.unlink()
+            except OSError:
+                pass
+            continue
+        img = render(body, judged=judged, spec=spec, dirs=dirs, day_text=day_text, edits=edits, fonts=fonts,
+                     root=root, style=cfg.get("image_style"), counts=counts)
         tmp = p.with_name(p.stem + ".tmp.png")
         img.save(tmp, "PNG", optimize=True)
         os.replace(tmp, p)
         written.append(p)
+    if not written:
+        return [], "上昇・下落の銘柄数がどちらも 0（設定 → 銘柄数）なので画像は書かない"
     return written, ""
 
 
@@ -557,7 +573,7 @@ def write_selection(root: str | Path, out_dir: str | Path, *, kind: str, cols: l
     out/<日付>/<パターン>/image_<kind>_select_<時刻>.png。(書いた PNG, 書けなかった理由)。"""
     from datetime import datetime
 
-    from stoppred.control import image_spec, load_control
+    from stoppred.control import image_spec, load_control, pick_counts
     from stoppred.sheet import load_edits
     out_dir = Path(out_dir)
     cfg = cfg or load_control(root)
@@ -577,7 +593,7 @@ def write_selection(root: str | Path, out_dir: str | Path, *, kind: str, cols: l
     td = str(body.get("target_date") or "")
     img = render(body, judged=judged, spec=spec, dirs=[d for d in ("up", "down") if rows.get(d)],
                  day_text=td.replace("-", "/"), edits=load_edits(out_dir, kind), rows=rows, footnote=False,
-                 fonts=Fonts(root, cfg["image"]), root=root, style=cfg.get("image_style"))
+                 fonts=Fonts(root, cfg["image"]), root=root, style=cfg.get("image_style"), counts=pick_counts(cfg))
     p = out_dir / f"image_{kind}_select_{datetime.now():%H%M%S}.png"
     out_dir.mkdir(parents=True, exist_ok=True)
     img.save(p, "PNG", optimize=True)

@@ -7,9 +7,10 @@
   - 出力を調べる（取得記録・データのフォルダ・予想に使う入力の揃い具合）
   - 保存（config/collect.local.toml。この PC だけの設定で、次に開いたときも同じ状態になる）
 
-タブ「トリガー」「オプション機能」「画像の列」「画像の文字と色」「ファクトチェック」（config/control.local.toml に保存。stoppred/control.py）:
+タブ「トリガー」「オプション機能」「銘柄数」「画像の列」「画像の文字と色」「ファクトチェック」（config/control.local.toml に保存。stoppred/control.py）:
   - 予想のトリガー: ファイルが入った時・メイン画面のボタン・時間設定の時間（時刻はいくつでも）
   - オプション機能: メイン画面に出すボタン・強制予想の配信・抽出ボタンのモード・削除の決まり
+  - 銘柄数: 予想する銘柄数（上昇・下落それぞれ 0〜10。[count]）。予想・見本・画像の行数がこれに合う
   - 画像の列: 提供スペース（画像）に出す列を決まった一覧から選び、並べ替える
   - 画像の文字と色: 項目（見出し行）・日時・上昇下落・そのほかのセルごとのフォント・文字の大きさ・セルの色・文字の色
   - ファクトチェック: 答え合わせのたびに確かめるか・食い違いがあれば配信を止めるか
@@ -282,6 +283,69 @@ class SettingsWindow:
             "force": {"notify": self.force_notify.get()},
             "extract": {"mode": self.ext_mode.get().strip(), "collect_after": self.ext_collect.get()},
             "cleanup": cl})
+        return True
+
+    # ---- タブ: 銘柄数 ------------------------------------------------------------
+    def _tab_count(self) -> None:
+        f = ttk.Frame(self.nb, padding=10)
+        self.nb.add(f, text="銘柄数")
+        ttk.Label(f, text=f"予想する銘柄数を、上昇・下落それぞれ 0〜{C.MAX_COUNT} の好きな数で選びます"
+                          f"（今までは上昇 {C.MAX_COUNT}・下落 {C.MAX_COUNT} の合計 {C.MAX_COUNT * 2}）。"
+                          "0 にした側は予想せず、画像にも出しません。",
+                  foreground=DIM, wraplength=800).grid(row=0, column=0, columnspan=4, sticky="w")
+        self.cnt_vars: dict[str, tk.StringVar] = {}
+        box = ttk.Frame(f)                               # 数の欄は左に寄せてまとめる（説明の幅に引っぱられないように）
+        box.grid(row=1, column=0, sticky="w", pady=(12, 0))
+        for i, (d, label, color) in enumerate((("up", "上昇（ストップ高）", "#C00000"), ("down", "下落（ストップ安）", "#0000C0"))):
+            ttk.Label(box, text=label, foreground=color).grid(row=i, column=0, sticky="w", pady=3)
+            v = tk.StringVar()
+            ttk.Spinbox(box, from_=0, to=C.MAX_COUNT, increment=1, width=5, textvariable=v, justify="right").grid(
+                row=i, column=1, sticky="w", padx=(12, 4), pady=3)
+            ttk.Label(box, text="銘柄").grid(row=i, column=2, sticky="w", pady=3)
+            self.cnt_vars[d] = v
+        self.cnt_total = ttk.Label(f, text="", foreground=DIM)
+        self.cnt_total.grid(row=2, column=0, sticky="w", pady=(8, 0))
+        for v in self.cnt_vars.values():
+            v.trace_add("write", lambda *_a: self._cnt_sync())
+        ttk.Button(f, text=f"既定に戻す（{C.MAX_COUNT}・{C.MAX_COUNT}）",
+                   command=lambda: [v.set(str(C.DEFAULTS["count"][d])) for d, v in self.cnt_vars.items()]).grid(
+            row=3, column=0, sticky="w", pady=(10, 0))
+        ttk.Label(f, text="この数に合わせるもの:\n"
+                          "・予想そのもの（predict.json・Excel・erume に渡す中身）。次に予想を作るときから\n"
+                          "・メイン画面の提供スペースの見本と、書き出す画像。行の数だけ画像の高さが変わります"
+                          "（行の高さ・余白・文字の大きさは仕様のまま）\n"
+                          "・前に予想した日の見本・画像も、予想の上から数えてこの数だけ描きます（予想のファイルは書き換えません）\n"
+                          "・上昇だけのパターン（1週間保有・長期目線）は上昇の数を使います",
+                  foreground=DIM, wraplength=800, justify="left").grid(row=4, column=0, sticky="w", pady=(14, 0))
+        self.loaders.append(self._load_count)
+        self.savers.append(self._save_count)
+
+    def _cnt_read(self) -> dict[str, int | None]:
+        out: dict[str, int | None] = {}
+        for d, v in self.cnt_vars.items():
+            t = v.get().strip().translate(str.maketrans("０１２３４５６７８９", "0123456789"))
+            out[d] = int(t) if t.isdigit() and 0 <= int(t) <= C.MAX_COUNT else None
+        return out
+
+    def _cnt_sync(self) -> None:
+        n = self._cnt_read()
+        if None in n.values():
+            self.cnt_total.configure(text=f"0〜{C.MAX_COUNT} の数を入れてください", foreground="#C00000")
+        else:
+            self.cnt_total.configure(text=f"合計 {n['up'] + n['down']} 銘柄（上昇 {n['up']}・下落 {n['down']}）",
+                                     foreground=DIM)
+
+    def _load_count(self) -> None:
+        for d, n in C.pick_counts(self.ctl).items():
+            self.cnt_vars[d].set(str(n))
+
+    def _save_count(self) -> bool:
+        n = self._cnt_read()
+        if None in n.values():
+            self.select("銘柄数")
+            messagebox.showerror("銘柄数", f"銘柄数は 0〜{C.MAX_COUNT} の数で入れてください。", parent=self.win)
+            return False
+        C.save_control(self.root_dir, {"count": dict(n)})
         return True
 
     # ---- タブ: 画像の列 ----------------------------------------------------------
@@ -701,7 +765,8 @@ class SettingsWindow:
             self.q.put(("links", text))
         threading.Thread(target=work, daemon=True).start()
 
-    TABS: list[Callable[["SettingsWindow"], None]] = [_tab_extractor, _tab_trigger, _tab_options, _tab_image,
+    TABS: list[Callable[["SettingsWindow"], None]] = [_tab_extractor, _tab_trigger, _tab_options, _tab_count,
+                                                       _tab_image,
                                                        _tab_image_style, _tab_factcheck, _tab_links]
 
     # ---- 読み書き ----------------------------------------------------------

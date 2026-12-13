@@ -66,6 +66,8 @@ def run_predict(target_date: date | str, strategy: str = "stop_next_day",
     if notify is not None:
         outputs = {**outputs, "notify": {**(outputs.get("notify") or {}), "enabled": bool(notify)}}
     st = load_strategy(strategy, root, overrides={"n": n} if n else None)
+    from stoppred.control import pick_counts
+    st.cfg.n_by_dir = pick_counts(root=root)     # 予想する銘柄数（設定 → 銘柄数。config/control*.toml の [count]）
     ctx = WriteContext(kind="predict", strategy=st.cfg, target_date=t.isoformat(),
                        out_dir=out_dir_for(t, strategy, root, out_root), outputs=outputs,
                        generated_at=now_iso(outputs["json"]["timezone"], now), root=root, force=force)
