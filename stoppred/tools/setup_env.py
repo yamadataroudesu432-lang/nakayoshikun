@@ -676,7 +676,7 @@ def desktop_dir(system: str = "Windows", environ: dict | None = None) -> Path | 
     if system != "Windows":
         return None
     env = os.environ if environ is None else environ
-    if os.name == "nt":
+    if os.name == "nt" and environ is None:              # 環境を渡されたとき（テスト）はそれだけで決める
         try:
             import ctypes
             import uuid

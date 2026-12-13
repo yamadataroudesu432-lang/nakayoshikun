@@ -22,8 +22,8 @@
 | 予想タイプの「部品あり」「未着手」のタイプを実装する、G1〜G11 をデータがたまったら動かす | config/predict_types.toml の status 列、docs/予想タイプ一覧.md | FEATURES.md 1章 |
 | 抽出ロイド君の保存先を仲良し君から変えられるようにする | PR #63 の「まだのこと」（抽出ロイド君側で決め打ち）。#66 で T_N_E の `抽出ロイド君out` を読むようになったが、抽出ロイド君の側が T_N_E に書くかは別リポジトリ | — |
 | T_N_E を抽出ロイド君・erume と一緒に Windows で通して確かめる | erume が読む名前は #66 で erume の scripts/lib/tne.py に合わせた（`提供画像/予想画像/<予想日>.png`）。通しの確認の記録は無い | [KNOWN_ISSUES.md](KNOWN_ISSUES.md) 未確認事項 |
-| 別スレッドから画面を触る所を直す | KI-18 | — |
-| テストを tkinter の無い環境・Tk 9.0 でも通るようにする | KI-01・KI-02 | TEST_REPORT.md |
-| setup.sh も「足りないときだけ入れる」にそろえる | KI-03 | — |
-| CI に Windows のジョブを足す | KI-12 | DEVELOPMENT.md |
+| ~~別スレッドから画面を触る所を直す~~ 済（PR #67） | KI-18 | — |
+| ~~テストを tkinter の無い環境・Tk 9.0 でも通るようにする~~ 済（PR #67） | KI-01・KI-02 | TEST_REPORT.md |
+| ~~setup.sh も「足りないときだけ入れる」にそろえる~~ 済（PR #67） | KI-03 | — |
+| ~~CI に Windows のジョブを足す~~ 済（PR #67） | KI-12 | DEVELOPMENT.md |
 | バージョンを上げる運用を始める | KI-09・[PROJECT_RULES.md](PROJECT_RULES.md) | VERSION |

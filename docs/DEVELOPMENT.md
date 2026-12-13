@@ -12,10 +12,11 @@ python -m venv .venv                      # Python 3.11 以上
 .venv/bin/python -m pytest -q
 ```
 
-- 画面のテストは tkinter と画面（DISPLAY）が要る。Linux なら Xvfb（`xvfb-run -a python -m pytest`）。tkinter の無い Python では KI-01 のとおり一部が落ちる。
+- 画面のテストは tkinter と画面（DISPLAY）が要る。Linux なら Xvfb（`xvfb-run -a python -m pytest`）。tkinter の無い Python では画面のテストだけ飛ばす（skip）。
 - フォントを使う画像のテストは `python -m stoppred fonts` のあとに流すと skip されない。
 - テストは SQLite に書かず、本物のデスクトップの T_N_E にも触らない（conftest.py が `NAKAYOSHI_STORE=0`・`NAKAYOSHI_TNE=0`・`STOPPRED_TNE_ROOT` を一時フォルダに）。
-- 画面のテストは、まれにプロセスごと落ちることがある（KI-18）。落ちたら同じテストだけを流し直して確かめる。
+- 画面のコードで別スレッドを使うときは、別スレッドから tkinter（`after`・`configure`・`messagebox` など）を呼ばない。結果は queue か入れ物に置き、画面のスレッドの定期の見回りで受け取る（呼ぶとまれにプロセスごと落ちた。KI-18）。
+- CI は Linux（3.11・3.13）と Windows（3.12）で流す（`.github/workflows/test.yml`）。
 
 ## 2. 決まり（コードとコメント・資料から読み取ったもの）
 

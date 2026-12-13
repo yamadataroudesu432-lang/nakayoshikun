@@ -28,7 +28,7 @@
 | 3: 休場日 | 土日祝・年末年始 | 何もしなくてよい |
 | 4: 候補不足 | 条件に合う銘柄が10未満（参考で補った20銘柄は出ている） | 参考の行を確かめる |
 | 5: 入力のレイアウト不一致 | 取得元の表の列名が変わった | `status.json` の列名を見て `config/layouts/` に別名を足す。「入力の検査」と `out/errors/<日付>/一覧.md` の修復プロンプト |
-| .ods が読めない | odfpy が入っていない（KI-04） | xlsx か csv を使う。または `.venv` に odfpy を入れる |
+| .ods が読めない | odfpy が入っていない（任意の依存。setup は入れない） | xlsx か csv を使う。または `.venv` の `python -m pip install -e ".[ods]"` |
 | 予想は書いたのに erume が配信しない | 信用度が `min_confidence` 未満で `_DONE` を置かなかった | `status.json` の `held` と run.log を見る |
 | すぐ配信（[notify]）が届かない | URL が無い・送り先の設定 | `out/<日付>/<パターン>/notify.json` と run.log。URL は環境変数か outputs.local.toml |
 | 「アクセスが拒否されました」 | Excel で predict.xlsx や入力・holidays.csv を開いたまま | Excel を閉じてやり直す |

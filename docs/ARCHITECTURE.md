@@ -58,7 +58,7 @@ flowchart LR
 |---|---|---|---|---|
 | 自動読み込み（watch） | start_all.bat・ログオン時のタスク・`python -m stoppred watch` | する | `out/watch.lock` | stop_all.bat（quit_watch.request → 15 秒後に強制） |
 | 分析・予想（watch の子） | watch がファイルの組の変化で起動 | しない（終わればメモリを返す） | — | `python -m stoppred stop`・画面の「分析の中断」 |
-| メイン画面（gui） | start_all.bat・main.bat・デスクトップの「仲良し君」 | する（窓） | start_all 経由だけ記録で防ぐ（KI-15） | 窓を閉じる・stop_all.bat（start_all で開いたもの） |
+| メイン画面（gui） | start_all.bat・main.bat・デスクトップの「仲良し君」 | する（窓） | どこから開いても logs/run/gui.lock と gui.json で防ぐ（2つ目は開いている方を前に出す。2026-12-13、KI-15） | 窓を閉じる・stop_all.bat（どこから開いたものでも） |
 | 画面のボタンの処理 | gui が `python -m stoppred …` を子プロセスで | しない | 画面のボタンを押せなくする | ■ 中止 |
 | 毎日の自動実行 | タスク スケジューラ（cron）→ scripts/*.bat | しない | — | — |
 | launcher | start_all / stop_all / health_check.bat | しない | — | — |

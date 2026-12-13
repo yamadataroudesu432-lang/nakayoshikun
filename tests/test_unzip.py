@@ -161,3 +161,15 @@ def test_tab_separated_and_utf16_csv(tmp_path):
     c.write_text("a,b\n\"1\t2\",3\n", encoding="utf-8")   # カンマ区切りの中のタブは区切りにしない
     df, _ = read_csv_raw(c)
     assert df.shape == (2, 2)
+
+
+def test_cp932_name_with_backslash_byte_on_windows(tmp_path):
+    """Windows の Python は名前の「\\」を「/」に置き換えて filename に入れる。「表」の2バイト目は 0x5C（\\）なので、
+    置き換える前の orig_filename から読み直す（Windows の CI で見つかった。KI-19）。"""
+    from stoppred.core.unzip import member_name
+    p = _cp932_zip(tmp_path / "a.zip", "jpx_日報_株式相場表.csv", b"x")
+    with zipfile.ZipFile(p) as z:
+        info = z.infolist()[0]
+    assert b"\\" in "表".encode("cp932")
+    info.filename = info.filename.replace("\\", "/")              # Windows の zipfile がするのと同じ
+    assert member_name(info) == "jpx_日報_株式相場表.csv"
