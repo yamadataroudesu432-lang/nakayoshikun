@@ -247,6 +247,18 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--dest", default=None, help="restore 先（既定は data/raw/<日付>/）")
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
+    p = sub.add_parser("types", help="予想タイプ（短期1〜16・長期L1〜L11）: list=一覧と足りないデータ／run=全部流して残す"
+                                     "／judge=答え合わせ／stats=タイプ別の的中率／data=データが増えればできる分析")
+    p.add_argument("action", choices=["list", "run", "judge", "stats", "data"])
+    p.add_argument("--date", default=None, help="予想する日 YYYY-MM-DD（run で使う。既定は今日）")
+    p.add_argument("--raw", default=None, help="入力フォルダ（既定は data/raw/<date>/）")
+    p.add_argument("--only", nargs="*", default=None, help="このタイプだけ流す（例: 4 5 L2）")
+    p.add_argument("--force", action="store_true", help="長期タイプも流し直す・JSON も読み直す（ふだんは1日1回）")
+    p.add_argument("--no-low-priority", dest="low_priority", action="store_false",
+                   help="優先度を下げない（既定は下げて、ほかのアプリや予想の邪魔をしない）")
+    p.add_argument("--out", default=None, help="出力先の親フォルダ（既定は out/）")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+
     p = sub.add_parser("check-layout", help="抽出roid君の新しい出力を本番の前に検査する")
     p.add_argument("--raw", required=True)
     p.add_argument("--date", default=None, help="予想する日（既定はフォルダ名）")
@@ -488,6 +500,62 @@ def cmd_store(args) -> int:
     return 0 if got else 1
 
 
+def cmd_types(args) -> int:
+    """終了コード: 0 正常（データ不足で飛ばしたタイプがあっても）/ 1 入力が読めない。"""
+    from stoppred import ptypes as P
+    root = _root(args)
+    if args.action in ("list", "data"):
+        cat = P.load_catalog(root)
+        probe = P.DataProbe(root, target=args.date)
+        on = P.enabled_map(root, cat)
+        items = cat["genres"] if args.action == "data" else cat["types"]
+        for x in items:
+            state, missing = P.readiness(probe, x)
+            mark = {"ok": "✓ 使える", "partial": "△ 使える（足りないものあり）", "missing": "✗ データ不足"}[state]
+            sw = "" if args.action == "data" else ("オン " if on.get(x.id, True) else "オフ ")
+            print(f"{x.id:>3} {sw}{x.title}［{mark}］" + (f" 足りない: {'・'.join(missing)}" if missing else ""))
+        return 0
+    if args.low_priority and args.action in ("run", "judge"):
+        from stoppred.scout import lower_priority
+        lower_priority()
+    from stoppred.ptypes import runner as R
+    if args.action == "stats":
+        df = R.stats(root)
+        if df.empty or not int(df["picks"].fillna(0).sum()):
+            print("まだ予想タイプの記録がありません（python -m stoppred types run --date <日付>）")
+            return 0
+        for r in df.itertuples():
+            if not r.picks:
+                continue
+            rate = "—" if pd_isna(r.hit_rate) else f"{r.hit_rate:.0%}"
+            print(f"{r.type_id:>3} {r.title}（{r.direction_text}）: 予想 {r.picks} 件・答え合わせ {r.judged} 件・"
+                  f"結果待ち {r.pending} 件・的中 {r.hits}（{rate}）・{r.verdict}")
+        for w in R.write_stats(root, args.out):
+            print(f"書き出し: {w}", file=sys.stderr)
+        return 0
+    if args.action == "judge":
+        res = R.judge_types(root)
+        print(f"答え合わせ: {res.settled} 件")
+        for w in res.written:
+            print(f"書き出し: {w}", file=sys.stderr)
+        return 0
+    from stoppred.core.datefmt import today_jst
+    res = R.run_types(args.date or today_jst().isoformat(), root=root, raw_dir=args.raw, only=args.only,
+                      force=args.force, out_root=args.out)
+    for line in res.lines():
+        print(line)
+    for w in res.written:
+        print(f"書き出し: {w}", file=sys.stderr)
+    return 0
+
+
+def pd_isna(v) -> bool:
+    try:
+        return v is None or v != v
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def cmd_watch(args) -> int:
     from stoppred.watch import run_watch
     return run_watch(_root(args), level=args.level, once=args.once, interval=args.interval)
@@ -707,7 +775,8 @@ COMMANDS = {"predict": cmd_predict, "readiness": cmd_readiness, "judge": cmd_jud
             "extractor": cmd_extractor, "watch": cmd_watch, "store": cmd_store, "diagnose": cmd_diagnose, "export": cmd_export,
             "calendar-html": cmd_calendar_html, "stop": cmd_stop,
             "cleanup": cmd_cleanup, "urls": cmd_urls, "factcheck": cmd_factcheck,
-            "image": cmd_image, "fonts": cmd_fonts, "scout": cmd_scout, "ai": cmd_ai}
+            "image": cmd_image, "fonts": cmd_fonts, "scout": cmd_scout, "ai": cmd_ai,
+            "types": cmd_types}
 
 
 def _utf8_stdio() -> None:

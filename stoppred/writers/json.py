@@ -105,6 +105,15 @@ PICK_EXTRA = ("function", "pts_session")
 PRICE_DETAIL = ("prev_close", "open", "high", "low", "close")
 
 
+def confidence_pct(hit_rate: Any) -> float | None:
+    """到達率見積り（0〜1）→ 予想信頼度（%、小数1桁）。"""
+    try:
+        f = float(hit_rate)
+    except (TypeError, ValueError):
+        return None
+    return None if math.isnan(f) else round(f * 100, 1)
+
+
 def picks(pred: pd.DataFrame, direction: str, extra: tuple[str, ...] = ()) -> list[dict[str, Any]]:
     cols = [c for c in PREDICTION_COLUMNS if c != "direction"] + \
         [c for c in PICK_EXTRA + extra if c in pred.columns]
@@ -116,6 +125,8 @@ def picks(pred: pd.DataFrame, direction: str, extra: tuple[str, ...] = ()) -> li
         d["reference"] = bool(d["reference"])
         for k in ("name", "conditions", "confidence", "material", "sector", "reason"):
             d[k] = "" if d[k] is None else str(d[k])
+        # 予想信頼度（%）: 到達率見積り hit_rate を % にしたもの（確度の記号 ◎○△ はそのまま。ユーザー要望 2026-12-13）
+        d["confidence_pct"] = confidence_pct(d.get("hit_rate"))
         out.append(d)
     return out
 

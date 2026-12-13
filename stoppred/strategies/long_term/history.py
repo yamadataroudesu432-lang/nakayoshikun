@@ -81,9 +81,10 @@ def _fundamentals(info: Any) -> dict[str, float | str]:
 
 
 def metrics_from_record(code: str, rec: dict, *, trade_date: pd.Timestamp | None = None,
-                        windows: dict[str, int] | None = None) -> dict[str, Any]:
+                        windows: dict[str, int] | None = None, hist: pd.DataFrame | None = None) -> dict[str, Any]:
+    """hist に parse_histdayl の結果を渡せば、日足を読み直さない（予想タイプが日足を貯めるときに使う）。"""
     w = {"year": 245, "month": 21, "vol": 60, "value": 60, **(windows or {})}
-    h = parse_histdayl(rec.get("A_HISTDAYL"))
+    h = parse_histdayl(rec.get("A_HISTDAYL")) if hist is None else hist
     if trade_date is not None and not h.empty:
         h = h.loc[h["date"] <= trade_date]        # 相場日より後の値は使わない（E20 と同じ考え方）
     m: dict[str, Any] = {c: math.nan for c in METRIC_COLUMNS}

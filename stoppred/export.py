@@ -65,9 +65,14 @@ ITEMS: list[Item] = [
     Item("gates", "ゲート（日付照合など）", "inputs", "読み込み時の検査の結果"),
     Item("features", "特徴量（全銘柄）", "inputs", "予想の計算に使った1行1銘柄の表（対象外の銘柄と理由も）"),
     *[Item(f"input_{k}", f"入力_{label}", "inputs", f"入力データを読み込んだ表（{k}）") for k, label in INPUT_TABLES],
+    # 予想タイプ（管理用。data/store/nakayoshi.sqlite の ptype_*。全期間・全タイプ。入力は読まない）
+    Item("ptypes_summary", "予想タイプの集計", "db", "全タイプ×方向の集計（共通の項目と型ごとの項目を全部。30件未満は検証中）"),
+    Item("ptypes_detail", "予想タイプの明細", "db", "全タイプの1予想1行（答え合わせ・持っている間の動き・窓・ストップ・途中経過まで全部の列）"),
+    Item("ptypes_catalog", "予想タイプの一覧", "db", "予想タイプの一覧（ユーザーの表の文言のまま）と、オン／オフ・データの有無"),
 ]
 ITEM_KEYS = [i.key for i in ITEMS]
 BY_KEY = {i.key: i for i in ITEMS}
+DAY_KEYS = [i.key for i in ITEMS if i.source != "db"]
 FORMATS = ("xlsx", "csv")
 
 
@@ -320,6 +325,9 @@ def build_table(key: str, src: Source) -> tuple[Table | None, str]:
         cols, rows = _records_table(items)
         return (_rename(cols, ja), rows), ""
 
+    if key.startswith("ptypes_"):
+        return _ptypes_table(key, src.root)
+
     err = src.load_inputs()
     if err:
         return None, err
@@ -342,6 +350,56 @@ def build_table(key: str, src: Source) -> tuple[Table | None, str]:
             return None, "この日の入力にありません"
         return _df_table(t), ""
     return None, f"知らない項目: {key}"
+
+
+def _ptypes_table(key: str, root: Path) -> tuple[Table | None, str]:
+    from stoppred.ptypes import report as R
+    if key == "ptypes_catalog":
+        return _df_table(catalog_frame(root)), ""
+    df = R.summary(root) if key == "ptypes_summary" else R.detail(root)
+    if key == "ptypes_detail" and df.empty:
+        return None, "予想タイプの記録がまだありません（予想のあとに流れる・python -m stoppred types run）"
+    hd = R.SUMMARY_HEADERS if key == "ptypes_summary" else R.DETAIL_HEADERS
+    return _df_table(R.to_japanese(df, hd)), ""
+
+
+def _has_ptypes(root: Path) -> bool:
+    from stoppred.core.store import db_path
+    p = db_path(root)
+    if not p.exists():
+        return False
+    import sqlite3
+    try:
+        con = sqlite3.connect(f"file:{p.as_posix()}?mode=ro", uri=True, timeout=5)
+        try:
+            return bool(con.execute("SELECT 1 FROM ptype_picks LIMIT 1").fetchone())
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return False
+
+
+def catalog_frame(root: Path):
+    """予想タイプの一覧（ユーザーの表の文言のまま）＋オン／オフ・データの有無。"""
+    import pandas as pd
+
+    from stoppred import ptypes as P
+    cat = P.load_catalog(root)
+    on = P.enabled_map(root, cat)
+    probe = P.DataProbe(root)
+    rows = []
+    for x in cat["types"] + cat["genres"]:
+        state, missing = P.readiness(probe, x)
+        rows.append({"区分": P.GROUP_TEXT.get(x.group, ""), "番号": x.id, "予想タイプ・ジャンル": x.title,
+                     "期間": x.get("period"), "狙う動き・考え方・できる分析": x.get("aim") or x.get("idea") or x.get("analysis"),
+                     "主に使うデータ": x.get("data"), "浮かぶ銘柄の型": x.get("stocks"),
+                     "実装": x.get("status"), "足りないデータ（表）": x.get("missing"),
+                     "オン": "" if x.group == "genre" else ("オン" if on.get(x.id, True) else "オフ"),
+                     "データの判定": {"ok": "そろっている", "partial": "使える（足りないものあり）",
+                                  "missing": "データ不足"}[state],
+                     "いま足りないもの": "・".join(missing), "答え合わせの期間（営業日）": x.raw.get("horizon"),
+                     "アプリがしていること": x.get("how")})
+    return pd.DataFrame(rows)
 
 
 # ---------------------------------------------------------------------------
@@ -403,7 +461,8 @@ def export(target: date | str, items: list[str] | None = None, formats: Iterable
     from stoppred.core.calendar import to_date
     root = Path(root)
     t = to_date(target)
-    keys = list(ITEM_KEYS) if not items else [k for k in ITEM_KEYS if k in set(items)]
+    # 一括（items=None）はこの日の予想のデータだけ。予想タイプ（全期間の管理用）は選んだときだけ
+    keys = list(DAY_KEYS) if not items else [k for k in ITEM_KEYS if k in set(items)]
     unknown = [k for k in (items or []) if k not in BY_KEY]
     if unknown:
         raise ValueError("知らない項目: " + ", ".join(unknown) + "（--list で一覧）")
@@ -474,7 +533,11 @@ def available(target: date | str, *, strategy: str = "stop_next_day", root: str 
     has_raw = raw.is_dir() and any(raw.iterdir())
     out = []
     for it in ITEMS:
-        if it.key == "judge":
+        if it.source == "db":
+            ok = it.key == "ptypes_catalog" and (root / "config" / "predict_types.toml").exists() or \
+                it.key != "ptypes_catalog" and _has_ptypes(root)
+            why = "" if ok else "予想タイプの記録がまだない"
+        elif it.key == "judge":
             ok, why = has_judge, "" if has_judge else "答え合わせ前"
         elif it.source == "json":
             ok, why = has_pred, "" if has_pred else "予想前"

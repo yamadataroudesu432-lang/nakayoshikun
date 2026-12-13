@@ -152,6 +152,13 @@ def strategies(root: Path) -> list[StrategyInfo]:
     return out or [StrategyInfo("stop_next_day", "翌日ストップ高安", 1)]
 
 
+def types_every_predict(root: Path) -> bool:
+    """予想のあとに予想タイプを全部流すか（config/predict_types.toml の [run] every_predict。一覧が無ければ流さない）。"""
+    from stoppred.ptypes import load_catalog
+    cat = load_catalog(root)
+    return bool(cat["types"]) and bool(cat["run"].get("every_predict", True))
+
+
 def daily_strategies(root: Path) -> list[str]:
     """毎日の自動実行と同じパターン（環境変数 STRATEGIES、既定 stop_next_day hold_1week long_term）。"""
     names = os.environ.get("STRATEGIES", "").split() or ["stop_next_day", "hold_1week", "long_term"]
@@ -585,10 +592,22 @@ def build_job(kind: str, d: date, strategy: str, opts: Options, *, root: Path,
         extra = ("--for", "judge") if purpose == "judge" else ()
         return Step(label, ("collect", "--date", ds, *extra, *wait, *force, *dry))
 
+    def types_after() -> list[Step]:
+        """予想のあとに予想タイプを全部流す（config/predict_types.toml [run] every_predict。試しに流すときは流さない）。"""
+        if opts.dry_run or not types_every_predict(root):
+            return []
+        return [Step("予想タイプを全部流す（一覧の全タイプ・低い優先度）", ("types", "run", "--date", ds))]
+
     if kind == "collect":
         return [collect("predict")]
     if kind == "predict":
-        return [predict(strategy)]
+        return [predict(strategy), *types_after()]
+    if kind == "types_run":
+        return [Step("予想タイプを全部流す（一覧の全タイプ・低い優先度）", ("types", "run", "--date", ds))]
+    if kind == "types_run_force":
+        return [Step("予想タイプを全部流し直す（長期も）", ("types", "run", "--date", ds, "--force"))]
+    if kind == "types_judge":
+        return [Step("予想タイプの答え合わせ", ("types", "judge"))]
     if kind == "collect_judge":
         return [collect("judge")]
     if kind == "judge":
@@ -598,11 +617,12 @@ def build_job(kind: str, d: date, strategy: str, opts: Options, *, root: Path,
         return [Step(label, ("judge", "--date", t.isoformat(), "--strategy", strategy, *dry))]
     if kind == "morning":                               # scripts/daily_predict と同じ並び
         return [Step("休場日カレンダーの確認", ("calendar", "--quiet")), collect("predict"),
-                *[predict(s) for s in daily_strategies(root)]]
+                *[predict(s) for s in daily_strategies(root)], *types_after()]
     if kind == "evening":                               # scripts/daily_judge と同じ並び
         return [collect("judge"),
                 *[Step(f"答え合わせ（{s}）", ("judge", "--date", ds, "--strategy", s, "--skip-missing", *dry))
-                  for s in daily_strategies(root)]]
+                  for s in daily_strategies(root)],
+                *([] if opts.dry_run or not types_every_predict(root) else [Step("予想タイプの答え合わせ", ("types", "judge"))])]
     if kind == "calibrate":
         return [Step(f"較正（{strategy}）", ("calibrate", "--strategy", strategy))]
     if kind == "calendar":
@@ -681,6 +701,9 @@ JOB_TITLES = {
     "cleanup": "いらないデータの削除",
     "image": "画像を書き出す",
     "scout": "新しい銘柄を探す",
+    "types_run": "予想タイプを全部流す",
+    "types_run_force": "予想タイプを全部流し直す（長期も）",
+    "types_judge": "予想タイプの答え合わせ",
 }
 
 # ボタンのトリガー（config/control.toml の [trigger] on_button）で止める操作
@@ -1027,7 +1050,8 @@ HELP: dict[str, str] = {
     "lcol.conditions": "合った条件。① r が 0.90 以上で夜間PTSの代金 1,000万円以上 ② 当日が終値ストップ "
                        "③ 材料ありか夜間PTSの代金 1,000万円以上で r が 0.25 以上 ④ 空売り価格規制（S安だけ）。"
                        "「・配分」はストップ配分中。数字は strategies/stop_next_day.toml。",
-    "lcol.confidence": "確度。◎ ①を含む・r 1.00 以上・配分中 ／ ○ ②を含む・r 0.50 以上 ／ △ それ以外 ／ 参考。",
+    "lcol.confidence": "確度と予想信頼度（%）。確度は ◎ ①を含む・r 1.00 以上・配分中 ／ ○ ②を含む・r 0.50 以上 ／ △ それ以外 ／ 参考。"
+                       "予想信頼度（%）は到達率見積りを % にしたもの（predict.json の confidence_pct・予想記録の Excel にも出る）。",
     "lcol.hit_rate": "r の帯ごとに過去の予想で測った「ストップに届いた割合」の見積り（較正で更新）。",
     "lcol.mark": "答え合わせの結果。◎ 終値ストップ・☆ 一時ストップ・〇 方向は当たり・× 外れ。",
     "lcol.return": "基準値段から終値までの騰落率。",

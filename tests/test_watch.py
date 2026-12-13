@@ -42,7 +42,8 @@ def _watcher(root, level, at="2026-12-08T05:50:00", predict=None, **cfg):
         (done / "_DONE").touch()
         return 0
     w = Watcher(root, cfg=c, now=lambda: datetime.fromisoformat(at).replace(tzinfo=JST),
-                log=logs.append, predict=predict or fake)
+                log=logs.append, predict=predict or fake,
+                types=lambda d: calls.append((d.isoformat(), "types")) or 0)
     return w, logs, calls
 
 
@@ -82,7 +83,8 @@ def test_levels(world, level, send, predicted):
     assert "analyze 2026-12-08" in did
     assert any("ステップ1 分析" in x for x in logs)
     assert (world / "out" / "2026-12-08" / "watch.json").exists()
-    assert calls == ([("2026-12-08", "stop_next_day", raw.name, send)] if predicted else [])
+    # 予想のあとに予想タイプを全部流す（config/predict_types.toml [run] every_predict）
+    assert calls == ([("2026-12-08", "stop_next_day", raw.name, send), ("2026-12-08", "types")] if predicted else [])
     assert w.poll() == []                                  # 同じファイルの組では二度やらない
 
 
@@ -95,11 +97,11 @@ def test_does_not_repredict_when_done_or_late(world):
     assert calls == [] and any("過ぎた" in x for x in logs)
     w, logs, calls = _watcher(world, 2)
     w.poll(once=True)
-    assert len(calls) == 1
+    assert len(calls) == 2                                 # 予想と、そのあとの予想タイプ
     (raw / "jpx_日報_株式相場表_追加.csv").write_bytes(b"x")   # 答え合わせ用が後から入っても
     _age(raw)
     w.poll(once=True)
-    assert len(calls) == 1                                 # _DONE があるので予想し直さない
+    assert len(calls) == 2                                 # _DONE があるので予想し直さない（タイプも流さない）
 
 
 def test_old_folders_are_ignored(world):
@@ -123,6 +125,13 @@ def test_real_predict_from_japanese_folder(world):
     did = w.poll(once=True)
     assert any(x.startswith("predict 2026-12-08 stop_next_day") for x in did), logs
     assert (world / "out" / "2026-12-08" / "stop_next_day" / "_DONE").exists(), logs
+    # 予想のあとに、別のプロセスで予想タイプを全部流した
+    assert any(x.startswith("types 2026-12-08 0") for x in did), logs
+    tj = world / "out" / "2026-12-08" / "types" / "types.json"
+    assert tj.exists(), logs
+    import json
+    rows = {r["id"]: r for r in json.loads(tj.read_text(encoding="utf-8"))["types"]}
+    assert rows["1"]["status"] == "ok" and rows["1"]["n"] > 0
 
 
 @pytest.mark.parametrize("th,provided", [(0, True), (1, True), (100, False)])

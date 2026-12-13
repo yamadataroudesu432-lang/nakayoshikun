@@ -1,0 +1,557 @@
+# 予想タイプの一覧（stoppred/ptypes/）。毎回の予想のあと、オンのタイプを全部流して、
+# タイプごとの予想と答え合わせを data/store/nakayoshi.sqlite（ptype_picks・ptype_results）に残す。
+#
+# 「title」〜「status」「idea」「missing」はユーザーが渡した表の文言そのまま（2026-12-13）。書き換えない。
+# 「horizon」「hit」「how」「needs」はアプリが付けたもの（答え合わせの期間と決め方・実際にしていること・データの判定）。
+# オン／オフはメイン画面の「表示 → 予想タイプの一覧…」で切り替える（config/predict_types.local.toml に残る。既定は全部オン）。
+#
+# hit（答え合わせの決め方）:
+#   stop    … 決済日の終値がストップ値段に届いた（予想した向き）
+#   ret_pos … 予想した向きに動いた（騰落率 = 決済日の終値 ÷ 基準 − 1。下落の予想は符号を反対に）
+#   gap     … 寄付きが予想した向きに窓を開けた（予想した日の始値 ÷ 基準 − 1）
+#   flat    … ほとんど動かなかった（騰落率の絶対値が flat_band 以下）
+# report（管理用の集計で足す型別の項目）: stop ストップ系 / gap 窓・初動系 / supply 需給・戻り系 /
+#   event TOB・IPO / hold 保有系 / long 長期
+# horizon は営業日。基準は予想に使った相場日の終値（= 予想した日の基準値段）。
+#
+# needs（このタイプに要るデータ。足りないものは「データ不足」と出して、重い処理をせずに飛ばす）:
+#   kind = "file"  … 入力フォルダ（直近の data/raw の日付フォルダ）か SQLite の files に、patterns に合うファイルがある
+#   kind = "days"  … 貯めたデータが min 日分ある（source = bars 日足 / metrics PER・PBR など / margin 信用残 / tdnet 開示の台帳）
+#   kind = "table" … その日の読み込んだ表（store の t_<table>）に行がある
+# patterns はファイル名の一部（* が使える）。まだ見たことのないデータは名前の見当なので、届いたら合わせて直す。
+
+[run]
+every_predict = true   # 予想（メイン画面・自動読み込み・毎朝の自動実行）のあとに全部流す。false なら手で流すときだけ
+n = 10                 # 短期タイプの各方向の銘柄数
+n_long = 20            # 長期タイプ（群れを選ぶ）の銘柄数
+flat_band = 0.02       # hit = flat の幅
+min_value_yen = 50000000   # 短期タイプで見る売買代金の下限（1〜3・16 は元のパターンの条件のまま）
+
+# ======================================================================
+# 短期（翌日〜1週間）
+# ======================================================================
+[[types]]
+id = "1"
+group = "short"
+title = "翌日ストップ高・安（現行 v4）"
+period = "翌日"
+aim = "終値でストップに届く"
+data = "夜間/日中PTS、値幅マスター、TDnet、空売りトリガー、配分"
+stocks = "夜間PTSでストップ値近くまで買われ、代金1,000万円以上ある小型グロース株"
+status = "稼働"
+horizon = 1
+hit = "stop"
+report = "stop"
+how = "本番の予想（stop_next_day の predict.json）をそのまま記録する。無ければ同じ規則で作る"
+needs = [{ kind = "table", table = "features", label = "特徴量（予想の入力）" }]
+
+[[types]]
+id = "2"
+group = "short"
+title = "連続ストップ（2日目・3日目）"
+period = "1〜3日"
+aim = "ストップ配分が続く"
+data = "制限値幅（配分・連続日）、JSON 日足"
+stocks = "前日ストップ配分で買い残しが出た材料株"
+status = "部品あり"
+horizon = 1
+hit = "stop"
+report = "stop"
+how = "相場日に終値ストップかつストップ配分の銘柄を、連続日数の多い順に。翌日もストップに届くかで答え合わせ"
+needs = [{ kind = "table", table = "limit_hits", label = "制限値幅（配分・連続日）" }]
+
+[[types]]
+id = "3"
+group = "short"
+title = "ストップ翌日の反落・続伸"
+period = "翌日"
+aim = "S高引けは続伸、ザラ場タッチだけは反落"
+data = "JSON 4本値、値幅マスター"
+stocks = "前日S高に触れて押し戻された銘柄（反落）、S高張り付きの銘柄（続伸）"
+status = "部品あり（重み0）"
+horizon = 1
+hit = "ret_pos"
+report = "gap"
+how = "S高引け → 上昇、ザラ場でS高に触れて引けは届かず → 下落。本番の予想（v4）の重みは0のまま変えない"
+needs = [{ kind = "table", table = "features", label = "4本値と値幅" }]
+
+[[types]]
+id = "4"
+group = "short"
+title = "寄付きのギャップ（窓開け）"
+period = "寄付き"
+aim = "ストップまで行かない大きめの窓"
+data = "夜間PTSの r と代金、TDnet"
+stocks = "夜間PTSで ±3〜8% 動いた中型株"
+status = "未着手"
+horizon = 1
+hit = "gap"
+report = "gap"
+how = "夜間PTSの値段が相場日の終値から ±3〜8%（代金1,000万円以上・ストップ近く r≥0.9 は除く）。寄付きがその向きに窓を開けたかで答え合わせ"
+needs = [{ kind = "table", table = "pts_night", label = "夜間PTS" }]
+
+[[types]]
+id = "5"
+group = "short"
+title = "決算・業績修正の初動"
+period = "翌日〜数日"
+aim = "上方修正で上、下方修正で下"
+data = "TDnet 表題、PTS"
+stocks = "引け後に修正を出し、夜間PTSで出来高が付いた銘柄"
+status = "一部（条件③の材料）"
+horizon = 3
+hit = "ret_pos"
+report = "gap"
+how = "相場日の15:00以降〜予想日の朝に「上方修正」「下方修正」の開示があり、夜間PTSで約定した銘柄。3営業日後の終値で答え合わせ"
+needs = [{ kind = "table", table = "disclosure", label = "TDnet の開示" }]
+
+[[types]]
+id = "6"
+group = "short"
+title = "TOB・MBO の張り付き"
+period = "数日〜数か月"
+aim = "TOB価格へ寄せて動かない"
+data = "TDnet、売買停止理由"
+stocks = "TOB対象（買付価格の近くで止まる）"
+status = "除外にだけ使用"
+horizon = 5
+hit = "flat"
+report = "event"
+how = "TOB 発表済みの銘柄（本番では除外）を記録し、5営業日後に ±2% 以内に収まっているかで答え合わせ"
+needs = [{ kind = "table", table = "features", label = "TOB の判定" }]
+
+[[types]]
+id = "7"
+group = "short"
+title = "希薄化の売り（第三者割当・新株予約権）"
+period = "翌日〜数日"
+aim = "下落"
+data = "TDnet 表題"
+stocks = "MSワラントや割当を出した赤字の小型株"
+status = "一部（悪材料）"
+horizon = 3
+hit = "ret_pos"
+report = "gap"
+how = "第三者割当・新株予約権・MSワラント・行使価額修正の開示が出たスタンダード・グロース株を下落で"
+needs = [{ kind = "table", table = "disclosure", label = "TDnet の開示" }]
+
+[[types]]
+id = "8"
+group = "short"
+title = "立会外分売の前後"
+period = "分売日の前後"
+aim = "発表で下げ、実施後に戻る"
+data = "立会外分売、JSON 日足"
+stocks = "分売を発表したスタンダード・グロース株"
+status = "一部（悪材料）"
+horizon = 1
+hit = "ret_pos"
+report = "supply"
+how = "分売の実施日がまだ先 → 翌日下落、相場日が実施日 → 翌日上昇（戻り）"
+needs = [{ kind = "table", table = "jpx_events", label = "立会外分売の一覧" }]
+
+[[types]]
+id = "9"
+group = "short"
+title = "自社株買い（立会外買付）"
+period = "翌日〜数日"
+aim = "需給の改善で上"
+data = "自己株式立会外買付、TDnet"
+stocks = "立会外買付を発表した中小型株"
+status = "一部（好材料）"
+horizon = 3
+hit = "ret_pos"
+report = "supply"
+how = "自己株式立会外買付の一覧に載った銘柄（実施日が相場日以降）を上昇で"
+needs = [{ kind = "table", table = "jpx_events", label = "自己株式立会外買付の一覧" }]
+
+[[types]]
+id = "10"
+group = "short"
+title = "空売り規制トリガー後のリバウンド"
+period = "翌日"
+aim = "S安側の続落か、売りの減速で戻る"
+data = "空売りトリガー（JAX/JPX）、信用残"
+stocks = "前日10%以上下げてトリガーに当たった銘柄"
+status = "条件④（S安だけ）"
+horizon = 1
+hit = "ret_pos"
+report = "supply"
+how = "相場日に10%以上下げて空売り規制に抵触した銘柄を、リバウンド（上昇）で記録。続落なら外れとして数える"
+needs = [{ kind = "table", table = "short_sale", label = "空売り規制の抵触" }]
+
+[[types]]
+id = "11"
+group = "short"
+title = "信用需給の踏み上げ・投げ"
+period = "数日"
+aim = "売り残の多い銘柄の踏み上げ、買い残の重い銘柄の投げ"
+data = "信用残（取組比率・売残前日比）、PTS信用禁止"
+stocks = "取組比率1倍超で売残が増え続け、貸株が止まった銘柄"
+status = "部品あり（重み0）"
+horizon = 3
+hit = "ret_pos"
+report = "supply"
+how = "上昇: 取組比率1倍以上・売残増加・貸借申込制限（または相場日に上昇）。下落: 取組比率0.1以下で相場日に下げた銘柄"
+needs = [{ kind = "table", table = "margin", label = "信用残" }]
+
+[[types]]
+id = "12"
+group = "short"
+title = "業種ローテーション"
+period = "数日"
+aim = "強い業種の銘柄が続く"
+data = "市場指数（業種別の前日比率）"
+stocks = "業種指数が上位3つに入った業種の中で出遅れた銘柄"
+status = "部品あり（重み0）"
+horizon = 3
+hit = "ret_pos"
+report = "supply"
+how = "33業種の前日比率の上位3業種で、業種の上げより当日の上げが小さい（出遅れた）銘柄を上昇で"
+needs = [{ kind = "table", table = "sector_index", label = "市場指数（業種別）" }]
+
+[[types]]
+id = "13"
+group = "short"
+title = "新規上場（IPO）直後のモメンタム"
+period = "上場後10営業日〜"
+aim = "上場直後の需給の偏り"
+data = "新規上場一覧、JSON 日足"
+stocks = "上場から11営業日を過ぎた直後の小型IPO"
+status = "未着手（いまは除外）"
+horizon = 5
+hit = "ret_pos"
+report = "event"
+how = "上場から11〜15営業日の銘柄を、上場日からの騰落の向き（勢い）で記録"
+needs = [{ kind = "table", table = "jpx_events", label = "新規上場一覧" }]
+
+[[types]]
+id = "14"
+group = "short"
+title = "出来高急増・流動性ショック"
+period = "翌日〜数日"
+aim = "出来高が急に増えた銘柄の続伸"
+data = "JSON 売買高と1年日足、売買代金ランキング"
+stocks = "売買代金が20日平均の5倍以上になった銘柄"
+status = "未着手"
+horizon = 3
+hit = "ret_pos"
+report = "supply"
+how = "相場日の売買代金が前の20営業日の平均の5倍以上で、当日上げた銘柄を上昇で"
+needs = [{ kind = "days", source = "bars", min = 21, label = "日足 21日分" }]
+
+[[types]]
+id = "15"
+group = "short"
+title = "過熱の戻り（平均回帰）"
+period = "数日〜1週間"
+aim = "移動平均から大きく離れた銘柄の戻り"
+data = "JSON 1年日足"
+stocks = "25日線から +30% 以上、−20% 以下に離れた銘柄"
+status = "未着手"
+horizon = 5
+hit = "ret_pos"
+report = "supply"
+how = "25日線から +30% 以上 → 下落、−20% 以下 → 上昇"
+needs = [{ kind = "days", source = "bars", min = 25, label = "日足 25日分" }]
+
+[[types]]
+id = "16"
+group = "short"
+title = "1週間保有（hold_1week）"
+period = "5営業日"
+aim = "1週間後の値上がり"
+data = "JSON、売買代金、PTS"
+stocks = "売買代金が一定以上で前日の動きが強い銘柄"
+status = "雛形（v0-draft）"
+horizon = 5
+hit = "ret_pos"
+report = "hold"
+how = "hold_1week の predict.json をそのまま記録する。無ければ同じ規則で作る"
+needs = [{ kind = "table", table = "features", label = "特徴量（予想の入力）" }]
+
+# ======================================================================
+# 長期（数か月〜数年）。群れを選ぶ型。1日1回だけ流す（同じ日の2回目からは飛ばす）
+# ======================================================================
+[[types]]
+id = "L1"
+group = "long"
+title = "割安株（バリュー）"
+period = "半年〜数年"
+idea = "安く放置された株は平均へ戻りやすい"
+data = "TradingView の PER・PBR・配当利回り、月報06 の市場平均 PER・PBR"
+stocks = "PBR1倍割れで、東証の改善要請を受けて還元を増やしているプライム株"
+missing = "PER・PBR の過去の推移"
+horizon = 120
+hit = "ret_pos"
+report = "long"
+how = "JPX株価 JSON の PER・PBR・配当（TradingView・月報06 は未接続）。プライムで PBR1倍割れ・黒字、PBR の低さと配当利回りの順位、増配・自社株買いの開示があれば加点"
+needs = [{ kind = "days", source = "metrics", min = 1, label = "PER・PBR（JSON）" },
+         { kind = "days", source = "metrics", min = 245, label = "PER・PBR の過去の推移（1年分）", optional = true }]
+
+[[types]]
+id = "L2"
+group = "long"
+title = "勢いの継続（モメンタム）"
+period = "3〜12か月"
+idea = "過去12か月上がった株はしばらく上がり続けやすい"
+data = "JSON の1年分の日足"
+stocks = "1年で大きく上がり、直近1か月は落ち着いている中型株"
+missing = "1年より前の株価（月間株式相場表で一部補える）"
+horizon = 60
+hit = "ret_pos"
+report = "long"
+how = "12か月前〜1か月前の騰落率が大きく、直近1か月の騰落が ±5% 以内、60日平均代金1億円以上"
+needs = [{ kind = "days", source = "metrics", min = 1, label = "1年分の日足（JSON）" },
+         { kind = "days", source = "bars", min = 490, label = "1年より前の株価（2年分）", optional = true }]
+
+[[types]]
+id = "L3"
+group = "long"
+title = "値動きの小さい株（低ボラティリティ）"
+period = "半年〜数年"
+idea = "値動きの小さい株は下げに強く、長く持つと報われやすい"
+data = "JSON 日足"
+stocks = "内需・ディフェンシブの大型株"
+missing = "なし"
+horizon = 120
+hit = "ret_pos"
+report = "long"
+how = "時価総額1,000億円以上で、60日の値動き（年率）が小さい順"
+needs = [{ kind = "days", source = "metrics", min = 1, label = "日足（JSON）" }]
+
+[[types]]
+id = "L4"
+group = "long"
+title = "指数への組み入れ・除外"
+period = "発表〜実施まで1〜3か月"
+idea = "指数に入ると連動資金が機械的に買う"
+data = "TOPIX ウエイト、JPXプライム150・JPX日経400の構成、浮動株数、時価総額"
+stocks = "浮動株時価総額が組み入れ基準の近くにいる銘柄"
+missing = "過去の入替の記録"
+horizon = 40
+hit = "ret_pos"
+report = "long"
+how = "指数の構成・浮動株のデータが届いたら作る（いまはデータ不足で飛ばす）"
+needs = [{ kind = "file", patterns = ["*TOPIX*ウエイト*", "*topix*weight*", "*プライム150*", "*日経400*", "*JPX400*"], label = "TOPIX ウエイト・JPXプライム150・JPX日経400の構成" },
+         { kind = "file", patterns = ["*浮動株*"], label = "浮動株数" },
+         { kind = "file", patterns = ["*入替*", "*定期入れ替え*"], label = "過去の入替の記録", optional = true }]
+
+[[types]]
+id = "L5"
+group = "long"
+title = "株主還元の継続"
+period = "1年〜"
+idea = "増配・自社株買いを続ける会社は評価が上がりやすい"
+data = "TDnet（増配・自己株式取得）、配当利回り"
+stocks = "連続増配や大きな自社株買いを発表したプライム株"
+missing = "配当の履歴"
+horizon = 245
+hit = "ret_pos"
+report = "long"
+how = "TDnet の台帳（data/history/long_term/tdnet.csv）で増配・自己株式取得を出したプライム株を、出した回数と配当利回りの順"
+needs = [{ kind = "days", source = "tdnet", min = 1, label = "TDnet の台帳" },
+         { kind = "days", source = "metrics", min = 245, label = "配当の履歴（1年分）", optional = true }]
+
+[[types]]
+id = "L6"
+group = "long"
+title = "業績の上方修正が続く会社"
+period = "数か月〜1年"
+idea = "一度上方修正した会社は次も修正しやすい"
+data = "TDnet の表題と XBRL へのリンク"
+stocks = "2回続けて上方修正した中小型株"
+missing = "決算数値の時系列（XBRL を貯めれば作れる）"
+horizon = 60
+hit = "ret_pos"
+report = "long"
+how = "TDnet の台帳で1年以内に上方修正を2回以上出したスタンダード・グロース株"
+needs = [{ kind = "days", source = "tdnet", min = 1, label = "TDnet の台帳" },
+         { kind = "file", patterns = ["*xbrl*", "*XBRL*"], label = "決算数値の時系列（XBRL）", optional = true }]
+
+[[types]]
+id = "L7"
+group = "long"
+title = "外国人の保有の増加"
+period = "1年〜"
+idea = "外国人の買いが続く銘柄は需給が良い"
+data = "株式分布状況調査（年1回）、投資部門別の売買（週次）"
+stocks = "外国人の持株比率が上がり続けている大型株"
+missing = "大量保有報告（EDINET）、銘柄別の外国人比率"
+horizon = 245
+hit = "ret_pos"
+report = "long"
+how = "銘柄別の外国人比率が届いたら作る（いまはデータ不足で飛ばす）"
+needs = [{ kind = "file", patterns = ["*外国人*比率*", "*外国人持株*"], label = "銘柄別の外国人比率" },
+         { kind = "file", patterns = ["*大量保有*", "*EDINET*", "*edinet*"], label = "大量保有報告（EDINET）", optional = true }]
+
+[[types]]
+id = "L8"
+group = "long"
+title = "市場区分の昇格"
+period = "数か月"
+idea = "スタンダードからプライムへ移ると買い手が広がる"
+data = "市場区分の変更一覧、時価総額、浮動株数"
+stocks = "昇格を申請しそうな、プライム基準に近いスタンダード株"
+missing = "昇格申請の開示（TDnet で拾える）"
+horizon = 60
+hit = "ret_pos"
+report = "long"
+how = "スタンダード株で時価総額100億円以上（浮動株は未取得なので時価総額で代用）、TDnet にプライム市場への区分変更の開示があれば上位に"
+needs = [{ kind = "days", source = "metrics", min = 1, label = "時価総額（JSON）" },
+         { kind = "file", patterns = ["*浮動株*"], label = "浮動株数", optional = true }]
+
+[[types]]
+id = "L9"
+group = "long"
+title = "IPO 後の長期の値動き"
+period = "上場後半年〜3年"
+idea = "上場後に過大評価が剥がれた後の伸び"
+data = "新規上場一覧、JSON 日足"
+stocks = "上場から1年たち、公開価格を割った後に業績が伸びているグロース株"
+missing = "1年より前の株価"
+horizon = 120
+hit = "ret_pos"
+report = "long"
+how = "1年より前の株価（日足2年分）と公開価格が貯まったら作る（いまはデータ不足で飛ばす）"
+needs = [{ kind = "days", source = "bars", min = 490, label = "1年より前の株価（日足2年分）" }]
+
+[[types]]
+id = "L10"
+group = "long"
+title = "信用需給の長期の偏り"
+period = "数か月"
+idea = "買い残が積み上がった株は戻り売りで上値が重い"
+data = "日証金の残高と回転日数、信用残の週次"
+stocks = "貸借倍率が高いまま半年以上続く銘柄（重い）、売り長の銘柄（軽い）"
+missing = "なし（貯めれば作れる）"
+horizon = 60
+hit = "ret_pos"
+report = "long"
+how = "信用残（取組比率）を毎日貯め、半年（120営業日）分たまったら、ずっと買い長 → 下落、ずっと売り長 → 上昇"
+needs = [{ kind = "days", source = "margin", min = 120, label = "信用残 半年分（貯めている）" }]
+
+[[types]]
+id = "L11"
+group = "long"
+title = "季節性"
+period = "1か月単位"
+idea = "権利月の前の買い、12月の節税売りと1月の戻り"
+data = "JSON 日足、権利落の一覧"
+stocks = "優待・高配当で権利月が近い銘柄、年内に大きく下げた小型株"
+missing = "複数年の株価"
+horizon = 21
+hit = "ret_pos"
+report = "long"
+how = "権利落ちが1か月以内に来る配当利回り3%以上の銘柄、12月・1月は年初から30%以上下げた時価総額300億円未満の銘柄を上昇で"
+needs = [{ kind = "days", source = "metrics", min = 1, label = "日足・配当（JSON）" },
+         { kind = "days", source = "bars", min = 490, label = "複数年の株価", optional = true }]
+
+# ======================================================================
+# データが増えればできる分析（ジャンル）。データが揃ったら「使える」と出す（いまは判定だけで、何も重い処理はしない）
+# ======================================================================
+[[genres]]
+id = "G1"
+title = "板・注文フロー"
+data = "板（気配の厚み）、特別気配、寄り前の気配"
+analysis = "寄り前の買い/売りの偏り、ストップ気配の張り付き具合、寄らずの予想"
+stocks = "寄り前から買い気配でストップ値に並ぶ銘柄（S高寄り・寄らず）"
+needs = [{ kind = "file", patterns = ["*板*", "*気配*", "*orderbook*", "*board*"], label = "板・気配" }]
+
+[[genres]]
+id = "G2"
+title = "約定・歩み値"
+data = "東証の歩み値、夜間PTSの歩み値"
+analysis = "大口の約定の検出、引け間際の駆け込み、夜間PTSで値段が付いた時刻"
+stocks = "引け直前に大口買いが入った銘柄、夜間PTSで遅い時刻に買われた銘柄"
+needs = [{ kind = "file", patterns = ["*歩み値*", "*tick*", "*約定履歴*"], label = "歩み値" }]
+
+[[genres]]
+id = "G3"
+title = "信用・貸借の需給"
+data = "信用の日々公表、日証金の貸借残、品貸料（逆日歩）、増担保・規制"
+analysis = "踏み上げ、逆日歩による買い戻し、規制強化後の反落"
+stocks = "逆日歩が付いて売り方が苦しい銘柄、増担保の翌日に崩れる過熱株"
+needs = [{ kind = "table", table = "margin", label = "信用残（いまの個別銘柄信用取引残高表）" },
+         { kind = "file", patterns = ["*日々公表*"], label = "信用の日々公表" },
+         { kind = "file", patterns = ["*貸借残*", "*日証金*"], label = "日証金の貸借残" },
+         { kind = "file", patterns = ["*品貸料*", "*逆日歩*"], label = "品貸料（逆日歩）" },
+         { kind = "file", patterns = ["*増担保*", "*信用規制*"], label = "増担保・規制" }]
+
+[[genres]]
+id = "G4"
+title = "投資主体"
+data = "投資部門別売買、外国人の動き、大量保有報告"
+analysis = "外国人・個人のどちらが買っているか、大株主の売り買い"
+stocks = "大量保有報告で新たな買い手が出た小型株、外国人が売り越す大型株"
+needs = [{ kind = "file", patterns = ["*投資部門別*"], label = "投資部門別売買" },
+         { kind = "file", patterns = ["*大量保有*", "*EDINET*", "*edinet*"], label = "大量保有報告" }]
+
+[[genres]]
+id = "G5"
+title = "海外・マクロ"
+data = "NYダウ・ナスダック・SOX、為替、米国債利回り、原油"
+analysis = "翌朝の地合い、業種への波及（半導体・輸出・資源）"
+stocks = "米半導体高の翌朝の半導体関連、円安での輸出株"
+needs = [{ kind = "file", patterns = ["*NYダウ*", "*ダウ*", "*ナスダック*", "*NASDAQ*", "*SOX*", "*dow*"], label = "米国株の指数" },
+         { kind = "file", patterns = ["*為替*", "*USDJPY*", "*ドル円*"], label = "為替" },
+         { kind = "file", patterns = ["*米国債*", "*US10Y*", "*金利*"], label = "米国債利回り" },
+         { kind = "file", patterns = ["*原油*", "*WTI*"], label = "原油" }]
+
+[[genres]]
+id = "G6"
+title = "デリバティブ"
+data = "日経225先物の夜間、オプション、VIX・日経VI"
+analysis = "地合いの強弱、恐怖が強い日の全体の下げ"
+stocks = "先物夜間が大きく下げた朝のS安候補の増加"
+needs = [{ kind = "file", patterns = ["*先物*", "*225*夜間*", "*futures*"], label = "日経225先物の夜間" },
+         { kind = "file", patterns = ["*VIX*", "*日経VI*", "*オプション*"], label = "VIX・日経VI・オプション" }]
+
+[[genres]]
+id = "G7"
+title = "企業の中身"
+data = "決算数値、業績予想、PER・PBR、時価総額、浮動株比率"
+analysis = "割安・割高、浮動株の少なさによる値の飛びやすさ"
+stocks = "浮動株が少なく時価総額100億円未満の材料株"
+needs = [{ kind = "days", source = "metrics", min = 1, label = "PER・PBR・時価総額（JSON）" },
+         { kind = "file", patterns = ["*xbrl*", "*XBRL*", "*決算*数値*"], label = "決算数値・業績予想（XBRL）" },
+         { kind = "file", patterns = ["*浮動株*"], label = "浮動株比率" }]
+
+[[genres]]
+id = "G8"
+title = "イベント・カレンダー"
+data = "決算発表予定日、株主総会、配当・優待の権利日、指数の入れ替え日"
+analysis = "発表前後の値動き、権利取り・権利落ち、指数入れ替えの買い"
+stocks = "決算発表を翌日に控えた銘柄、TOPIX・日経平均の新規採用銘柄"
+needs = [{ kind = "file", patterns = ["*決算発表予定*", "*決算予定*"], label = "決算発表予定日" },
+         { kind = "file", patterns = ["*株主総会*"], label = "株主総会" },
+         { kind = "file", patterns = ["*権利落*"], label = "配当・優待の権利日（権利落の一覧）" },
+         { kind = "file", patterns = ["*入れ替え*", "*入替*", "*新規採用*"], label = "指数の入れ替え日" }]
+
+[[genres]]
+id = "G9"
+title = "ニュース・SNS"
+data = "日経・株探などの記事見出し、X（旧Twitter）・掲示板の言及数"
+analysis = "話題の急増、テーマ株の連想買い"
+stocks = "掲示板の言及が急に増えた小型テーマ株"
+needs = [{ kind = "file", patterns = ["*ニュース*", "*見出し*", "*kabutan*", "*株探*", "*nikkei*"], label = "記事見出し" },
+         { kind = "file", patterns = ["*掲示板*", "*言及*", "*twitter*", "*X_*"], label = "X・掲示板の言及数" }]
+
+[[genres]]
+id = "G10"
+title = "指数・ETF の需給"
+data = "ETF の設定・解約、日銀や年金の動き、指数の構成比"
+analysis = "大きな買い手が機械的に入る銘柄"
+stocks = "指数入れ替えで買われる銘柄"
+needs = [{ kind = "file", patterns = ["*設定*解約*", "*ETF*設定*"], label = "ETF の設定・解約" },
+         { kind = "file", patterns = ["*日銀*", "*年金*", "*GPIF*"], label = "日銀や年金の動き" },
+         { kind = "file", patterns = ["*構成比*", "*ウエイト*", "*weight*"], label = "指数の構成比" }]
+
+[[genres]]
+id = "G11"
+title = "内部者の動き"
+data = "役員の売買報告、自社株買いの進み具合"
+analysis = "内部者の買いのあとの上昇"
+stocks = "役員が自社株を買った銘柄"
+needs = [{ kind = "file", patterns = ["*役員*売買*", "*インサイダー*", "*insider*"], label = "役員の売買報告" },
+         { kind = "table", table = "disclosure", label = "自社株買いの進み具合（TDnet の取得状況の開示）" }]

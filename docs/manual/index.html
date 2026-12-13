@@ -238,7 +238,7 @@ dl.gl dt{border-bottom:0;padding-bottom:0}
     <h4>拡張する</h4><a href="#scorers">補助スコアを足す</a><a href="#new-strategy">予想パターンを追加する</a>
   </div>
   <div class="book" data-tab="ref">
-    <h4>CLI</h4><a href="#cli">CLI の概要</a><a href="#cli-collect">collect</a><a href="#cli-predict">predict</a><a href="#cli-readiness">readiness</a><a href="#cli-judge">judge</a><a href="#cli-backtest">backtest</a><a href="#cli-calibrate">calibrate</a><a href="#cli-check-layout">check-layout</a><a href="#cli-extractor">extractor</a><a href="#cli-doctor">doctor</a><a href="#cli-calendar">calendar</a><a href="#cli-setup">setup</a><a href="#cli-gui">gui</a>
+    <h4>CLI</h4><a href="#cli">CLI の概要</a><a href="#cli-collect">collect</a><a href="#cli-predict">predict</a><a href="#cli-readiness">readiness</a><a href="#cli-judge">judge</a><a href="#cli-backtest">backtest</a><a href="#cli-calibrate">calibrate</a><a href="#cli-check-layout">check-layout</a><a href="#cli-extractor">extractor</a><a href="#cli-types">types</a><a href="#cli-doctor">doctor</a><a href="#cli-calendar">calendar</a><a href="#cli-setup">setup</a><a href="#cli-gui">gui</a>
     <h4>Python</h4><a href="#api">Python API</a>
     <h4>設定</h4><a href="#config">設定ファイル</a>
   </div>
@@ -776,6 +776,7 @@ r_min = <span class="c-n">0.5</span></pre></div>
   <tr><td class="k"><a href="#cli-backtest">backtest</a></td><td>期間を通して予想と答え合わせを繰り返す</td><td>必要なとき</td></tr>
   <tr><td class="k"><a href="#cli-calibrate">calibrate</a></td><td>到達率表の更新案を出す</td><td>土曜</td></tr>
   <tr><td class="k"><a href="#cli-check-layout">check-layout</a></td><td>抽出ロイド君の新しい出力を本番前に検査する</td><td>出力が変わったとき</td></tr>
+  <tr><td class="k"><a href="#cli-types">types</a></td><td>予想タイプ（短期1〜16・長期L1〜L11）を全部流して予想と答え合わせを残す・集計・足りないデータ</td><td>予想のあとに自動</td></tr>
   <tr><td class="k"><a href="#cli-extractor">extractor</a></td><td>抽出ロイド君を PC の中から探す・出力を調べる・使うかどうかと足りない分の自動抽出を設定する（メニューの「設定」と同じ）</td><td>最初と場所が変わったとき</td></tr>
   <tr><td class="k"><a href="#cli-doctor">doctor</a></td><td>運用チェック（抽出の取得時刻・予想と答え合わせの結果・erume への知らせ）</td><td>毎日の流れを確かめたいとき</td></tr>
   <tr><td class="k"><a href="#cli-readiness">readiness</a></td><td>入力の集まり具合と、今予想したときの信用度の目安を出す</td><td>予想の前</td></tr>
@@ -903,6 +904,30 @@ r_min = <span class="c-n">0.5</span></pre></div>
 </tbody></table></div>
 <h2 id="cl-out">結果と対処</h2>
 <p>終了コードは <span class="ex g">0</span> 問題なし、<span class="ex r">5</span> レイアウト不一致です。ずれていたら <code>config/layouts/*.toml</code> に列名の別名を足してから本番に入れます。検査の中身は <a href="#errors-layout">読み込み時のチェック</a> にあります。</p>
+</article>
+
+<article class="page" id="cli-types" data-tab="ref" data-title="types" hidden>
+<h1>types</h1>
+<div class="sig"><span class="badge">CLI</span>python -m stoppred types list|run|judge|stats|data [--date D] [--only 4 5 L2] [--force] [--no-low-priority]</div>
+<p class="lead">予想タイプ（短期 1〜16・長期 L1〜L11。一覧は <code>config/predict_types.toml</code>、説明は <code>docs/予想タイプ一覧.md</code>）を全部流して、タイプごとの予想と答え合わせをデータベース（<code>data/store/nakayoshi.sqlite</code>）に残します。予想（メイン画面・自動読み込み・毎朝の自動実行）のあとに自動で流れます（<code>[run] every_predict</code>）。本番の予想（stop_next_day v4）は変えません。</p>
+<h2 id="ty-args">動作</h2>
+<div class="tw"><table><thead><tr><th>動作</th><th>説明</th></tr></thead><tbody>
+  <tr><td class="k">list</td><td>一覧とオン／オフ、要るデータがあるか（フォルダの一覧とデータベースの件数だけを見る）。</td></tr>
+  <tr><td class="k">run --date D</td><td>オンのタイプを全部流す。入力は予想がデータベースに入れた表（<code>t_features</code> など）を使い、無いときだけ1回読む。長期タイプは1日1回（<code>--force</code> で流し直す）。データが足りないタイプは <code>no_data</code> と記録して飛ばす。出力は <code>out/D/types/types.json</code>・<code>picks.csv</code>。</td></tr>
+  <tr><td class="k">judge</td><td>決済日が来た予想に答えを付ける（日足 <code>bars</code> から）。judge（答え合わせ）も読んだ4本値を日足に足して同じことをする。</td></tr>
+  <tr><td class="k">stats</td><td>管理用の集計（全項目）を <code>out/types/stats.csv</code>・<code>stats.json</code> に書く。</td></tr>
+  <tr><td class="k">data</td><td>データが増えればできる分析（G1〜G11）の、いまのデータの有無。</td></tr>
+</tbody></table></div>
+<h2 id="ty-db">データベースの表</h2>
+<div class="tw"><table><thead><tr><th>表</th><th>中身</th></tr></thead><tbody>
+  <tr><td class="k">ptype_runs</td><td>日・タイプごとの結果（ok / no_data / error / off）と件数・メモ。「データ不足で飛ばした日数」はここから数える。</td></tr>
+  <tr><td class="k">ptype_picks</td><td>予想（方向・順位・コード・点数・基準値段・目標値段・決済日・理由・同じ日に選んだ別のタイプ also・型別の値 extra）。</td></tr>
+  <tr><td class="k">ptype_results</td><td>答え合わせ（終値・騰落率・予想の向きの損益 gain・市場の中央値との差 excess・的中 hit・持っている間の最大の有利／不利 mfe／mae・天井や底までの日数・窓と窓埋め・ストップのタッチ／引け／寄らず／配分）。</td></tr>
+  <tr><td class="k">bars</td><td>日足（予想が入れた東証の4本値を写す。足りないときだけ <code>JPX株価_&lt;コード&gt;.json</code> の1年分を1回入れる）。</td></tr>
+  <tr><td class="k">t_ptype_metrics</td><td>長期の指標（PER・PBR・12か月の騰落率など）。long_term の予想が入れるので、同じ日に JSON を読み直さない。</td></tr>
+</tbody></table></div>
+<h2 id="ty-hit">答え合わせの決め方（hit）</h2>
+<p><code>stop</code> 決済日の終値がストップ値段（予想の向き）／<code>ret_pos</code> 予想の向きに動いた／<code>gap</code> 予想した日の寄付きが予想の向きに窓を開けた／<code>flat</code> ±2% 以内。基準は予想に使った相場日の終値です。データ不足の判定は各タイプの <code>needs</code>（file＝ファイル名の一部・days＝貯めた日数・table＝その日の表）。</p>
 </article>
 
 <article class="page" id="cli-extractor" data-tab="ref" data-title="extractor" hidden>

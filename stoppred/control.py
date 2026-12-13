@@ -56,6 +56,7 @@ IMAGE_COLUMNS: dict[str, tuple[str, float, str, bool]] = {
     "conditions": ("条件", 1.6, "c", False),
     "confidence": ("確度", 1.1, "c", False),
     "hit_rate": ("到達率見積り", 1.9, "e", False),
+    "confidence_pct": ("予想信頼度", 1.7, "e", False),   # 到達率見積りを % で（「確度」の記号とは別の列）
     "material": ("材料", 3.6, "w", False),
     "sector": ("業種", 2.2, "w", False),
     "mark": ("的中", 1.04, "c", True),

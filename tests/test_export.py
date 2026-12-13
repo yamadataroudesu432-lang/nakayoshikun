@@ -53,11 +53,11 @@ def test_bulk_xlsx_and_csv(done):
     xlsx = out / "予想データ_2026-12-08_stop_next_day_070000.xlsx"
     assert res.written[0] == xlsx and not res.skipped
     wb = load_workbook(xlsx, read_only=True)
-    assert len(wb.sheetnames) == len(ex.ITEMS) + 1 and wb.sheetnames[-1] == "説明"
+    assert len(wb.sheetnames) == len(ex.DAY_KEYS) + 1 and wb.sheetnames[-1] == "説明"   # 一括は予想タイプ（全期間）を含めない
     feat = list(wb["特徴量（全銘柄）"].iter_rows(values_only=True))
     assert feat[0][0] == "code" and len(feat) > 1000
     csvs = sorted((out / "予想データ_2026-12-08_stop_next_day_070000").glob("*.csv"))
-    assert len(csvs) == len(ex.ITEMS)
+    assert len(csvs) == len(ex.DAY_KEYS)
     raw = csvs[0].read_bytes()
     assert raw.startswith(b"\xef\xbb\xbf")                       # BOM つき（Excel で文字化けしない）
     with open(csvs[0], encoding="utf-8-sig", newline="") as f:
@@ -72,7 +72,7 @@ def test_missing_items_are_skipped_and_listed(tmp_path):
     res = ex.export("2026-12-08", ["prediction", "features"], ["csv"], root=root, now=NOW, log=lambda s: None)
     assert not res.done and [n for n, _ in res.skipped] == ["予想結果", "特徴量（全銘柄）"]
     av = {it.key: ok for it, ok, _ in ex.available("2026-12-08", root=root)}
-    assert not any(av.values())
+    assert not any(v for k, v in av.items() if k != "ptypes_catalog")   # 一覧（設定ファイル）だけはいつも出せる
     with pytest.raises(ValueError):
         ex.export("2026-12-08", ["nope"], ["csv"], root=root)
 
@@ -112,3 +112,20 @@ def test_gui_step():
     assert "--all" in st.args and "xlsx,csv" in st.args
     st = S.export_step(date(2026, 12, 8), "stop_next_day", ["prediction"], ["csv"])
     assert ("--items", "prediction") == st.args[5:7]
+
+
+def test_predict_types_items(tmp_path):
+    """予想タイプの集計・明細・一覧（管理用）を選んで書き出せる。"""
+    root = tmp_path / "repo"
+    shutil.copytree(ROOT / "config", root / "config")
+    shutil.copytree(ROOT / "strategies", root / "strategies")
+    res = ex.export("2026-12-08", ["ptypes_catalog", "ptypes_summary", "ptypes_detail"], ["xlsx"], root=root,
+                    now=NOW, log=lambda s: None)
+    names = [n for n, _ in res.done]
+    assert names == ["予想タイプの集計", "予想タイプの一覧"]                # 明細は記録が無いのでとばす
+    assert [n for n, _ in res.skipped] == ["予想タイプの明細"]
+    wb = load_workbook(res.written[0], read_only=True)
+    cat = list(wb["予想タイプの一覧"].iter_rows(values_only=True))
+    assert cat[0][:3] == ("区分", "番号", "予想タイプ・ジャンル") and len(cat) == 1 + 27 + 11
+    summ = list(wb["予想タイプの集計"].iter_rows(values_only=True))
+    assert "的中率（直近20回）" in summ[0] and "到達率（引け）" in summ[0]

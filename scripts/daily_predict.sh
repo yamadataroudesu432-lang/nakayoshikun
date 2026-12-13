@@ -48,4 +48,10 @@ for st in ${STRATEGIES:-stop_next_day hold_1week long_term}; do
   echo "[$(TZ=Asia/Tokyo date '+%F %T')] predict ${DATE} ${st} 終了コード ${c}" >> "${LOG}"
   [ "${c}" -gt "${code}" ] && code=${c}
 done
+# 予想タイプ（一覧の全タイプ。config/predict_types.toml）を全部流して残す。TYPES=0 なら流さない。終了コードには入れない
+if [ "${TYPES:-1}" != "0" ]; then
+  echo "[$(TZ=Asia/Tokyo date '+%F %T')] types run ${DATE} 開始" >> "${LOG}"
+  "${PY}" -m stoppred types run --date "${DATE}" >> "${LOG}" 2>&1
+  echo "[$(TZ=Asia/Tokyo date '+%F %T')] types run ${DATE} 終了コード $?" >> "${LOG}"
+fi
 exit "${code}"

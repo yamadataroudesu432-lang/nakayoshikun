@@ -123,6 +123,9 @@ def run_judge(target_date: date | str, strategy: str = "stop_next_day",
         write_all(ctx)
         append_history(history_path(strategy, root, history_dir), pred_t.isoformat(), ctx.trade_date,
                        pred, labels)
+        # 予想タイプ（stoppred/ptypes）の答え合わせにも使う: 読んだ4本値を日足に足すだけ（ファイルは読み直さない）
+        from stoppred.ptypes.runner import record_labels
+        record_labels(root, lab)
     return RunResult(ctx.exit_code, payload(ctx), ctx)
 
 
