@@ -499,6 +499,7 @@ class App:
         c.add_command(label="トリガー（ファイルが入った時・ボタン・時刻）…", command=lambda: self.open_settings("トリガー"))
         c.add_command(label="オプション機能（メイン画面のボタン・削除の決まり）…",
                       command=lambda: self.open_settings("オプション機能"))
+        c.add_command(label="予想する銘柄数（上昇・下落 0〜10）…", command=lambda: self.open_settings("銘柄数"))
         c.add_command(label="画像の列…", command=lambda: self.open_settings("画像の列"))
         c.add_command(label="画像の文字と色…", command=lambda: self.open_settings("画像の文字と色"))
         c.add_command(label="ファクトチェック…", command=lambda: self.open_settings("ファクトチェック"))
@@ -2011,12 +2012,19 @@ class App:
         from stoppred import sheet as SH
         self.sheet_kind = "judge" if judged else "predict"
         self.sheet_edits = SH.load_edits(self._sheet_dir(), self.sheet_kind)
-        groups = SH.build(src or {}, judged=judged, keys=keys, edits=self.sheet_edits, dirs=shown_dirs)
-        self.sheet_groups_all = SH.build(src or {}, judged=judged, keys=keys, edits=self.sheet_edits,
+        counts = C.pick_counts(self.ctl)                # 予想する銘柄数（設定 → 銘柄数）。行数をこれに合わせる
+        groups = SH.build(src or {}, judged=judged, keys=keys, edits=self.sheet_edits, dirs=shown_dirs,
+                          counts=counts)
+        self.sheet_groups_all = SH.build(src or {}, judged=judged, keys=keys, edits=self.sheet_edits, counts=counts,
                                          show_hidden=True)
         self.sheet_keys, self.sheet_judged = keys, judged
         self.sheet_cells: list[tuple[float, float, float, float, str, str, str]] = []   # x0 y0 x1 y1 方向 行 列
         self.sheet_heads: list[tuple[float, float, float, float, str]] = []
+        if not groups and not any(counts[d] for d in shown_dirs):
+            c.create_text(cw / 2, 80, text="この出し方で出す方向の銘柄数が 0 です（設定 → 銘柄数）", font=self.fonts["big"],
+                          fill=DIM_FG, justify="center", width=cw - 40)
+            c.configure(scrollregion=(0, 0, cw, 200))
+            return
         for gi, g in enumerate(groups):
             if split == "separate" and gi > 0:
                 y += int(row_h * 0.8)                   # 別々の2枚になることが分かるよう、間を空ける

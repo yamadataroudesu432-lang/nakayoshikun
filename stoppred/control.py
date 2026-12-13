@@ -7,6 +7,7 @@
   save_control(root, {"trigger": {...}})   渡した節・項目だけ control.local.toml に書く（ほかは残す）
   request_stop(root) / stop_requested(root) / clear_stop(root)   分析の中断（out/monitor/stop.request）
   IMAGE_COLUMNS                      画像（提供スペース）に出せる列の一覧
+  pick_counts(cfg)                   予想する銘柄数（[count] の up・down。0〜MAX_COUNT）
 """
 from __future__ import annotations
 
@@ -44,7 +45,10 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     "factcheck": {"auto": True, "gate": False, "cross_check": True},
     "monitor": {"enabled": True, "events_max_kb": 1024},
     "links": {"enabled": True, "interval_sec": 30, "erume_dir": "", "extractor_dir": ""},
+    # 予想する銘柄数（上昇・下落それぞれ 0〜MAX_COUNT。0 はその側を出さない）。予想・画像・見本の行数がこれに合う
+    "count": {"up": 10, "down": 10},
 }
+MAX_COUNT = 10          # 1方向の上限（strategies/*.toml の n。今までの「上昇10・下落10」）
 
 # 画像（提供スペース）に出せる列: 名前 → (見出し, 幅の比, 寄せ c/w/e, 答え合わせだけか)
 # 幅の比 1 ＝ 画像の 193px（仕様の列は imaging.COLUMN_STYLE の画素で描く。見本の幅もこの比）
@@ -126,7 +130,25 @@ def load_control(root: str | Path) -> dict[str, dict[str, Any]]:
         cfg["image"][key] = normalize_columns(cfg["image"].get(key), judge=key == "judge_columns")
     if cfg["image"].get("split") not in ("both", "separate", "up", "down"):
         cfg["image"]["split"] = "both"
+    cfg["count"] = {d: _count(cfg["count"].get(d), DEFAULTS["count"][d]) for d in ("up", "down")}
     return cfg
+
+
+def _count(v: Any, default: int) -> int:
+    """0〜MAX_COUNT の整数に（読めなければ既定）。"""
+    try:
+        n = int(str(v).strip().translate(str.maketrans("０１２３４５６７８９", "0123456789")))
+    except (TypeError, ValueError):
+        return default
+    return max(0, min(MAX_COUNT, n))
+
+
+def pick_counts(cfg: dict[str, Any] | None = None, root: str | Path | None = None) -> dict[str, int]:
+    """予想する銘柄数 {"up": 上昇, "down": 下落}。cfg（load_control の結果）が無ければ root から読む。"""
+    if cfg is None:
+        cfg = load_control(root) if root is not None else {"count": dict(DEFAULTS["count"])}
+    c = cfg.get("count") or {}
+    return {d: _count(c.get(d), DEFAULTS["count"][d]) for d in ("up", "down")}
 
 
 def normalize_times(v: Any) -> list[str]:
@@ -342,6 +364,6 @@ def clear_quit(root: str | Path, tool: str) -> None:
         pass
 
 
-__all__ = ["DEFAULTS", "clear_quit", "quit_path", "quit_requested", "request_quit", "FIXED_IMAGE_COLUMNS", "IMAGE_COLUMNS", "OPTION_LABELS", "clear_stop", "config_mtime",
+__all__ = ["DEFAULTS", "MAX_COUNT", "pick_counts", "clear_quit", "quit_path", "quit_requested", "request_quit", "FIXED_IMAGE_COLUMNS", "IMAGE_COLUMNS", "OPTION_LABELS", "clear_stop", "config_mtime",
            "column_key", "due_times", "edit_columns", "image_spec", "rename_column", "load_control", "next_time", "normalize_columns", "normalize_times",
            "request_stop", "save_control", "stop_path", "stop_requested"]

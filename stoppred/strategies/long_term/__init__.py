@@ -185,6 +185,8 @@ class LongTerm(Strategy):
         notes = [w for w in self.warnings if "prepare" in w]
         self.warnings = notes + list(self.prepare_notes)
         cols = list(PREDICTION_COLUMNS) + list(DETAIL_COLUMNS)
+        if cfg.n_for("up") <= 0:                # 設定で上昇 0 銘柄（[count]）: 何も出さない
+            return pd.DataFrame(columns=cols)
         if candidates is None or candidates.empty:
             self.warnings.append(f"条件該当が 0（{cfg.n} 未満）")
             return pd.DataFrame(columns=cols)
@@ -194,9 +196,10 @@ class LongTerm(Strategy):
         cap = int(cfg.params["score"]["max_per_sector"])
         if cap > 0:
             c = c.loc[c.groupby(c["sector33"].fillna("")).cumcount() < cap]
-        c = c.head(cfg.n).copy()
-        if len(c) < cfg.n:
-            self.warnings.append(f"条件該当が {len(c)}（{cfg.n} 未満）")
+        n = cfg.n_for("up")                     # 設定の銘柄数（[count] の上昇）
+        c = c.head(n).copy()
+        if len(c) < n:
+            self.warnings.append(f"条件該当が {len(c)}（{n} 未満）")
         cf = cfg.params["confidence"]
         hr = cfg.params["hit_rate"]
         c["confidence"] = np.where(c["score"] >= cf["top_score_min"], "◎",
