@@ -499,7 +499,10 @@ class App:
 
     def _rowheight(self, st: ttk.Style | None = None) -> None:
         """表の1行の高さを今の文字の大きさに合わせる（表示倍率を変えたときも呼ぶ）。"""
-        lh = self.fonts["base"].metrics("linespace")
+        f = self.fonts["base"]
+        # 文字の大きさから見た高さとも比べる（拡大・縮小できないフォントしか無い Tk では linespace が変わらず、
+        # 表示倍率を上げても行が詰まったままになるため。Tk 9.0 の一部の環境で起きた。KI-02）
+        lh = max(f.metrics("linespace"), round(abs(int(f.cget("size"))) * 1.8))
         (st or ttk.Style(self.tk)).configure("Treeview", rowheight=lh + max(4, int(8 * lh / 18)))
 
     # ---- 表示倍率（−・100%・＋、Ctrl+＋ / Ctrl+− / Ctrl+0。stoppred/gui/zoom.py） ----------------
@@ -1532,13 +1535,14 @@ class App:
         from stoppred.gui import calendar_page as C
         self.status.configure(text="カレンダーを作っています…")
 
-        def work():
+        q = self.runner.q
+
+        def work():                                      # tkinter には触らない。結果は queue に入れ、_poll_queue が受け取る（KI-18）
             try:
                 p, _ = C.build(self.root_dir)
-                self.tk.after(0, lambda: (self.status.configure(text=f"カレンダー: {p}"), self.open(p)))
+                q.put(("calendar", p, ""))
             except Exception as e:  # noqa: BLE001
-                msg = f"カレンダーを作れませんでした:\n{e}"
-                self.tk.after(0, lambda: messagebox.showerror("仲良し君", msg, parent=self.tk))
+                q.put(("calendar", None, f"カレンダーを作れませんでした:\n{e}"))
         threading.Thread(target=work, daemon=True).start()
 
     # ---- 読み直し --------------------------------------------------------
@@ -2647,6 +2651,12 @@ class App:
                 elif kind == "job_done":
                     self.monitor.job_done(msg[1], msg[2], cancelled=msg[3])
                     self._job_done(msg[1], msg[2], msg[3])
+                elif kind == "calendar":
+                    if msg[1] is not None:
+                        self.status.configure(text=f"カレンダー: {msg[1]}")
+                        self.open(msg[1])
+                    else:
+                        messagebox.showerror("仲良し君", msg[2], parent=self.tk)
                 elif kind == "cleanup_plan":
                     self._confirm_cleanup(msg[1], msg[2])
                 elif kind == "schedule":
@@ -2923,11 +2933,8 @@ class App:
                 res, err = L.check(self.root_dir, cfg), ""
             except Exception as e:  # noqa: BLE001
                 res, err = {}, f"{type(e).__name__}: {e}"
-            self.links_q.put((res, err))                  # 画面の部品は別スレッドから触らない（_links_poll が受け取る）
-            try:
-                self.tk.after(0, self._links_poll)       # すぐ出す（mainloop の外では効かないので、時計の1秒ごとでも見る）
-            except (RuntimeError, tk.TclError):
-                pass
+            self.links_q.put((res, err))                  # 画面の部品は別スレッドから触らない。時計の1秒ごとの _links_poll が
+            #                                              受け取る（ここから self.tk.after を呼ぶとまれに落ちた。KI-18）
         threading.Thread(target=work, daemon=True).start()
 
     def _links_poll(self) -> None:

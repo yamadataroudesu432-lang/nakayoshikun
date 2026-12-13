@@ -5,7 +5,7 @@
 
 1. コマンド（`python -m stoppred …`）… [TECHNICAL_REFERENCE.md](TECHNICAL_REFERENCE.md) 1章
 2. Python から呼ぶ関数（`stoppred.api` ほか）… この資料の1章
-3. ファイルでの受け渡し（predict.json・_DONE・out/monitor/ など）… 2〜4章
+3. ファイルでの受け渡し（predict.json・_DONE・out/monitor/・T_N_E など）… 2〜4章
 4. 仲良し君から外へ出す通知（`[notify]`）・外への問い合わせ … 5〜6章
 
 ## 1. Python API
@@ -60,6 +60,20 @@ j = api.judge("2026-12-08")                  # judge.json と同じ形の dict
 | `…/_JUDGED` | 答え合わせを書き終えた | erume（夜 22:00〜22:30） |
 | `…/status.json` | 終了コード・原因・held | メイン画面・erume |
 | `data/raw/<日付>/_READY` | 入力をそろえ終えた（collect が置く。手置きなら任意） | predict・watch |
+
+### T_N_E での受け渡し（stoppred/tne.py、T_N_E のフォルダがあるときだけ）
+
+決まり（2026-12-13 ユーザー指定）: デスクトップの `T_N_E/` に「ツール名in」「ツール名out」を置き、データを渡すときは in、取りに行くときは out を使う。
+
+| 場所 | 向き | 中身 | 相手 |
+|---|---|---|---|
+| `T_N_E/抽出ロイド君out/manifest/` | 読む | 抽出ロイド君の取得記録。あれば collect はここを抽出ロイド君の出力として読む | 抽出ロイド君 |
+| `T_N_E/抽出ロイド君out/Raw/<日付>原本`・`<日付>加工` | 読む | 日付フォルダとして読む（前営業日と当日だけ。`read_raw`） | 抽出ロイド君 |
+| `T_N_E/仲良し君in/<日付>/` | 読む | ほかのツールが仲良し君に送ったデータ（`read_in`） | どのツールでも |
+| `T_N_E/仲良し君out/提供画像/予想画像/<予想日>.png`・`結果画像/<予想日>.png` | 置く | 提供スペース画像。同じ場所に `<予想日>_<HHMM>.png` も。stop_next_day 以外は `_<パターン>`、上昇・下落を分けた画像は `_上昇`／`_下落` が付く | erume（erume の scripts/lib/tne.py が `<予想日>.png` を読む。erume のリポジトリは見ていない＝未確認） |
+| `T_N_E/仲良し君out/予想銘柄タイプ<番号>_<名前>/<予想日>/` | 置く | 予想.csv・予想.json・使った値.csv・使用データ/・使用データ.json・メモ.txt | 人・ほかのツール |
+
+置くのは写し（out/ の中身は残る）。既存のファイルは消さない・上書きしない。置けなくても予想は止めない。
 
 ## 4. 状況モニター（out/monitor/）
 

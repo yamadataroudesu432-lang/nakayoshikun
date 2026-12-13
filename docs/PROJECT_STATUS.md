@@ -1,31 +1,30 @@
 # 現在の開発・稼働状況（PROJECT_STATUS）
 
-調べた時点: 2026-12-13 19 時台（日本時間）。基準: main `4969cd2`。
+調べた時点: 2026-12-13 19〜20 時台（日本時間）。基準: main `91c86e6`（PR #66 まで）。初期管理ベースラインは `4969cd2`（0.1.0）。
 
 ## ひとことで
 
 - 予想（翌日S高S安）・答え合わせ・メイン画面・自動読み込み・一括起動/終了までそろっている。バージョンは 0.1.0（今回を初期管理ベースラインとした）。
-- 開発は 2026-12-08 に始まり、12-13 までの6日間で PR 61 本がマージされた（[CHANGELOG.md](CHANGELOG.md)）。
+- 開発は 2026-12-08 に始まり、12-13 までの6日間で PR 64 本がマージされた（#1〜#66 のうち #10・#63 は閉じた。[CHANGELOG.md](CHANGELOG.md)）。
 - 動作の確認は Linux の作業環境と GitHub の CI だけ。**Windows 実機での確認の記録は無い**（[TEST_REPORT.md](TEST_REPORT.md)・[KNOWN_ISSUES.md](KNOWN_ISSUES.md) KI-08）。
 
 ## 開発の状況
 
 | 項目 | 状況 |
 |---|---|
-| main の最新 | `4969cd2`（2026-12-13 17:11 JST、PR #58 のマージ。#59〜#61 もこれより前に入っている） |
-| CI | main `4969cd2` で Python 3.11・3.13 とも success（GitHub Actions、Linux） |
-| 開いている PR | #62（抽出ロイド君の data・output 日付フォルダの取り込み・前日/当日の確認・実行中ログ画面。マージ待ち）、#63（T_N_E フォルダで保存先と受け渡しを統一。#62 の上に積んだもの） |
-| 作業中（別の作業） | T_N_E 保存先の作業（PR #63）。PR #63 の本文には「erume が見る画像フォルダの形」「予想タイプ一覧の付記（3・1・no）の意味」をユーザーに確認中と書かれている |
-| 配布物 | `nakayoshikun_latest_20261213.zip`（main `4969cd2` と同じ中身） |
-| コードの量 | stoppred/・plugins/ の Python 約 27,500 行（gui/app.py が 3,013 行で最大）、テスト 45 ファイル（test_*.py。ほかに共通部品3本と tests/fixtures/ のデータ73本） |
-| 作った人 | コミットの作者は Claude 111・rxo-1-2-3 50・yamadataroudesu432-lang 2（`git log`） |
+| main の最新 | `91c86e6`（2026-12-13 19:48 JST、PR #66 のマージ。#62・#64 を含む） |
+| CI | main `4969cd2` で Python 3.11・3.13 とも success（GitHub Actions、Linux）。main `91c86e6` を取り込んだ PR #65（`47010a9`）でも両方 success |
+| 開いている PR | #65（この資料）だけ（2026-12-13 20 時台） |
+| 作業中（別の作業） | 見つけた問題（[KNOWN_ISSUES.md](KNOWN_ISSUES.md)）の修正を別の作業で進める（2026-12-13 に決まった）。直ったら [TODO.md](TODO.md) TD-10〜TD-16 のとおり資料を直す |
+| 配布物 | `nakayoshikun_latest_20261213.zip`（main `4969cd2` と同じ中身。今の main より古い） |
+| コードの量 | stoppred/・plugins/ の Python 約 29,000 行（gui/app.py が 3,042 行で最大）、テスト 48 ファイル（test_*.py。ほかに共通部品3本と tests/fixtures/ のデータ73本） |
+| 作った人 | コミットの作者は Claude 116・rxo-1-2-3 52・yamadataroudesu432-lang 2（`git log`、main `91c86e6` まで） |
 
-### PR #62・#63 で変わる予定のもの（参考。main には無い）
+### 0.1.0（初期ベースライン `4969cd2`）の後に main に入ったもの
 
-| PR | 変わるファイル（PR の差分から） | この資料への影響 |
+| PR | 変わったファイル（PR の差分から） | この資料への反映 |
 |---|---|---|
-| #62 | config/collect.toml・config/gui.toml・docs/guide/index.html・docs/manual/index.html・logs/README.txt・stoppred/__main__.py・collect.py・core/dayfolders.py（新）・extractor.py・gui/app.py・gui/livelog.py（新）・gui/settings.py・gui/state.py・tests 2本 | マージされたら FEATURES・SPECIFICATION・SCREEN_REFERENCE・CONFIGURATION・FILE_REFERENCE・CHANGELOG を直す |
-| #63 | config/control.toml・docs/guide/index.html・stoppred/__main__.py・collect.py・control.py・core/dayfolders.py・core/tne.py（新）・gui/settings.py・imaging.py・ptypes/runner.py・tests/conftest.py・tests/test_tne.py（新） | 同上。新しいコマンド `tne`・環境変数 `STOPPRED_TNE_ROOT`・設定 `[tne]` が増える |
+| #64・#66（#62 を含む。#63 の中身も入った） | config/collect.toml・control.toml・gui.toml・logs/README.txt・README.md・docs/guide・docs/manual・stoppred/__main__.py・collect.py・extractor.py・imaging.py・tne.py（新）・core/dayfolders.py（新）・gui/app.py・gui/livelog.py（新）・gui/settings.py・gui/state.py・ptypes/runner.py・tests 5本（conftest.py・test_dayfolders.py・test_livelog.py・test_tne.py ほか）。24 ファイル | 2026-12-13 20 時台に、この docs/ の全資料を main `91c86e6` に合わせた（PR #65） |
 
 ## 稼働の状況
 
@@ -38,6 +37,6 @@
 
 ## 品質の状況
 
-- 自動テスト: Linux（Tk 9.0）で 501 件中 1 件だけ失敗（画面の表示倍率のテスト。環境の差とみている）。計算のテストはすべて通過。
-- 既知の問題は 17 件（高は無し・中 6・低 11）。[KNOWN_ISSUES.md](KNOWN_ISSUES.md)。
+- 自動テスト: main `91c86e6` で、Linux（Tk 9.0）526 件中 1 件だけ失敗（画面の表示倍率のテスト。環境の差とみている）。計算のテストはすべて通過。ただし1回目の全テストは画面のテストの途中でプロセスごと落ちた（KI-18、まれに起きる）。
+- 既知の問題は 18 件（高は無し・中 7・低 11）。[KNOWN_ISSUES.md](KNOWN_ISSUES.md)。
 - 実データの答え合わせは 12/07 のデータで提供スペース 20/20 一致を自動テストが見ている（README 8章）。

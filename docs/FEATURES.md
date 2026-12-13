@@ -1,6 +1,6 @@
 # 機能一覧（FEATURES）
 
-基準: main `4969cd2`（2026-12-13、PR #61 まで）。コードと設定を読んで確かめたものだけを載せる。
+基準: main `91c86e6`（2026-12-13、PR #66 まで。#62・#64 を含む）。コードと設定を読んで確かめたものだけを載せる。
 
 状態の意味:
 - **実装済み**: コードがあり、既定の設定で動く。
@@ -45,6 +45,9 @@
 | 機能 | 状態 | 入口 | 主なコード | 動作確認 |
 |---|---|---|---|---|
 | 抽出ロイド君の取得記録から日付フォルダを作る（collect） | 実装済み | `collect`・「① 予想用のデータを取り込む」 | collect.py | R-23（抽出ロイド君が無いときの表示のみ） |
+| 抽出ロイド君の data・output の日付フォルダからも読む（前営業日 D と当日 T だけ。T は 8:30 までの保存だけ） | 実装済み | 「① 予想用のデータを取り込む」・`collect`（collect.toml `[folders]`） | core/dayfolders.py・collect.py | 自動テストのみ（抽出ロイド君の実物が無い） |
+| 予想の前の前日/当日確認（足りないデータのファイル名を出す。予想は止めない） | 実装済み | `daycheck`・predict の前に自動（標準エラー） | core/dayfolders.py | R-31 |
+| T_N_E から取りに行く（抽出ロイド君out/manifest・抽出ロイド君out/Raw/<日付>原本・加工・仲良し君in） | 実装済み（T_N_E のフォルダがあるときだけ） | 自動（control.toml `[tne]` read_raw・read_in） | tne.py・collect.py・core/dayfolders.py | 自動テストのみ |
 | 抽出ロイド君を PC から探す・使う／使わない・足りない分の自動抽出 | 実装済み（自動抽出は既定オフ） | 設定 → 抽出ロイド君・`extractor` | extractor.py | R-22（show のみ） |
 | どんな書き方の日付フォルダも読む（全角・和暦・12月12日など） | 実装済み | 自動 | core/datefmt.py | 自動テストのみ |
 | _READY なしで「書き終わったら読む」 | 実装済み | 自動（sources.toml `settle_sec`） | core/ready.py | 自動テストのみ |
@@ -67,6 +70,8 @@
 | 予想データのダウンロード（項目別・一括、Excel/CSV） | 実装済み | 「予想データのダウンロード…」・`export` | export.py | R-10 |
 | 予想が出たらすぐ配信（Discord・Slack・Webhook・コマンド） | 実装済み・既定オフ | outputs.toml `[notify]` | writers/notify.py | NOT TESTED（実送信） |
 | 状況モニター（out/monitor/ に状態と出来事） | 実装済み | 自動 | monitor.py | 自動テストのみ |
+| T_N_E に置く（仲良し君out/予想銘柄タイプ<番号>_<名前>/<予想日>/・提供画像/予想画像・結果画像/<予想日>.png と <予想日>_<HHMM>.png） | 実装済み（T_N_E のフォルダがあるときだけ。同じドライブならハードリンク） | 予想タイプ・画像を書いたとき自動（`[tne]` save_types・save_images） | tne.py・imaging.py・ptypes/runner.py | R-32・R-33 |
+| T_N_E のフォルダを作る（セット）・場所を見る | 実装済み（作るのは押したときだけ。既存は消さない・上書きしない） | 設定 → 保存先（T_N_E）・`tne setup` / `tne` | tne.py・gui/settings.py | R-29・R-30 |
 | 抽出ロイド君（in）・erume（out）とのつながり表示 | 実装済み | 画面上の帯・`links` | links.py | R-20 |
 
 ## 5. 自動化・運用
@@ -91,7 +96,8 @@
 | カーソルの説明（ツールチップ） | 実装済み | gui/state.py の HELP | 自動テスト |
 | 下の欄の大きさ・タブの切り離し・配置を次回も | 実装済み | gui/dock.py | 自動テスト |
 | 表示倍率（50〜200%） | 実装済み | gui/zoom.py | 自動テストのうち1件 FAIL（Tk 9.0 の環境。KI-02） |
-| 設定ウィンドウ（8タブ） | 実装済み | gui/settings.py | 自動テスト |
+| 実行中ログの画面（時刻つきの日本語。logs/実行中ログ.log、1 MB×3） | 実装済み | gui/livelog.py（右の縦のボタン・F9・表示メニュー。gui.toml `live_button`） | R-34（ログに書かれたこと）・自動テスト |
+| 設定ウィンドウ（9タブ。「保存先（T_N_E）」を含む） | 実装済み | gui/settings.py | 自動テスト |
 
 ## 7. 廃止・使わないもの
 

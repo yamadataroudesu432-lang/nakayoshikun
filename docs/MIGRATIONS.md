@@ -11,6 +11,8 @@
 | 2026-12-13 00:54 | #52 | SQLite（data/store/nakayoshi.sqlite）を新しく作る（files・loads・t_<表>） | 新しく作るだけ。既にある data/raw は `store import` で入れられる |
 | 2026-12-13 15:36 | #57 | SQLite に bars・ptype_meta・ptype_runs・ptype_picks・ptype_results を足す | `CREATE TABLE IF NOT EXISTS` なので既存の DB にそのまま足される |
 | 2026-12-13 16:48 | #61 | 予想する銘柄数（`config/control.toml [count]`） | 設定だけ。既定 10・10 で今までと同じ |
+| 2026-12-13 19:19 | #64 | T_N_E（`config/control.toml [tne]`）。デスクトップの T_N_E に受け渡しのフォルダ | 設定が足されただけ。T_N_E のフォルダが無い PC では何も変わらない（勝手に作らない）。作るのは「セット」か `tne setup` |
+| 2026-12-13 19:48 | #66（#62 を含む） | `config/collect.toml [folders]`・`config/gui.toml live_button`・`[tne]` の read_raw・read_in・save_types・save_images。`logs/実行中ログ.log` を新しく書く | 設定が足されただけ。古い `*.local.toml` に無い項目は toml の既定値になる。SQLite・records.csv・predict.json の形は変わらない |
 
 （日付は PR のマージ時刻、日本時間）
 
@@ -26,6 +28,7 @@
 | 特徴量・ローダーの列 | CONTRACT_VERSION 1.0 | stoppred/contracts.py |
 | records.csv | 17 列（DATABASE.md 4章） | stoppred/evaluate/judge.py |
 | 設定 | [CONFIGURATION.md](CONFIGURATION.md) | config/*.toml |
+| T_N_E の中のフォルダ名・ファイル名 | [API_REFERENCE.md](API_REFERENCE.md) 3章（main `91c86e6` の時点） | stoppred/tne.py |
 
 ## 3. これからの書き方
 

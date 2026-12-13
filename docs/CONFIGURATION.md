@@ -1,6 +1,6 @@
 # 設定説明書（CONFIGURATION）
 
-基準: main `4969cd2`。値は今のファイルの既定値（2026-12-13 に TOML を読んで取り出した）。各ファイルの中のコメントがいちばん詳しい説明なので、変える前にそちらも読む。
+基準: main `91c86e6`（PR #66 まで）。値は今のファイルの既定値（2026-12-13 に TOML を読んで取り出した）。各ファイルの中のコメントがいちばん詳しい説明なので、変える前にそちらも読む。
 
 ## 1. 決まり
 
@@ -22,9 +22,9 @@
 | `strategies/stop_next_day.toml` | 条件①〜④・確度・到達率表・業種上限・補助スコア（rule_version v4） | — | strategies/stop_next_day/ |
 | `strategies/hold_1week.toml`・`long_term.toml` | 点数表（v0-draft） | — | strategies/… |
 | `config/outputs.toml` | 出力形式・ファイル名・列見出し・`min_confidence`・`[notify]` | — | writers/ |
-| `config/collect.toml` | 抽出ロイド君の場所・時間窓・自動抽出 | 設定 → 抽出ロイド君 | collect.py・extractor.py |
+| `config/collect.toml` | 抽出ロイド君の場所・時間窓・自動抽出・日付フォルダ `[folders]` | 設定 → 抽出ロイド君 | collect.py・extractor.py |
 | `config/watch.toml` | 自動読み込み | — | watch.py |
-| `config/control.toml` | トリガー・オプションボタン・銘柄数・画像・ファクトチェック・モニター・つながり | 設定の各タブ | control.py |
+| `config/control.toml` | トリガー・オプションボタン・銘柄数・画像・ファクトチェック・モニター・つながり・T_N_E `[tne]` | 設定の各タブ（`[tne]` は「保存先（T_N_E）」） | control.py・tne.py |
 | `config/gui.toml` | メイン画面 | 表示メニュー・倍率 | gui/ |
 | `config/export.toml` | 予想データのダウンロードの既定 | ダウンロードの窓 | export.py |
 | `config/marks.toml` | オリジナルの的中記号 | 表示 → 的中記号の設定 | core/marks.py |
@@ -71,6 +71,7 @@
 | `[factcheck]` | auto=true・gate=false・cross_check=true |
 | `[monitor]` | enabled=true・events_max_kb=1024 |
 | `[links]` | enabled=true・interval_sec=30・erume_dir=""・extractor_dir="" |
+| `[tne]` | enabled=true（T_N_E のフォルダがあるときだけ使う。false なら読みも書きもしない）・root=""（空＝デスクトップの T_N_E。環境変数 STOPPRED_TNE_ROOT が次の候補）・read_raw=true・read_in=true・save_types=true・save_images=true |
 
 ### config/outputs.toml
 
@@ -93,6 +94,10 @@
 | `[judge]` from / require_modes / logicals | 15:30 / [batch_stop] / [quote_today, labels_daily] | 答え合わせ用 |
 | `[limit_master]` night_from / night_until | 16:30 / 16:00 | ナイトを値幅表に固定する時間 |
 | `[auto_extract]` enabled ほか | false・command=[{python}, cli.py, run, --mode, {mode}]・timeout_min=90 | 足りない分の自動抽出 |
+| `[folders]` enabled | true | 抽出ロイド君のフォルダの中の日付フォルダからも読む（前営業日 D と当日 T だけ） |
+| `[folders]` dirs | ["data", "output"] | 抽出ロイド君のフォルダ（[auto_extract].app_dir、空なら output の1つ上）の中で見るフォルダ |
+| `[folders]` max_depth | 4 | 日付フォルダを探す深さ（output/raw/2026/12/13 は4段） |
+| `[folders]` daycheck | true | 予想の前に前日/当日のファイルを確かめて足りないファイル名を出す（止めない） |
 
 ### config/setup.toml
 
@@ -105,7 +110,7 @@
 
 ### config/gui.toml
 
-image_dirs=[]・allow_missing=true・show_stats=true・tab_detach=true・remember_layout=true・drop_enabled=true・drop_store=false・zoom=100
+image_dirs=[]・allow_missing=true・show_stats=true・tab_detach=true・remember_layout=true・drop_enabled=true・drop_store=false・zoom=100・live_button=true（右に「実行中ログ」の切り替えボタンを出す。表示メニューで変えると gui.local.toml）
 
 ### config/store.toml `[store]`
 
