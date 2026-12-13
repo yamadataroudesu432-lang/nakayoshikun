@@ -544,11 +544,11 @@ class SettingsWindow:
     def _sty_draw(self) -> None:
         self._sty_after = None
         try:
-            from PIL import ImageTk
+            import PIL  # noqa: F401
 
             from stoppred import imaging as I
         except ImportError:
-            self.sty_preview.configure(text="Pillow（の ImageTk）が無いので見本を出せません。setup.bat をもう一度流してください。")
+            self.sty_preview.configure(text="Pillow が無いので見本を出せません。setup.bat をもう一度流してください。")
             return
         judged = self.sty_kind.get() == "judge"
         cfg = self.ctl                                      # 列は「画像の列」タブで選んでいる並び（保存前でも）
@@ -562,7 +562,7 @@ class SettingsWindow:
         except Exception as e:  # noqa: BLE001
             self.sty_preview.configure(image="", text=f"見本を描けませんでした: {e}")
             return
-        self._sty_photo = ImageTk.PhotoImage(img)
+        self._sty_photo = _photo(img)
         self.sty_preview.configure(image=self._sty_photo, text="")
 
     def _load_image_style(self) -> None:
@@ -776,6 +776,20 @@ class SettingsWindow:
             self.win.after(150, self._poll)
         except tk.TclError:
             pass
+
+
+def _photo(img) -> Any:
+    """Pillow の絵 → tkinter の絵。PIL.ImageTk が無い Pillow（Linux の配布物など）でも、
+    PNG にして tk.PhotoImage で読む（Tk 8.6 は PNG を読める）。"""
+    try:
+        from PIL import ImageTk
+        return ImageTk.PhotoImage(img)
+    except ImportError:
+        import base64
+        import io
+        buf = io.BytesIO()
+        img.save(buf, "PNG")
+        return tk.PhotoImage(data=base64.b64encode(buf.getvalue()))
 
 
 def open_settings(parent: tk.Misc, root_dir: Path, **kw: Any) -> SettingsWindow:
