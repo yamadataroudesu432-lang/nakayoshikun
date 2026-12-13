@@ -10,6 +10,7 @@
 | 高 | `data/history/` | 答え合わせの記録（records.csv）・長期用の TDnet 台帳 | 作り直せない（較正・成績の材料が消える） |
 | 高 | `data/store/nakayoshi.sqlite` | 入力ファイルの圧縮コピー・読んだ表・予想タイプの予想と結果 | 予想タイプの記録は作り直せない。入力は data/raw があれば `store import` で入れ直せる |
 | 中 | `data/raw/` | 入力の日付フォルダ | SQLite に入っていれば `store restore` で戻せる。抽出ロイド君の output からも collect し直せる |
+| 中 | デスクトップの `T_N_E/`（ある場合） | 3つのアプリの受け渡し。`仲良し君out/` は out/ の写し、`仲良し君in/` はほかのツールが送ったデータ | `仲良し君out/` は predict・image・`types run` を流し直せば置き直される。`仲良し君in/` は送ったツールの側にしか無いことがある |
 | 中 | `out/` | 予想・答え合わせの出力（erume が読む） | data/raw があれば predict・judge を流し直せる（ただし同じ日の流し直しは [notify] を二度送らない） |
 | 低 | `config/*.toml`・コード | Git と配布 zip にある | zip を置き直すか `git checkout` |
 | 低 | `.venv/`・`assets/fonts/`・`logs/` | 作り直せる | setup.bat・`fonts` |
@@ -18,7 +19,7 @@
 
 1. `stop_all.bat` で止める（SQLite・ログを書いている途中でコピーしないため）。main.bat で開いた画面は × で閉じる（KI-15）。
 2. 毎日の自動実行（6:00・19:00・土曜 9:00）の時刻を避ける。
-3. 次をまとめて別の場所へコピーする: `config\*.local.toml`・`data\`（raw・history・store）・必要なら `out\`。
+3. 次をまとめて別の場所へコピーする: `config\*.local.toml`・`data\`（raw・history・store）・必要なら `out\` とデスクトップの `T_N_E\`。
 4. `start_all.bat` で戻す。
 
 ## 3. 新しい版への入れ替え

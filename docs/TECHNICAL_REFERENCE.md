@@ -1,6 +1,6 @@
 # 技術リファレンス（TECHNICAL_REFERENCE）
 
-基準: main `4969cd2`。コマンドの一覧は `stoppred/__main__.py` の argparse から機械的に取り出した（2026-12-13）。
+基準: main `91c86e6`（PR #66 まで）。コマンドの一覧は `stoppred/__main__.py` の argparse から機械的に取り出した（2026-12-13）。
 
 ## 1. コマンド（`python -m stoppred <コマンド>`）
 
@@ -14,7 +14,9 @@ Windows では `.venv\Scripts\python -m stoppred …`。
 | `judge` | `--date` `--raw` `--dry-run` `--skip-missing` | 答え合わせ | judge.*・_JUDGED・records.csv |
 | `backtest` | `--from` `--to` `--raw` | 期間の検証 | out/ |
 | `calibrate` | `--from` `--to` `--min-n` `--records` `--backtest-rows` | 到達率表の更新案（設定は書き換えない） | out/calibrate_*.toml・*_compare.csv |
-| `collect` | `--date` `--for predict\|judge` `--extractor-out` `--raw` `--wait-min` `--dry-run` `--force` `--auto-extract` `--no-auto-extract` | 抽出ロイド君の取得記録から日付フォルダ | data/raw/<日付>/・collect.json・_READY |
+| `collect` | `--date` `--for predict\|judge` `--extractor-out` `--raw` `--wait-min` `--dry-run` `--force` `--auto-extract` `--no-auto-extract` | 抽出ロイド君の取得記録（T_N_E/抽出ロイド君out があればそこ）と、data・output・T_N_E の日付フォルダ（D と T だけ）から日付フォルダ | data/raw/<日付>/・collect.json・_READY |
+| `daycheck` | `--date`（必須） `--raw` | 予想の前の前日/当日確認（足りないと 1）。predict の前にも自動で流れる（`[folders] daycheck`） | なし（標準出力だけ） |
+| `tne` | `status\|show\|setup\|set\|root` `[場所]` `--path` | T_N_E の場所と使っているかを見る／フォルダを作る（足りない分だけ、既存は消さない・上書きしない）／場所を変える（`""` で既定） | setup: T_N_E/ の中のフォルダ。root: config/control.local.toml |
 | `extractor` | `show\|find\|inspect\|on\|off\|auto-on\|auto-off\|set\|run` `--mode` `--date` `--no-collect` `--path` `--deep` `--time-limit` `--all` `--save` `--days` `--json` | 抽出ロイド君を探す・調べる・設定・抽出 | config/collect.local.toml |
 | `links` | `--json` | つながりを1回調べる | なし |
 | `calendar` | `--years` `--refresh` `--check` `--source auto\|cao\|rules` `--quiet` | 休場日カレンダー | config/holidays.csv |
@@ -76,6 +78,8 @@ Windows では `.venv\Scripts\python -m stoppred …`。
 | `STOPPRED_EXTRACTOR_OUT` | collect.py | 抽出ロイド君の output の場所 |
 | `NAKAYOSHI_NOTIFY=0` | writers/notify.py | すぐ配信を一時的に止める |
 | `NAKAYOSHI_STORE=0` | core/store.py | SQLite に保存しない（テストで使う） |
+| `NAKAYOSHI_TNE=0` | tne.py | T_N_E を読みも書きもしない（テストで使う。tests/conftest.py） |
+| `STOPPRED_TNE_ROOT` | tne.py | 設定の `[tne] root` が空のときの T_N_E の場所（テスト・一時的な切り替え用） |
 | `NAKAYOSHI_NO_GUI` | tools/setup_env.py | setup の最後にメイン画面を開かない |
 | `url_env` で指定した名前（例 `NAKAYOSHI_DISCORD_WEBHOOK`） | writers/notify.py | 配信先の URL（秘密。ファイルに書かない） |
 
@@ -96,6 +100,9 @@ Windows では `.venv\Scripts\python -m stoppred …`。
 | `out/calendar/index.html` | カレンダー |
 | `out/daily.log`・`setup.log`・`gui.log`・`gui_error.log`・`watch.log`・`doctor.log` | 各ログ |
 | `logs/launcher.log`（1 MB×5世代）・`logs/<名前>.out.log`・`logs/run/<名前>.json` | 起動・終了の記録 |
+| `logs/実行中ログ.log`（1 MB×3世代） | メイン画面の「実行中ログ」に出した日本語の行（秘密らしい文字は伏せる） |
+| `T_N_E/仲良し君out/提供画像/予想画像・結果画像/<予想日>.png`・`<予想日>_<HHMM>.png` | 提供画像の写し（erume が読む。T_N_E があるときだけ） |
+| `T_N_E/仲良し君out/予想銘柄タイプ<番号>_<名前>/<予想日>/` | 予想.csv・予想.json・使った値.csv・使用データ/・使用データ.json・メモ.txt |
 | `data/history/<パターン>/records.csv` | 答え合わせの記録（UTF-8 BOM） |
 | `data/history/long_term/tdnet.csv` | 長期用の TDnet 台帳 |
 
@@ -112,4 +119,7 @@ Windows では `.venv\Scripts\python -m stoppred …`。
 - launcher は起動・終了・チェックのときだけ動き常駐しない。
 - `ptypes/__init__.py`・`core/ready.py`・`gui/state.py` は pandas を読まない（画面から呼ぶため）。
 - PC の中を探すのはボタン・`extractor find` のときだけ。
+- 日付フォルダの探索（core/dayfolders.py）はフォルダの一覧だけを見て、日付と読めたフォルダの中には潜らない。中身を読むのは D・T の2つだけ。コピーは大きさと更新時刻が同じなら飛ばす（md5 を毎回取らない）。
+- T_N_E への写しは同じドライブならハードリンク（`os.link`）でディスクを増やさない。
+- 実行中ログの画面は起動時に1つ作るだけ。行は最大 3,000 行、ファイルは1行ずつ追記し、大きさは覚えた数で比べる（毎回 stat しない）。
 - 画像は自動では書かない（`[image] auto = false`）。ローカルAI は既定オフで、使っても問い合わせは方向ごとに1回、終わればモデルを降ろす（`keep_alive = "0"`）。

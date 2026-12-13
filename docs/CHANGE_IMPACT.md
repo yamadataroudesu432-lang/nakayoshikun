@@ -1,6 +1,6 @@
 # 変更影響管理（CHANGE_IMPACT）
 
-何かを変えるとき、ほかにどこが動くかの早見表。コードの import と、設定・ファイルの読み書きから作った（基準 main `4969cd2`）。
+何かを変えるとき、ほかにどこが動くかの早見表。コードの import と、設定・ファイルの読み書きから作った（基準 main `91c86e6`、PR #66 まで）。
 変更を出すときは、下の「変更の記録」に1行足す。
 
 ## 1. 影響の大きい場所
@@ -22,6 +22,9 @@
 | `stoppred/gui/*` | 画面・ツールチップ（state.HELP） | test_gui（xvfb）・test_zoom | SCREEN_REFERENCE・USER_MANUAL・docs/guide |
 | `config/*.toml` の既定値 | その機能の既定のふるまい（*.local.toml がある PC では上書きされている） | その機能のテスト | CONFIGURATION |
 | `pyproject.toml` の依存 | setup.bat の `launcher deps`・CI・配布 | CI | DEPENDENCIES・VERSION |
+| `stoppred/tne.py`（T_N_E のフォルダ名・画像の名前） | **erume**（`提供画像/予想画像・結果画像/<予想日>.png` を読む。erume の scripts/lib/tne.py）・**抽出ロイド君**（`抽出ロイド君out/` に書く）・collect・imaging・ptypes/runner・設定画面 | test_tne・test_collect・test_ptypes | API_REFERENCE 3章・SPECIFICATION 1・7章・CONFIGURATION・MIGRATIONS |
+| `stoppred/core/dayfolders.py`・`config/collect.toml [folders]` | collect・predict の前の確認（daycheck）・設定画面の抽出ロイド君タブ | test_dayfolders・test_collect | SPECIFICATION 1章・CONFIGURATION |
+| `stoppred/gui/livelog.py` | メイン画面の右側・F9・logs/実行中ログ.log | test_livelog・test_gui | SCREEN_REFERENCE・USER_MANUAL |
 | `stoppred/errorcodes.py` | 画面のタブ「エラーコード」・`codes` | test_intake_dock_codes | TROUBLESHOOTING |
 
 外のアプリ（太字）に影響する変更は、erume・抽出ロイド君の側の確認が要る。
@@ -32,4 +35,4 @@
 
 | 日付 | PR | 変えたもの | 影響を確かめた所 | 直した資料（直さなかった理由） |
 |---|---|---|---|---|
-| 2026-12-13 | （この PR） | docs/ に管理資料30本を追加、README.md に入口への1行 | プログラム・設定・BAT・テストは変えていない（`git diff --stat` で docs/ と README.md だけ） | 全資料を新規作成。既存の docs/*.md・manual・guide は変えていない（PR #62・#63 と重ならないように） |
+| 2026-12-13 | #65（この資料） | docs/ に管理資料30本を追加、README.md に入口への1行 | プログラム・設定・BAT・テストは変えていない（`git diff origin/main --stat` で docs/ の30本と README.md の1行だけ） | 全資料を新規作成。PR #66（#62・#64 を含む）がマージされた後の main `91c86e6` に合わせて直した。既存の docs/*.md・manual・guide は変えていない（それぞれの PR で直されているため） |

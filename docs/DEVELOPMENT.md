@@ -1,6 +1,6 @@
 # 開発・保守手順（DEVELOPMENT）
 
-基準: main `4969cd2`。リポジトリ `yamadataroudesu432-lang/nakayoshikun`。
+基準: main `91c86e6`（PR #66 まで）。リポジトリ `yamadataroudesu432-lang/nakayoshikun`。
 
 ## 1. 開発環境を作る
 
@@ -14,7 +14,8 @@ python -m venv .venv                      # Python 3.11 以上
 
 - 画面のテストは tkinter と画面（DISPLAY）が要る。Linux なら Xvfb（`xvfb-run -a python -m pytest`）。tkinter の無い Python では KI-01 のとおり一部が落ちる。
 - フォントを使う画像のテストは `python -m stoppred fonts` のあとに流すと skip されない。
-- テストは SQLite に書かない（conftest.py が `NAKAYOSHI_STORE=0`）。
+- テストは SQLite に書かず、本物のデスクトップの T_N_E にも触らない（conftest.py が `NAKAYOSHI_STORE=0`・`NAKAYOSHI_TNE=0`・`STOPPRED_TNE_ROOT` を一時フォルダに）。
+- 画面のテストは、まれにプロセスごと落ちることがある（KI-18）。落ちたら同じテストだけを流し直して確かめる。
 
 ## 2. 決まり（コードとコメント・資料から読み取ったもの）
 

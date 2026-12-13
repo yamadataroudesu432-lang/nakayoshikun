@@ -1,6 +1,6 @@
 # 仲良し君 管理資料（docs/）の入口
 
-この docs/ フォルダは、**2026-12-13 時点の main（コミット `4969cd2`、PR #61 まで）を調べて書いた管理資料**です。
+この docs/ フォルダは、**2026-12-13 時点の main（コミット `91c86e6`、PR #66 まで）を調べて書いた管理資料**です。
 過去の構想ではなく、実際にリポジトリにあるコードと設定を正としています。確かめられなかったことは「未確認」と書いています。
 
 - 利用者向けの詳しい説明の正本は、ルートの [README.md](../README.md)（取扱説明書）です。この資料はそれを置き換えず、要点と参照先をまとめます。
@@ -29,7 +29,7 @@ macOS は `setup.command` / `main.command`、Linux は `bash setup.sh` / `bash m
 | 種類 | 資料 | 中身 |
 |---|---|---|
 | 基本 | [VERSION](VERSION) | 現在のバージョン |
-| 基本 | [CHANGELOG.md](CHANGELOG.md) | 変更履歴（Git と PR #1〜#63 から確認できた分だけ） |
+| 基本 | [CHANGELOG.md](CHANGELOG.md) | 変更履歴（Git と PR #1〜#66 から確認できた分だけ） |
 | 基本 | [RELEASE_NOTES.md](RELEASE_NOTES.md) | リリース情報（配布 zip） |
 | 基本 | [PROJECT_STATUS.md](PROJECT_STATUS.md) | 現在の開発・稼働状況 |
 | 基本 | [FEATURES.md](FEATURES.md) | 機能一覧（実装済み・一部・既定オフ・未実装） |
@@ -74,6 +74,6 @@ macOS は `setup.command` / `main.command`、Linux は `bash setup.sh` / `bash m
 
 ## この資料の前提
 
-- 基準: main `4969cd2`（2026-12-13 17:11 JST、「Merge pull request #58」）。PR #61 まで入っている。
-- まだ main に入っていない作業: PR #62（抽出ロイド君の data・output 日付フォルダの取り込み・実行中ログ画面）と PR #63（T_N_E フォルダの保存先）。この資料には「未マージ」としてだけ書き、中身は機能一覧に入れていない（[PROJECT_STATUS.md](PROJECT_STATUS.md)）。
+- 基準: main `91c86e6`（2026-12-13 19:48 JST、「Merge pull request #66」）。PR #66 まで（#62・#64 を含む）入っている。初期管理ベースライン（版 0.1.0）は、その前の `4969cd2`（PR #61 まで）。
+- まだ main に入っていない作業: この資料（PR #65）のほかには無い（2026-12-13 20 時台）。0.1.0 の後に入った日付フォルダの取り込み・実行中ログ・T_N_E は、各資料に入れてある。
 - 調べた環境は Linux（クラウドの作業環境）。Windows の実機では何も動かしていない。Windows でしか確かめられない項目は BLOCKED（[TEST_REPORT.md](TEST_REPORT.md)）。

@@ -1,6 +1,6 @@
 # 依存ライブラリ・外部サービス（DEPENDENCIES）
 
-基準: main `4969cd2` の `pyproject.toml`・コードの import・BAT。版は「求める範囲」と「今回の検証で入った版」を分けて書く。
+基準: main `91c86e6`（PR #66 まで）の `pyproject.toml`・コードの import・BAT。版は「求める範囲」と「今回の検証で入った版」を分けて書く。
 
 ## 1. Python
 
@@ -41,13 +41,16 @@
 | crontab | setup.sh（macOS / Linux の自動実行） | 登録できないと表示 |
 | taskkill | stop_all（Windows の強制終了） | — |
 | Tcl/Tk | 画面（Python に同梱） | main.bat が原因と対処を表示 |
+| Windows のデスクトップの場所（SHGetKnownFolderPath → レジストリ User Shell Folders → %USERPROFILE%） | setup のショートカット・T_N_E の場所（tne.py が tools/setup_env.py の desktop_dir を使う） | ~/Desktop・~/OneDrive/Desktop などの候補で探す |
+| ハードリンク（os.link） | T_N_E への写し（同じドライブのとき） | 別ドライブ・作れないときは普通のコピー |
 
 ## 4. 外部サービス・アプリ
 
 | 相手 | つながり方 | 必須か |
 |---|---|---|
-| 抽出ロイド君（extractor-droid-no1、別リポジトリ） | ファイル（output/manifest/*.json と取得したファイルを読む）。自動抽出オンのときだけ `python cli.py run --mode …` を起動 | 任意（手で置けば不要） |
-| erume（別リポジトリ） | ファイル（out/ の _DONE・predict.json を erume が読む）。`[notify]` の command で起動もできる | 任意 |
+| 抽出ロイド君（extractor-droid-no1、別リポジトリ） | ファイル（output/manifest/*.json と取得したファイル、data・output の中の日付フォルダを読む）。自動抽出オンのときだけ `python cli.py run --mode …` を起動 | 任意（手で置けば不要） |
+| erume（別リポジトリ） | ファイル（out/ の _DONE・predict.json を erume が読む。T_N_E があれば `T_N_E/仲良し君out/提供画像/` の画像も）。`[notify]` の command で起動もできる | 任意 |
+| T_N_E（デスクトップの受け渡しフォルダ） | ファイル（`抽出ロイド君out`・`仲良し君in` を読み、`仲良し君out` に置く）。フォルダがあるときだけ | 任意（無ければ何もしない） |
 | 内閣府の祝日 CSV | HTTPS（calendar） | 任意（取れなければ計算） |
 | Google Fonts | HTTPS（fonts） | 任意（無ければ画像のフォントが既定のもの） |
 | Discord・Slack・任意の Webhook | HTTPS（`[notify]`、既定オフ） | 任意 |
