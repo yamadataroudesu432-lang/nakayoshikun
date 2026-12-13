@@ -172,4 +172,5 @@ PR #66 で日付フォルダの取り込み（#62）・実行中ログ（#62）�
 | U-08 | 別スレッドから tkinter を呼ばない（KI-18）の後の全テスト | PASS | 環境B（Tk 9.0）で2回続けて 531・532 passed（落ちなかった）。環境C（Tk 8.6）で 532 passed。test_links・test_gui・test_calendar_stats・test_ptypes を3回続けて流して 46 passed ×3。まれにしか起きない問題なので「もう起きない」とは言い切れない |
 | U-09 | Windows で Shift_JIS の zip の「表」などを含む名前（KI-19） | PASS | Linux で Windows と同じ状態（名前の `\` が `/` に置き換わった ZipInfo）を作るテストを足し、直す前のコードで失敗・直した後で成功を確かめた。Windows の CI でも test_unzip が通った（U-07） |
 | U-10 | T_N_E 用の画像の自動書き出し（`[tne] auto_images`） | PASS（自動テスト） | T_N_E が無いと書かない・あると翌日ストップだけ書く・ほかのパターンは書かない・設定で切れる・T_N_E に置かない設定なら書かない、を test_tne で確かめた。実際の朝の erume との受け渡しは NOT TESTED（erume がこの環境に無い） |
+| U-11 | T_N_E の結果画像を erume の9列に（KI-20） | PASS（自動テスト） | test_tne に3件: 8列の設定でも T_N_E の <予想日>.png は 3,756×1,638（erume の 3,756×1,700 ±6% に入る）・out の画像は 3,354×1,638 のまま・設定がもう9列なら描き足さない・T_N_E が無いと描かない。全テスト 516 passed・15 skipped（環境A。xlrd を入れて）。erume に実際に取り込ませるのは未確認 |
 | — | Windows 実機での setup.bat・start_all.bat・stop_all.bat・main.bat・デスクトップの「仲良し君」 | BLOCKED | この環境に Windows が無い（KI-08・TD-04・TD-18）。Windows の CI はテストを流すだけで、BAT・タスク スケジューラ・画面は動かしていない |

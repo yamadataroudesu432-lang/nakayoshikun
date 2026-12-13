@@ -54,10 +54,16 @@ COLUMN_STYLE = {
     "code": (290, "latin", 40, "c"),
     "name": (744, "mix", 38, "w"),
     "base": (398, "latin", 40, "e"),
+    "close": (402, "latin", 40, "e"),     # erume の9列（約 3,756px）と同じ幅になるように
     "mark": (200, "jp", 40, "c"),
     "return": (280, "latin", 36, "e"),
     "remark": (940, "mix", 32, "w"),
 }
+# erume が結果配信に使う9列の的中記録（日付／予想／コード／銘柄名／前日終値／当日終値／的中／騰落率／備考）。
+# erume（scripts/import_images.py）は結果画像をこの大きさ（約 3,756×1,700、±6%）だけ受け付けるので、
+# T_N_E の結果画像 <予想日>.png はいつもこの列で書く（画面の「画像の列」の設定とは別。out/ の画像は設定どおり）。
+ERUME_JUDGE_COLUMNS = ["code", "name", "base", "close", "mark", "return", "remark"]
+ERUME_JUDGE_FILE = "image_judge_erume.png"
 PX_PER_UNIT = 193                     # 銘柄名 3.85 → 744 と同じ比
 
 
@@ -508,7 +514,7 @@ def preview(root: str | Path | None, spec: list[tuple[str, str, float, str]], st
 def check_image(img, *, ncols: int, rows_per_block: list[int], counts: list[int] | None = None) -> list[str]:
     """仕様のチェックリストのうち、絵だけで分かるもの（大きさ・ブロックの行数）。食い違いの説明を返す。
     counts はブロックごとに期待する行数（設定の銘柄数。None なら仕様の10行）。"""
-    want = {5: (1934, 1482), 7: (2414, 1482), 8: (3354, 1638)}.get(ncols)
+    want = {5: (1934, 1482), 7: (2414, 1482), 8: (3354, 1638), 9: (3756, 1638)}.get(ncols)
     expect = list(counts) if counts is not None else [10] * len(rows_per_block)
     out = []
     if list(rows_per_block) != expect:
@@ -563,8 +569,47 @@ def write_images(root: str | Path, out_dir: str | Path, *, kind: str, body: dict
         written.append(p)
     if not written:
         return [], "上昇・下落の銘柄数がどちらも 0（設定 → 銘柄数）なので画像は書かない"
-    _to_tne(root, out_dir, kind, body, written)
+    tne_paths = written
+    if judged:
+        tne_paths = _erume_judge(root, out_dir, body=body, cfg=cfg, split=split, written=written, edits=edits,
+                                 fonts=fonts, counts=counts, day_text=day_text)
+    _to_tne(root, out_dir, kind, body, tne_paths)
     return written, ""
+
+
+def _erume_judge(root, out_dir: Path, *, body: dict[str, Any], cfg: dict[str, Any], split: str,
+                 written: list[Path], edits: Any, fonts: Fonts, counts: dict[str, int], day_text: str) -> list[Path]:
+    """T_N_E に置く結果画像を erume の9列に合わせる（T_N_E が無い・オフなら今までどおり written をそのまま返す）。
+    設定の列がもう9列で上昇と下落を1枚にしているなら、書いた画像をそのまま使う（描き直さない＝軽い）。
+    それ以外のときだけ9列の1枚を out/<日付>/<パターン>/image_judge_erume.png に描き、
+    T_N_E の <予想日>.png にはそれを置く（上昇・下落を分けた画像は今までどおり _上昇・_下落 の名前で置く）。"""
+    try:
+        from stoppred import tne
+        tc = tne.config(root)
+        if not tc.get("save_images") or tne.active(root, tc) is None:
+            return written
+    except Exception:  # noqa: BLE001
+        return written
+    split_parts = [p for p in written if Path(p).stem.endswith(("_up", "_down"))]
+    if cfg["image"].get("judge_columns") == ERUME_JUDGE_COLUMNS and split == "both":
+        return written
+    dirs = [d for d in ("up", "down") if counts[d] > 0]
+    if not dirs:
+        return written
+    from stoppred.control import image_spec
+    c9 = dict(cfg, image=dict(cfg["image"], judge_columns=list(ERUME_JUDGE_COLUMNS)))
+    try:
+        img = render(body, judged=True, spec=image_spec(c9, True), dirs=dirs, day_text=day_text, edits=edits,
+                     fonts=fonts, root=root, style=cfg.get("image_style"), counts=counts)
+        p = out_dir / ERUME_JUDGE_FILE
+        tmp = p.with_name(p.stem + ".tmp.png")
+        img.save(tmp, "PNG", optimize=True)
+        os.replace(tmp, p)
+    except Exception as e:  # noqa: BLE001  描けなくても out の画像はできている
+        import sys
+        print(f"⚠ erume 用の9列の結果画像を書けなかった: {type(e).__name__}: {e}", file=sys.stderr)
+        return split_parts
+    return [p, *split_parts]
 
 
 def _to_tne(root, out_dir: Path, kind: str, body: dict[str, Any], written: list[Path]) -> None:
