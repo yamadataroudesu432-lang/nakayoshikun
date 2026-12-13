@@ -21,6 +21,7 @@ from tkinter import messagebox, ttk
 from stoppred import ptypes as P
 
 MAX_ROWS = 3000
+ON_TEXT = {True: "✓ オン", False: "✗ オフ"}       # オンとオフを見分けやすく（記号つき）
 STATE_TEXT = {"ok": "そろっている", "partial": "使える（足りないものあり）", "missing": "データ不足"}
 
 
@@ -58,6 +59,7 @@ class TypesWindow:
         self.w.title("予想タイプの一覧（管理用）")
         self.w.geometry("1280x720")
         self.enabled: dict[str, bool] = {}
+        self.state_of: dict[str, str] = {}              # タイプごとのデータの判定（ok/partial/missing）
         self.cat = P.load_catalog(self.root)
         top = ttk.Frame(self.w, padding=(8, 6))
         top.pack(fill="x")
@@ -71,15 +73,17 @@ class TypesWindow:
         self.nb.pack(fill="both", expand=True, padx=6, pady=(0, 6))
         self.t_types = self._tree("一覧", ("on", "id", "title", "period", "aim", "data", "stocks", "status",
                                          "state", "missing", "rate"),
-                                  ("オン", "番号", "予想タイプ", "期間", "狙う動き・考え方", "主に使うデータ", "浮かぶ銘柄の型",
+                                  ("オン／オフ", "番号", "予想タイプ", "期間", "狙う動き・考え方", "主に使うデータ", "浮かぶ銘柄の型",
                                    "実装・足りないデータ（表）", "データの判定", "いま足りないもの", "的中率（件数）"),
-                                  (44, 44, 210, 90, 230, 230, 260, 170, 120, 220, 110))
+                                  (78, 44, 210, 90, 230, 230, 260, 170, 120, 220, 110))
         self.t_types.bind("<Double-1>", self._toggle)
         bar = ttk.Frame(self.t_types.master.master)
         bar.pack(fill="x", side="bottom", before=self.t_types.master)
-        ttk.Button(bar, text="選んだタイプのオン／オフ", command=self._toggle).pack(side="left", padx=2, pady=3)
-        ttk.Button(bar, text="全部オン", command=lambda: self._all(True)).pack(side="left", padx=2)
-        ttk.Button(bar, text="保存（次の予想から効く）", command=self.save).pack(side="left", padx=2)
+        ttk.Button(bar, text="選んだタイプをオン", command=lambda: self._set_selected(True)).pack(side="left", padx=2, pady=3)
+        ttk.Button(bar, text="選んだタイプをオフ", command=lambda: self._set_selected(False)).pack(side="left", padx=2)
+        ttk.Button(bar, text="全部オン", command=lambda: self._all(True)).pack(side="left", padx=(12, 2))
+        ttk.Button(bar, text="全部オフ", command=lambda: self._all(False)).pack(side="left", padx=2)
+        ttk.Button(bar, text="保存（次の予想から効く）", command=lambda: self.save()).pack(side="left", padx=2)
         ttk.Button(bar, text="説明（予想タイプ一覧.md）", command=self._doc).pack(side="right", padx=2)
         self.t_genres = self._tree("データが増えればできる分析", ("id", "title", "data", "analysis", "stocks", "state", "missing"),
                                    ("番号", "ジャンル", "足すデータ", "できる分析", "浮かぶ銘柄の型・狙う動き", "いま", "足りないデータ"),
@@ -157,8 +161,9 @@ class TypesWindow:
         for x in self.cat["types"]:
             state, missing = P.readiness(probe, x)
             on = self.enabled.get(x.id, True)
-            self.t_types.insert("", "end", iid=x.id, tags=("off",) if not on else (("missing",) if state == "missing" else ()),
-                                values=("オン" if on else "オフ", x.id, x.title, x.get("period"),
+            self.state_of[x.id] = state
+            self.t_types.insert("", "end", iid=x.id, tags=self._tags(x.id),
+                                values=(ON_TEXT[on], x.id, x.title, x.get("period"),
                                         x.get("aim") or x.get("idea"), x.get("data"), x.get("stocks"),
                                         x.get("status") or x.get("missing"), STATE_TEXT[state], "・".join(missing),
                                         rate.get(x.id, "")))
@@ -204,22 +209,60 @@ class TypesWindow:
                                                        if total > MAX_ROWS else ""))
 
     # ------------------------------------------------------------------ 操作
+    def _tags(self, iid: str) -> tuple[str, ...]:
+        if not self.enabled.get(iid, True):
+            return ("off",)
+        return ("missing",) if self.state_of.get(iid) == "missing" else ()
+
+    def _show(self, iid: str) -> None:
+        vals = list(self.t_types.item(iid, "values"))
+        vals[0] = ON_TEXT[bool(self.enabled.get(iid, True))]
+        self.t_types.item(iid, values=vals, tags=self._tags(iid))
+
     def _toggle(self, _e=None) -> None:
-        for iid in self.t_types.selection():
-            self.enabled[iid] = not self.enabled.get(iid, True)
-            vals = list(self.t_types.item(iid, "values"))
-            vals[0] = "オン" if self.enabled[iid] else "オフ"
-            self.t_types.item(iid, values=vals, tags=() if self.enabled[iid] else ("off",))
-        self.note.configure(text="変えたら「保存」を押してください（次の予想から効く）。")
+        """ダブルクリック: そのタイプのオン／オフを入れ替える。"""
+        iid = self.t_types.identify_row(_e.y) if _e is not None else ""
+        sel = [iid] if iid else list(self.t_types.selection())
+        if not sel:
+            return
+        for i in sel:
+            self.enabled[i] = not self.enabled.get(i, True)
+            self._show(i)
+        self.save(f"{sel[0]} を{'オン' if self.enabled[sel[0]] else 'オフ'}にしました。" if len(sel) == 1 else "")
+
+    def _set_selected(self, on: bool) -> None:
+        sel = list(self.t_types.selection())
+        if not sel:
+            self.note.configure(text=f"{'オン' if on else 'オフ'}にするタイプを一覧で選んでください"
+                                     "（Ctrl・Shift を押しながらで複数。ダブルクリックでも切り替わります）。")
+            return
+        for i in sel:
+            self.enabled[i] = on
+            self._show(i)
+        self.save(f"{len(sel)} タイプを{'オン' if on else 'オフ'}にしました。")
 
     def _all(self, on: bool) -> None:
-        self.t_types.selection_set([iid for iid in self.t_types.get_children()
-                                    if self.enabled.get(iid, True) != on])
-        self._toggle()
+        kids = self.t_types.get_children()
+        changed = [i for i in kids if self.enabled.get(i, True) != on]
+        for i in kids:
+            self.enabled[i] = on
+            self._show(i)
+        self.t_types.selection_remove(*self.t_types.selection())
+        word = "オン" if on else "オフ"
+        self.save(f"{len(changed)} タイプを{word}にしました。" if changed else f"もう全部{word}でした。")
 
-    def save(self) -> None:
-        p = P.save_enabled(self.root, self.enabled)
-        self.note.configure(text=f"保存しました: {p.name}（オン {sum(self.enabled.values())} タイプ）")
+    def save(self, head: str = "") -> None:
+        try:
+            p = P.save_enabled(self.root, self.enabled)
+        except OSError as e:
+            self.note.configure(text=f"保存できませんでした: {e}（config フォルダに書けるか確かめてください）")
+            return
+        n_on = sum(1 for v in self.enabled.values() if v)
+        wait = sum(1 for k, v in self.enabled.items() if v and self.state_of.get(k) == "missing")
+        msg = f"{head}保存しました: {p.name}（オン {n_on} / {len(self.enabled)} タイプ。次の予想から効く）"
+        if wait:
+            msg += f"。オンのうち {wait} タイプはデータ不足なので、データがそろうまで飛ばします"
+        self.note.configure(text=msg)
 
     def _job(self, kind: str) -> None:
         if self.run_job:
