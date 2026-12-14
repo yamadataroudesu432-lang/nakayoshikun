@@ -63,7 +63,7 @@
 | `config/control.toml` | トリガー・オプションボタン・銘柄数・画像・ファクトチェック・モニター・つながり・T_N_E [tne]。画面保存は control.local.toml | 設定（TOML/CSV） | CONFIGURATION.md | 数字はコードでなくここで変える。*.local.toml が上に重なる | 実装済み |
 | `config/export.toml` | 予想データのダウンロードの既定。画面保存は export.local.toml | 設定（TOML/CSV） | CONFIGURATION.md | 数字はコードでなくここで変える。*.local.toml が上に重なる | 実装済み |
 | `config/features.toml` | 入力側（A）の閾値（照合ゲート・材料の時間帯など） | 設定（TOML/CSV） | CONFIGURATION.md | 数字はコードでなくここで変える。*.local.toml が上に重なる | 実装済み |
-| `config/gui.toml` | メイン画面の設定（image_dirs・allow_missing・zoom・live_button など）。画面保存は gui.local.toml | 設定（TOML/CSV） | CONFIGURATION.md | 数字はコードでなくここで変える。*.local.toml が上に重なる | 実装済み |
+| `config/gui.toml` | メイン画面の設定（image_dirs・allow_missing・zoom・live_button・scrollbar など）。画面保存は gui.local.toml | 設定（TOML/CSV） | CONFIGURATION.md | 数字はコードでなくここで変える。*.local.toml が上に重なる | 実装済み |
 | `config/holidays.csv` | 東証の休場日（平日分）。calendar コマンドが作る。手で臨時休場を足してよい | 設定（TOML/CSV） | CONFIGURATION.md | 数字はコードでなくここで変える。*.local.toml が上に重なる | 実装済み |
 | `config/marks.toml` | オリジナルの的中記号の既定。画面保存は marks.local.toml | 設定（TOML/CSV） | CONFIGURATION.md | 数字はコードでなくここで変える。*.local.toml が上に重なる | 実装済み |
 | `config/material_keywords.toml` | 材料のキーワード辞書 | 設定（TOML/CSV） | CONFIGURATION.md | 数字はコードでなくここで変える。*.local.toml が上に重なる | 実装済み |
@@ -184,6 +184,7 @@
 | `stoppred/gui/state.py` | メイン画面に出す中身を集める（tkinter を使わない）。 | 1074 行 | 内部: collect・control・core.calendar・core.datefmt・core.discover・core.readiness・export・imaging… | 画面を変えたら SCREEN_REFERENCE.md・USER_MANUAL.md・docs/guide/index.html も直す。tests/test_gui.py は画面（DISPLAY）が無いと一部 skip | 実装済み |
 | `stoppred/gui/stats.py` | 期間別の成績（直近1週間・1カ月・1年）。メイン画面の上の帯と、カレンダーの HTML が使う。 | 173 行 | 標準ライブラリのみ | 画面を変えたら SCREEN_REFERENCE.md・USER_MANUAL.md・docs/guide/index.html も直す。tests/test_gui.py は画面（DISPLAY）が無いと一部 skip | 実装済み |
 | `stoppred/gui/types_window.py` | 「予想タイプの一覧」ウィンドウ（管理側が見る画面。tkinter）。 | 293 行 | 内部: stoppred・ptypes.report<br>外部: tkinter | 画面を変えたら SCREEN_REFERENCE.md・USER_MANUAL.md・docs/guide/index.html も直す。tests/test_gui.py は画面（DISPLAY）が無いと一部 skip | 実装済み |
+| `stoppred/gui/vscroll.py` | メイン画面の右の縦スクロールバー（画面に収まらないときだけ出す。中身を Canvas の上の枠に置き、要る高さを計り直すのは窓の大きさ・倍率・表示の切り替えのときだけ）。 | 約 120 行 | 外部: tkinter | tkinter はメインのスレッドからだけ触る（KI-18）。要る高さは gui/app.py の _need_height が決める | 実装済み |
 | `stoppred/gui/zoom.py` | 画面の表示倍率（メイン画面の「−」「100%」「＋」、Ctrl+＋ / Ctrl+− / Ctrl+0）。 | 211 行 | 外部: tkinter | モジュールの先頭で tkinter を import する（tests/test_zoom.py は tkinter の無い Python では飛ばす。2026-12-13 に KI-01 を直した） | 実装済み |
 | `stoppred/imaging.py` | 提供スペースの画像を PNG に書き出す（上昇・下落をまとめて1枚／別々の2枚／上昇だけ／下落だけ）。 | 624 行 | 内部: control・fonts・gui・sheet・tne<br>外部: PIL | 変えたら関係する資料（PROJECT_RULES.md の対応表）を確認する | 実装済み |
 | `stoppred/links.py` | 抽出ロイド君・erume とのつながり（いま動いていて、つながっているか・in と out のどちら向きか）。 | 474 行 | 内部: stoppred・collect・control・gui.state・tools.launcher・writers | 変えたら関係する資料（PROJECT_RULES.md の対応表）を確認する | 実装済み |

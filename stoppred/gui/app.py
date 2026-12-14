@@ -429,11 +429,17 @@ class App:
         self.links_detail = False
 
         self._menu()
+        self._statusbar()                                # 先に下へ置く（窓が小さくても消えないように）
+        # 右の縦スクロールバー: 窓が低い・倍率を上げたときだけ出て、画面の下まで見られる（gui/vscroll.py）
+        from stoppred.gui.vscroll import VScroll
+        self.scroller = VScroll(self.tk, need=self._need_height, enabled=bool(self.cfg.get("scrollbar", True)),
+                                on_scroll=Tooltip.hide_all)
+        self.scroller.outer.pack(fill="both", expand=True)
+        self.ui = self.scroller.content                  # 見出し・ツールバー・本体はこの枠の上に置く
         self._header()
         self._toolbar()
         self._stats_bar()
-        self._statusbar()                                # 先に下へ置く（窓が小さくても消えないように）
-        body = ttk.Panedwindow(self.tk, orient="horizontal")
+        body = ttk.Panedwindow(self.ui, orient="horizontal")
         body.pack(fill="both", expand=True, padx=8, pady=(0, 4))
         self.body = body
         self._apply_stats_visible()
@@ -441,8 +447,9 @@ class App:
         self._right(body)
         # 右の縦のボタンで「メイン画面」⇔「実行中ログ」を切り替える（gui/livelog.py）
         from stoppred.gui.livelog import LiveLog
-        self.live = LiveLog(self.tk, body=body, root_dir=root_dir, fonts=self.fonts, scale=self.scale, tip=self.tip,
+        self.live = LiveLog(self.ui, body=body, root_dir=root_dir, fonts=self.fonts, scale=self.scale, tip=self.tip,
                             show_button=bool(self.cfg.get("live_button", True)))
+        self.live.on_switch = self.scroller.refresh
 
         self.zoom.set(clamp(self.cfg.get("zoom", 100)), save=False)   # 前に選んだ倍率（部品ができてから掛ける）
         for seq, d in (("<Control-plus>", 1), ("<Control-equal>", 1), ("<Control-KP_Add>", 1),
@@ -531,6 +538,9 @@ class App:
             from stoppred.gui.zoom import MAX, MIN
             self.zoom_minus.state(["disabled"] if pct <= MIN else ["!disabled"])
             self.zoom_plus.state(["disabled"] if pct >= MAX else ["!disabled"])
+        if hasattr(self, "scroller"):
+            self.scroller.refresh()
+            self.tk.after(80, self._fit_top)              # 倍率を上げて操作ボタンが仕切りの下に隠れたら仕切りを下げる
 
     def _zoom_box(self, parent: tk.Misc) -> None:
         """「−」「100%」「＋」。真ん中の % を押すと 100% に戻る。"""
@@ -630,6 +640,9 @@ class App:
         self.live_btn_var = tk.BooleanVar(value=bool(self.cfg.get("live_button", True)))
         v.add_checkbutton(label="右に「実行中ログ」の切り替えボタンを出す", variable=self.live_btn_var,
                           command=self._live_button_toggled)
+        self.scroll_var = tk.BooleanVar(value=bool(self.cfg.get("scrollbar", True)))
+        v.add_checkbutton(label="画面に収まらないときは右にスクロールバーを出す", variable=self.scroll_var,
+                          command=self._scrollbar_toggled)
         v.add_separator()
         v.add_command(label="拡大（＋10%）", accelerator="Ctrl+＋", command=lambda: self.zoom.step(1))
         v.add_command(label="縮小（−10%）", accelerator="Ctrl+−", command=lambda: self.zoom.step(-1))
@@ -646,7 +659,7 @@ class App:
         self.tk.configure(menu=m)
 
     def _header(self) -> None:
-        hd = tk.Frame(self.tk, bg=NAVY, padx=14, pady=8)
+        hd = tk.Frame(self.ui, bg=NAVY, padx=14, pady=8)
         hd.pack(fill="x")
         tk.Label(hd, text="仲良し君", bg=NAVY, fg="white", font=self.fonts["title"]).pack(side="left")
         tk.Label(hd, text="　翌営業日のストップ高・ストップ安予想　メイン画面", bg=NAVY, fg="#DDE3EE",
@@ -668,7 +681,7 @@ class App:
             self.links_box.pack(side="right", padx=(0, 18))
 
     def _toolbar(self) -> None:
-        tb = ttk.Frame(self.tk, padding=(10, 8, 10, 6))
+        tb = ttk.Frame(self.ui, padding=(10, 8, 10, 6))
         tb.pack(fill="x")
         self.tip(ttk.Label(tb, text="日付", font=self.fonts["bold"]), "nav.date").pack(side="left")
         self.tip(ttk.Button(tb, text="◀", width=3, command=lambda: self.move(-1)), "nav.prev").pack(side="left", padx=(6, 0))
@@ -695,6 +708,7 @@ class App:
     def _left(self, body: ttk.Panedwindow) -> None:
         lf = ttk.Labelframe(body, text="日付の一覧", padding=4)
         body.add(lf, weight=0)
+        self._lf = lf
         cols = ("date", "raw", "pred", "judge")
         tv = ttk.Treeview(lf, columns=cols, show="headings", selectmode="browse", height=20)
         for c, t, wdt in (("date", "日付", 120), ("raw", "入力", 44), ("pred", "予想", 44), ("judge", "答合せ", 52)):
@@ -724,6 +738,7 @@ class App:
     def _right(self, body: ttk.Panedwindow) -> None:
         rf = ttk.Frame(body)
         body.add(rf, weight=1)
+        self._rf = rf
         cards = ttk.Frame(rf)
         cards.pack(fill="x", pady=(0, 6))
         self.card_raw = Card(cards, "入力データ（data/raw/日付/）", self.fonts)
@@ -743,6 +758,7 @@ class App:
         top, bottom = ttk.Frame(self.vpane), ttk.Frame(self.vpane)
         self.vpane.add(top, weight=0)
         self.vpane.add(bottom, weight=1)
+        self._top = top
         self._ops(top)
         self._tabs(bottom)
 
@@ -1393,6 +1409,40 @@ class App:
         except (OSError, tk.TclError):
             pass
 
+    def _need_height(self) -> int:
+        """画面の下まで見せるのに要る高さ（これより窓が低いと右にスクロールバーを出す）。
+        表・下の欄のタブ・日付の一覧は縮められる（それぞれにスクロールがある）ので、決まった分だけ見込む。"""
+        if self.live.showing:                            # 実行中ログは窓に合わせる（文字欄が自分でスクロールする）
+            return 0
+        z = self.zoom.pct / 100
+        tabs_min = int(200 * z * self.scale)             # 下の欄（タブ）に最低これだけ残す
+        list_min = int(140 * z * self.scale)             # 日付の一覧に最低これだけ残す
+        right = (self._rf.winfo_reqheight() - self.vpane.winfo_reqheight()
+                 + self._top.winfo_reqheight() + int(8 * self.scale) + tabs_min)
+        left = self._lf.winfo_reqheight() - self.tree.winfo_reqheight() + list_min
+        side = self.live.side.winfo_reqheight() if self.live.side.winfo_ismapped() else 0
+        fixed = self.ui.winfo_reqheight() - max(self.body.winfo_reqheight(), side)
+        return fixed + max(right, left, side) + 4
+
+    def _fit_top(self) -> None:
+        """操作ボタンの欄が仕切りより高くて下が隠れているときだけ、仕切りを下げて全部見せる。
+        下の欄はスクロールバーで見に行けるので、ボタンを隠すより下げる方を選ぶ。"""
+        try:
+            need = self._top.winfo_reqheight()
+            if self.vpane.sashpos(0) < need:
+                self.vpane.sashpos(0, need)
+                self.scroller.refresh()
+        except (tk.TclError, AttributeError):
+            pass
+
+    def _scrollbar_toggled(self) -> None:
+        on = bool(self.scroll_var.get())
+        try:
+            T.save_local(self.root_dir, scrollbar=on)
+        except OSError as e:
+            messagebox.showwarning("仲良し君", f"設定を保存できませんでした（今回だけ切り替えます）:\n{e}", parent=self.tk)
+        self.scroller.set_enabled(on)
+
     def _restore_layout(self, tries: int = 0) -> None:
         if not self.cfg.get("remember_layout", True):
             return
@@ -1400,6 +1450,7 @@ class App:
             self.tk.after(100, lambda: self._restore_layout(tries + 1))
             return
         self.dock.restore(self.cfg)
+        self._fit_top()
 
     def _dropped(self, res: Any) -> None:
         """ドラッグ＆ドロップで入れ終わった。表示を数え直し、設定が入なら SQLite にもしまう。"""
@@ -1454,7 +1505,7 @@ class App:
     # ---- 期間別の成績（上の帯）-------------------------------------------
     def _stats_bar(self) -> None:
         """直近1週間・1カ月・1年の 件数・利益%・的中記号の割合（stats.py）。records.csv が変わったときだけ数え直す。"""
-        self.stats_frame = ttk.Frame(self.tk, padding=(10, 0, 10, 6))
+        self.stats_frame = ttk.Frame(self.ui, padding=(10, 0, 10, 6))
         self.stats_boxes = ttk.Frame(self.stats_frame)
         self.stats_boxes.pack(side="left")
         self.stats_note = ttk.Label(self.stats_frame, text="", foreground=DIM_FG)
@@ -1489,6 +1540,8 @@ class App:
             self._update_stats()
         else:
             self.stats_frame.pack_forget()
+        if hasattr(self, "scroller"):
+            self.scroller.refresh()
 
     def _stats_toggled(self) -> None:
         try:
@@ -1611,6 +1664,7 @@ class App:
         self._fill_auto()
         self._update_stats()
         self._update_readiness()
+        self.scroller.refresh()                          # 中身の高さが変わったかもしれない（計り直しは軽い）
 
     # ---- データの集まり具合 ----------------------------------------------
     def _update_readiness(self) -> None:
@@ -1647,6 +1701,7 @@ class App:
 
     def _show_readiness(self, r: Any, msg: str = "") -> None:
         self.ready_now = r
+        self.scroller.refresh()                          # 足りないものの要約で帯の高さが変わることがある
         if r is None:
             self._draw_meter(0, DIM_FG)
             self.lv_main.configure(text=msg or "－", fg=DIM_FG)

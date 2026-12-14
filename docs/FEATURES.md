@@ -98,6 +98,7 @@
 | 下の欄の大きさ・タブの切り離し・配置を次回も | 実装済み | gui/dock.py | 自動テスト |
 | 表示倍率（50〜200%） | 実装済み | gui/zoom.py | 自動テスト（Tk 8.6・9.0 とも PASS。2026-12-13 に KI-02 を直した。U-06） |
 | 実行中ログの画面（時刻つきの日本語。logs/実行中ログ.log、1 MB×3） | 実装済み | gui/livelog.py（右の縦のボタン・F9・表示メニュー。gui.toml `live_button`） | R-34（ログに書かれたこと）・自動テスト |
+| 画面に収まらないときの縦スクロールバー | 実装済み | gui/vscroll.py（gui.toml `scrollbar`、表示メニュー） | 自動テスト（xvfb、test_gui の test_main_window_vertical_scrollbar）。Windows 実機は未確認 |
 | 設定ウィンドウ（9タブ。「保存先（T_N_E）」を含む） | 実装済み | gui/settings.py | 自動テスト |
 
 ## 7. 廃止・使わないもの
