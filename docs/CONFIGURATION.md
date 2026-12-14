@@ -110,7 +110,7 @@
 
 ### config/gui.toml
 
-image_dirs=[]・allow_missing=true・show_stats=true・tab_detach=true・remember_layout=true・drop_enabled=true・drop_store=false・zoom=100・live_button=true（右に「実行中ログ」の切り替えボタンを出す。表示メニューで変えると gui.local.toml）
+image_dirs=[]・allow_missing=true・show_stats=true・tab_detach=true・remember_layout=true・drop_enabled=true・drop_store=false・zoom=100・live_button=true（右に「実行中ログ」の切り替えボタンを出す。表示メニューで変えると gui.local.toml）・scrollbar=true（画面に収まらないときだけ右に縦スクロールバーを出す。表示メニューで変えると gui.local.toml）
 
 ### config/store.toml `[store]`
 

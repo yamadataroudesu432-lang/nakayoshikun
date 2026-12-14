@@ -81,6 +81,7 @@ class LiveLog:
         self.root_dir = Path(root_dir)
         self.fonts = fonts
         self.showing = False
+        self.on_switch: Callable[[], Any] | None = None   # メイン画面⇔実行中ログを切り替えたあとに呼ぶ（スクロールの計り直し）
         self.running = False
         self.unread = 0
         self.tr = Translator()
@@ -153,6 +154,8 @@ class LiveLog:
             self.page.pack_forget()
             self.body.pack(**self.body_pack)
         self._paint()
+        if self.on_switch:
+            self.on_switch()
 
     def toggle(self) -> None:
         self.show(not self.showing)
