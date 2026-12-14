@@ -98,6 +98,16 @@
 - 記録の無い watch は `out/monitor/watch.json` の PID を、コマンドラインに stoppred と watch があるときだけ相手にする。
 - gui は、どこから開いても（main.bat・デスクトップの「仲良し君」・start_all・main.sh）自分で `logs/run/gui.lock` を持ち、`logs/run/gui.json` を書く（一括起動が親の PID で書いた記録はそのまま使う。Windows の .venv の python は本物の Python を子として起動するため）。2つ目は開かず `out/monitor/raise_gui.request` で開いている方を前に出す。閉じたら自分の記録を消す（2026-12-13、KI-15）。
 
+## 9b. 3アプリの見守りモニター（2026-12-14、appwatch.py・gui/monitor_window.py）
+
+- 相手のアプリは**読むだけ**。抽出ロイド君は `<抽出ロイド君>/run/server.json`（本体が書く PID・ポート）があり PID が生きていれば、`127.0.0.1:<ポート>` に GET `/api/jobs/active`・`/api/status/<ジョブ>?log_offset=<読んだ数>`（待機中は 10 秒に1回 `/api/jobs`）。プロキシを通さず 1 秒で諦める。erume は `<erume>/logs/daily/` の一番新しい `<日付>_<種類>.log`（18 時間以内）の終わり 16KB。仲良し君は `out/monitor/<gui|watch|cli>.json` と PID。相手のフォルダは `links.resolve_peers`（[links]・T_N_E・隣のフォルダ）。
+- 状態: off 止まっている／idle 待機中／work 作業中／run もうすぐ終わる（8 割を超えた、か、半分を過ぎて残り 30 秒未満）／panic あわてている（実行中に失敗した手順・新しい warn/error のログ・失敗数が増えた・止めている最中・`stall_sec` 秒進まない・erume のログが `stall_sec`×3 秒止まった）／error エラー（`error_hold_sec` 秒出し続ける）／done 終わった（終わってから 2 分）。
+- 残り時間: 抽出ロイド君は本体の eta（一括抽出で段が残っている間は出さない）。仲良し君は「経過 ÷ 済んだ手順 × 残りの手順」。erume は3手順の何番目か（残り時間は出さない）。
+- erume の終わり: 「毎日の配信: 終了…（終了コード N）」。休場日（💤）・営業日の判定の失敗（✗ 営業日を判定できません）は終了の行が無いので、その行で終わりとみなす（それぞれ 3・1）。0・3・5 は成功、1・4・6 ほかはエラー。
+- 設定の表示: 抽出ロイド君は settings.json の決まった項目だけ（鍵・パスワード・クッキーは出さない）。erume は config/config.json の schedule だけ。仲良し君は control.toml・watch.toml。15 秒に1回まで読む。
+- 軽さ: 図形は開いたときに1回作り、こまごとに座標と色だけ変える（既定 8 こま／秒、4〜15）。読むのは別スレッドで `poll_sec`（既定 2 秒、1〜30）ごと、変わったファイルだけ。窓が最小化・隠れている間はどちらも止まる。見守りモニターは何も書かない（設定を変えたときの control.local.toml だけ）。
+- デモ: 96 秒で一回りする模擬データ（抽出ロイド君が集める → 仲良し君が予想 → erume が配信してエラー）。7つの状態が全部出る。
+
 ## 10. 実装されていない・仕様が決まっていないもの
 
 - Web 画面・HTTP API・ユーザー認証は無い（作る予定の記録も無い）。

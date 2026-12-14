@@ -19,6 +19,7 @@ Windows では `.venv\Scripts\python -m stoppred …`。
 | `tne` | `status\|show\|setup\|set\|root` `[場所]` `--path` | T_N_E の場所と使っているかを見る／フォルダを作る（足りない分だけ、既存は消さない・上書きしない）／場所を変える（`""` で既定） | setup: T_N_E/ の中のフォルダ。root: config/control.local.toml |
 | `extractor` | `show\|find\|inspect\|on\|off\|auto-on\|auto-off\|set\|run` `--mode` `--date` `--no-collect` `--path` `--deep` `--time-limit` `--all` `--save` `--days` `--json` | 抽出ロイド君を探す・調べる・設定・抽出 | config/collect.local.toml |
 | `links` | `--json` | つながりを1回調べる | なし |
+| `appmonitor` | `--demo` `--once` `--json` | 3アプリの見守りモニターを開く（2つ目は開かない）。`--once`／`--json` は画面を開かず1回だけ読んで出す | なし（設定を変えたときだけ config/control.local.toml） |
 | `calendar` | `--years` `--refresh` `--check` `--source auto\|cao\|rules` `--quiet` | 休場日カレンダー | config/holidays.csv |
 | `setup` | `--extractor-out` `--no-schedule` `--unschedule` `--test` `--dry-run` `--no-open` | 初回の準備 | 多数（out/setup.log・タスク・ショートカット） |
 | `gui` | `--date` | メイン画面 | out/gui.log など |
@@ -121,5 +122,6 @@ Windows では `.venv\Scripts\python -m stoppred …`。
 - PC の中を探すのはボタン・`extractor find` のときだけ。
 - 日付フォルダの探索（core/dayfolders.py）はフォルダの一覧だけを見て、日付と読めたフォルダの中には潜らない。中身を読むのは D・T の2つだけ。コピーは大きさと更新時刻が同じなら飛ばす（md5 を毎回取らない）。
 - T_N_E への写しは同じドライブならハードリンク（`os.link`）でディスクを増やさない。
+- 見守りモニター（appwatch.py・gui/monitor_window.py）は図形を開いたときに1回だけ作り、こまごとに座標と色だけ変える（既定 8 こま／秒）。相手の様子は別スレッドで 2 秒ごと、大きさ・更新時刻が変わったファイルだけ読む（プロセス一覧は取らず、PID を1つずつ聞くだけ）。窓が隠れている間は止まる。
 - 実行中ログの画面は起動時に1つ作るだけ。行は最大 3,000 行、ファイルは1行ずつ追記し、大きさは覚えた数で比べる（毎回 stat しない）。
 - 画像は自動では書かない（`[image] auto = false`）。ローカルAI は既定オフで、使っても問い合わせは方向ごとに1回、終わればモデルを降ろす（`keep_alive = "0"`）。

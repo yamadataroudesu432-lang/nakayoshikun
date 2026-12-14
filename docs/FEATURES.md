@@ -100,6 +100,7 @@
 | 実行中ログの画面（時刻つきの日本語。logs/実行中ログ.log、1 MB×3） | 実装済み | gui/livelog.py（右の縦のボタン・F9・表示メニュー。gui.toml `live_button`） | R-34（ログに書かれたこと）・自動テスト |
 | 画面に収まらないときの縦スクロールバー | 実装済み | gui/vscroll.py（gui.toml `scrollbar`、表示メニュー） | 自動テスト（xvfb、test_gui の test_main_window_vertical_scrollbar）。Windows 実機は未確認 |
 | 設定ウィンドウ（9タブ。「保存先（T_N_E）」を含む） | 実装済み | gui/settings.py | 自動テスト |
+| 3アプリの見守りモニター（抽出ロイド君・仲良し君・erume をロボットのアニメで見る。進み具合・残り時間・エラーの吹き出し・各アプリの今の設定・デモ） | 実装済み（2026-12-14） | appwatch.py・gui/monitor_window.py（表示メニュー・monitor.bat・`appmonitor`。control.toml `[appmonitor]`） | 自動テスト（test_appmonitor 20件）・本物の抽出ロイド君（release 20261213_2100 を Linux で起動）と erume の daily.mjs のログで確認（TEST-MON）。Windows 実機は未確認 |
 
 ## 7. 廃止・使わないもの
 

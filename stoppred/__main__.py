@@ -140,6 +140,14 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true", help="JSON で出す")
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
+    p = sub.add_parser("appmonitor", help="3アプリ（抽出ロイド君・仲良し君・erume）の見守りモニターを開く（ロボットのアニメで進み具合・"
+                                          "残り時間・エラー・今の設定を見る）。--once/--json は1回だけ読んで文字で出す")
+    p.add_argument("--demo", action="store_true", help="模擬データ（デモ）で動かす。ほかのアプリが無くても全部の状態が順に出る")
+    p.add_argument("--once", action="store_true", help="画面を開かず、1回だけ様子を読んで出す")
+    p.add_argument("--json", action="store_true", help="画面を開かず、1回だけ様子を読んで JSON で出す")
+    p.add_argument("--demo-t", dest="demo_t", type=float, default=30, help=argparse.SUPPRESS)
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+
     p = sub.add_parser("tne", help="T_N_E（3つのツールの受け渡しフォルダ）: status（show）=場所と使っているか／"
                                    "setup（set）=フォルダを作る（足りない分だけ）／root=場所を変える（空で既定のデスクトップ/T_N_E）")
     p.add_argument("action", choices=["status", "show", "setup", "set", "root"], nargs="?", default="status")
@@ -525,6 +533,11 @@ def cmd_links(args) -> int:
     return cli(args, _root(args))
 
 
+def cmd_appmonitor(args) -> int:
+    from stoppred.appwatch import cli
+    return cli(args, _root(args))
+
+
 def cmd_tne(args) -> int:
     from stoppred import tne as T
     root = _root(args)
@@ -855,7 +868,8 @@ COMMANDS = {"predict": cmd_predict, "readiness": cmd_readiness, "daycheck": cmd_
             "calendar-html": cmd_calendar_html, "stop": cmd_stop,
             "cleanup": cmd_cleanup, "urls": cmd_urls, "factcheck": cmd_factcheck,
             "image": cmd_image, "fonts": cmd_fonts, "scout": cmd_scout, "ai": cmd_ai,
-            "types": cmd_types, "links": cmd_links, "tne": cmd_tne}
+            "types": cmd_types, "links": cmd_links, "tne": cmd_tne,
+            "appmonitor": cmd_appmonitor}
 
 
 def _utf8_stdio() -> None:
