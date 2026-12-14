@@ -1,6 +1,6 @@
 # 全ファイルの役割一覧（FILE_REFERENCE）
 
-基準: main `91c86e6`（PR #66 まで）。Git に入っている **316 ファイルすべて**（`git ls-files`）を載せる。今回追加した docs/ の資料は最後の表。
+基準: main `e77252d`（PR #73 まで。2026-12-14 に、表に無かった3ファイルを足した）。Git に入っている **350 ファイルすべて**（`git ls-files`）を載せる。今回追加した docs/ の資料は最後の表。
 
 - 「役割」は、Python ファイルはモジュールの説明文（docstring）の1行目、それ以外は中身を読んで書いた。
 - 「関係・依存」は Python ファイルの import から機械的に取り出した（内部＝stoppred の中、外部＝pandas などの外部ライブラリと tkinter）。
@@ -249,6 +249,7 @@
 | `docs/guide/index.html` | 操作ガイド（非技術者向け HTML） | <section data-title> を足すと目次も増える | メイン画面 ヘルプ→操作ガイド・tests/test_guide.py | 機能を足したら章を1つ足す | 既存資料 |
 | `docs/manual/index.html` | 開発者向け取扱説明書（HTML、1ファイル） | 概要・ガイド・リファレンス・仕様・サポート | README と合わせる決まり | README を変えたら一緒に直す | 既存資料 |
 | `docs/データ棚卸し_2026-12-08.md` | 入力データの棚卸し（実ファイルの時刻・列） | — | config/sources.toml・layouts | 最後の章が最新 | 既存資料 |
+| `docs/HANDOFF_A.md` | 入力側（A）から判定・出力側（B）への引き継ぎメモ（2026-12-08 時点の履歴資料） | B が呼ぶ関数（`stoppred.features` の `build`・`load_labels`）と契約の版 | stoppred/contracts.py・stoppred/features | 履歴資料。今の使い方は README.md を見る | 既存資料 |
 | `docs/トリガーとオプション機能.md` | トリガー・オプション・画像の列・ファクトチェック・状況モニターの仕様 | — | config/control.toml・stoppred/control.py・monitor.py |  | 既存資料 |
 | `docs/予想タイプ一覧.md` | 予想タイプ（短期1〜16・L1〜L11・G1〜G11）の説明 | — | config/predict_types.toml・stoppred/ptypes/ |  | 既存資料 |
 | `docs/提供スペース画像の仕様.md` | 提供スペース画像の寸法・フォント・色の仕様 | — | stoppred/imaging.py・config/control.toml [image]/[image_style] |  | 既存資料 |
@@ -284,6 +285,7 @@
 | `tests/test_intake_dock_codes.py` | ドラッグ＆ドロップで入れる（core/intake.py）・下の欄の配置（gui/dock.py）・エラーコードの一覧（errorcodes.py）。 | 142 行 | 内部: stoppred・__main__・core・gui・gui.dock<br>外部: pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_jp_calendar.py` | 休場日カレンダーを Python で作る（core/jp_calendar.py・python -m stoppred calendar）。 | 193 行 | 内部: __main__・core.calendar・core.jp_calendar<br>外部: pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_jpx_json.py` | JPX株価_<コード>.json（12/09 から raw に入る1銘柄1ファイル）を jpxquote の表にまとめる。 | 64 行 | 内部: core.discover・loaders.jpx_json<br>外部: pandas | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
+| `tests/test_jpxquote_split.py` | 抽出ロイド君の「分割保存」で届く jpxquote（抽出roid君1号_jpxquote_分割01_<日時>.xlsx …＋最後の残り）。 | 101 行 | 内部: core.diagnose・core.discover・（tests の）test_quote_substitute<br>外部: pandas | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_judge.py` | 答え合わせ（B）。設計書 3.6・工程5。 | 109 行 | 内部: stoppred・core.price_limit・evaluate.judge・strategies.registry<br>外部: pandas・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_launcher.py` | 一括起動・一括終了（stoppred/tools/launcher.py）と「閉じて」の頼み（control.quit_*）。 | 106 行 | 内部: stoppred・tools・watch<br>外部: pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_layout.py` | 工程2: レイアウト検証（設計書 14章）。崩れた見本で必ず止まること。 | 104 行 | 内部: contracts・core.discover・core.io_utils・core.layout<br>外部: pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
@@ -295,6 +297,7 @@
 | `tests/test_pick_counts.py` | 予想する銘柄数（上昇・下落それぞれ 0〜10。config/control.toml の [count]、設定 → 銘柄数）。 | 154 行 | 内部: stoppred・core.datefmt・strategies.base・strategies.registry<br>外部: PIL・pandas・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_price_limit.py` | 制限値幅（設計書 3.1、E03・E04）。全段・床打ち・マスター優先。 | 63 行 | 内部: core.price_limit<br>外部: pandas・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_ptypes.py` | 予想タイプの一覧・全部流す・答え合わせ（stoppred/ptypes）。 | 340 行 | 内部: stoppred・__main__・api・core.calendar・features・gui・gui.types_window・ptypes…<br>外部: pandas・pytest・tkinter | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
+| `tests/test_quote_substitute.py` | 当日の4本値が無いとき、手元の別のデータ（途中までの JPX株価・JPX株価の日足・JPXクオート）で代わりを作る | 161 行 | 内部: contracts・core.calendar・core.discover・core.readiness・features・gui・loaders・loaders.substitute<br>外部: pandas・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_readiness.py` | データの集まり具合・信用度（core/readiness.py）と、足りなくても代用して予想する（predict --allow-missing）。 | 197 行 | 内部: stoppred・__main__・core.calendar・core.discover・core.readiness・tools.measure_confidence<br>外部: pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_real_1207.py` | 12/07 の実データ（抽出roid君1号の 2026-12-07 フォルダ）で入力側を確かめる。 | 141 行 | 内部: contracts・core.discover・core.io_utils・core.price_limit・features・loaders・strategies.registry<br>外部: pandas・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_reference.py` | 銘柄参照表と33業種の書き方（実データで見つけた日報の業種ずれ・jpxquote の略し方）。 | 27 行 | 内部: core.reference<br>外部: pandas | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
