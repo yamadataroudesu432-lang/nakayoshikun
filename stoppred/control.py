@@ -49,7 +49,8 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     "count": {"up": 10, "down": 10},
     # T_N_E フォルダ（ツールどうしの受け渡し。stoppred/tne.py）。root が空なら デスクトップ/T_N_E
     # 当日の4本値（JPX株価の現在値・jpx 日報）が無いとき、JPX株価の日足・JPXクオートなどから代わりを作る（loaders/substitute.py）
-    "substitute": {"quote_today": True},
+    # 取り込んだファイルの中身を自動で調べ、足りない入力の代わりに使う（core/autosub.py）。auto_types は予想タイプの判定にも使う
+    "substitute": {"quote_today": True, "auto_files": True, "auto_types": True, "auto_keep": 0.9, "max_mb": 50},
     "tne": {"enabled": True, "root": "", "read_raw": True, "read_in": True, "save_types": True, "save_images": True,
             "auto_images": True},
 }

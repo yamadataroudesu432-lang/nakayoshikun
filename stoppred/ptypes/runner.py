@@ -351,7 +351,9 @@ def run_types(target_date: date | str, *, root: str | Path, raw_dir: str | Path 
         res.trade_date = str(trade_date)
         ctx = Context(root, t, str(trade_date), f, tables, cat["run"], con, raw, out_day, cal)
         counts = {"features": len(f), **{k: len(v) for k, v in tables.items()}}
-        probe = P.DataProbe(root, target=t.isoformat(), tables=counts, con=con)
+        sub = _substitute_view(root, raw, out_day)
+        probe = P.DataProbe(root, target=t.isoformat(), tables=counts, con=con,
+                            content=sub["content"], substituted=sub["tables"])
 
         want = [x for x in items if on.get(x.id, True)]
         long_due = [x for x in want if x.group == "long" and (force or not _already_ran(con, t, x.id))]
@@ -408,11 +410,17 @@ def run_types(target_date: date | str, *, root: str | Path, raw_dir: str | Path 
             notes = ctx.take_notes()
             if state == "partial":
                 notes.append("任意のデータが足りない: " + "・".join(missing))
+            via = P.used_substitute(P.check_needs(probe, item)) if sub["on"] else []
+            if via:
+                notes.append("代用したデータで出せた: " + "・".join(via))
+                row["substitute"] = via
             row.update(status="ok", n=len(picks), note="・".join(notes))
             _save_picks(con, t, item, picks)
             _record_run(con, t, item.id, "ok", len(picks), row["note"])
             res.used[item.id] = _used_rows(ctx, item, picks)
         _update_also(con, t)
+        if sub["on"]:
+            _record_type_substitutes(res, cat, probe, out_day, out_root or root / "out", write)
         for row in res.rows:
             row["picks"] = _picks_of(con, t, row["id"])
         res.settled = settle(con, hit_rules(cat), flat_band=float(cat["run"]["flat_band"]))
@@ -421,6 +429,73 @@ def run_types(target_date: date | str, *, root: str | Path, raw_dir: str | Path 
         res.written = write_outputs(root, res, out_day, out_root)
         res.written += _write_tne(root, res)
     return res
+
+
+# ---------------------------------------------------------------------------
+# 代用したデータで、新しく出せた予想タイプ・新しく作れそうなタイプ（2026-12-14。core/autosub.py）
+# ---------------------------------------------------------------------------
+def _substitute_view(root: Path, raw: Path, out_day: Path) -> dict[str, Any]:
+    """{"on": 設定, "content": 名前が入力に当たらないファイルの見出し, "tables": その日に代用で読んだ表}。
+    見出しは入力フォルダの .autosub.json にあれば読まない。無いファイルだけ先頭の数行を見る。"""
+    from stoppred.core import autosub
+    cfg = autosub.settings(root)
+    view: dict[str, Any] = {"on": cfg["auto_types"], "content": {}, "tables": set()}
+    if not cfg["auto_types"]:
+        return view
+    from stoppred.loaders import TABLE_OF
+    for x in autosub.read_day(out_day).get("inputs") or []:
+        key = TABLE_OF.get(str(x.get("logical", "")))
+        if key:
+            view["tables"].add(key)
+    if raw is None or not Path(raw).is_dir():
+        return view
+    try:
+        from stoppred.core.discover import _match, load_sources
+        sources, scfg = load_sources(root / "config" / "sources.toml")
+        pats = [p for s in sources.values() for p in s.patterns] + list((scfg.get("ignore") or {}).get("patterns", []))
+        files = [p for p in Path(raw).iterdir()
+                 if p.is_file() and not p.name.startswith(".") and p.suffix.lower() in autosub.SUFFIXES
+                 and not any(_match(p.name, x) for x in pats)]
+        view["content"] = autosub.scan(raw, files, max_mb=cfg["max_mb"])
+    except Exception:  # noqa: BLE001  調べられなくても、今までどおりファイル名だけで判定する
+        view["content"] = autosub.cached(raw)
+    return view
+
+
+def _record_type_substitutes(res: RunResult, cat: dict[str, Any], probe: P.DataProbe, out_day: Path,
+                             out_root: Path, write: bool) -> None:
+    """代用で出せたタイプと、データがそろって新しく作れそうなタイプ（一覧の「データが増えればできる分析」G1〜）を
+    res.notes と out/<日付>/substitutes.json（types）、out/substitute/代用の記録.csv に残す（同じ日の同じ中身は1回だけ）。"""
+    from stoppred.core import autosub
+    entries = []
+    for r in res.rows:
+        if r.get("status") == "ok" and r.get("substitute"):
+            entries.append({"kind": "予想タイプ（代用で出せた）", "logical": r["id"], "label": r["title"],
+                            "how": "・".join(r["substitute"]), "file": "", "rows": r.get("n"), "keep": None,
+                            "reason": "要るデータを代用で満たした"})
+    for g in cat.get("genres", []):
+        state, _missing = P.readiness(probe, g)
+        if state == "missing":
+            continue
+        rows = P.check_needs(probe, g)
+        via = P.used_substitute(rows)
+        have = "・".join(f"{x[0]}（{x[3]}）" for x in rows if x[1] and not str(x[3]).startswith(P.SUB_MARK))
+        entries.append({"kind": "新しい予想タイプの候補", "logical": g.id, "label": g.title,
+                        "how": "・".join(filter(None, ["代用: " + "・".join(via) if via else "", have])),
+                        "file": "", "rows": None, "keep": None,
+                        "reason": "要るデータがそろった（銘柄の選び方はまだ無いので、予想はまだ出さない）"})
+    for e in entries:
+        if e["kind"].startswith("新しい"):
+            res.notes.append(f"新しい予想タイプの候補 {e['logical']} {e['label']}: 要るデータがそろった（{e['how']}）")
+        else:
+            res.notes.append(f"{e['logical']} {e['label']} は代用したデータで出せた（{e['how']}）")
+    if not write:
+        return
+    before = autosub.read_day(out_day).get("types") or []
+    seen = {(x.get("logical"), x.get("how")) for x in before}
+    autosub.write_day(out_day, res.target_date, res.trade_date, entries, key="types")
+    autosub.append_record(out_root, res.target_date, res.trade_date,
+                          [e for e in entries if (e["logical"], e["how"]) not in seen])
 
 
 def _used_rows(ctx: Context, item: P.Item, picks: pd.DataFrame) -> pd.DataFrame:

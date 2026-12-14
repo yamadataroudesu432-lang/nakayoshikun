@@ -276,6 +276,14 @@ class SettingsWindow:
                         variable=self.sub_quote).grid(row=r + 9, column=0, columnspan=4, sticky="w", pady=(14, 0))
         ttk.Label(f, text="何で代用したかは「足りないデータを見る」と実行中ログに出ます。信用度は代用した分だけ下がります",
                   foreground="#555").grid(row=r + 10, column=0, columnspan=4, sticky="w", padx=(22, 0))
+        self.sub_files = tk.BooleanVar()
+        ttk.Checkbutton(f, text="足りない・読めないデータがあるとき、取り込んだほかのファイルの中身を自動で調べて代用する",
+                        variable=self.sub_files).grid(row=r + 11, column=0, columnspan=4, sticky="w", pady=(8, 0))
+        self.sub_types = tk.BooleanVar()
+        ttk.Checkbutton(f, text="代用したデータで新しく出せる予想タイプ・新しいタイプの候補も調べる",
+                        variable=self.sub_types).grid(row=r + 12, column=0, columnspan=4, sticky="w")
+        ttk.Label(f, text="何を何で代用したかは out/substitute/代用の記録.csv に毎回残ります（見出しだけを見るので重くなりません）",
+                  foreground="#555").grid(row=r + 13, column=0, columnspan=4, sticky="w", padx=(22, 0))
         self.loaders.append(self._load_options)
         self.savers.append(self._save_options)
 
@@ -289,6 +297,8 @@ class SettingsWindow:
             v.set(str(self.ctl["cleanup"].get(k, 0)))
         self.cl_temp.set(bool(self.ctl["cleanup"].get("temp_files", True)))
         self.sub_quote.set(bool(self.ctl.get("substitute", {}).get("quote_today", True)))
+        self.sub_files.set(bool(self.ctl.get("substitute", {}).get("auto_files", True)))
+        self.sub_types.set(bool(self.ctl.get("substitute", {}).get("auto_types", True)))
 
     def _save_options(self) -> bool:
         cl: dict[str, Any] = {}
@@ -303,7 +313,8 @@ class SettingsWindow:
             "options": {k: v.get() for k, v in self.opt_vars.items()},
             "force": {"notify": self.force_notify.get()},
             "extract": {"mode": self.ext_mode.get().strip(), "collect_after": self.ext_collect.get()},
-            "cleanup": cl, "substitute": {"quote_today": self.sub_quote.get()}})
+            "cleanup": cl, "substitute": {"quote_today": self.sub_quote.get(),
+                                            "auto_files": self.sub_files.get(), "auto_types": self.sub_types.get()}})
         return True
 
     # ---- タブ: 銘柄数 ------------------------------------------------------------

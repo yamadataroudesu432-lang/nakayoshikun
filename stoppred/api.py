@@ -108,7 +108,26 @@ def run_predict(target_date: date | str, strategy: str = "stop_next_day",
         if callable(prepare):
             _metrics_to_store(root, t, table)
         write_all(ctx)
+        _record_substitutes(root, t, fs, out_root)
     return RunResult(ctx.exit_code, payload(ctx), ctx)
+
+
+def _record_substitutes(root: Path, t: date, fs, out_root) -> None:
+    """何を何で代用したかを out/<予想日>/substitutes.json と out/substitute/代用の記録.csv に残す（core/autosub.py）。
+    代用が無い日も substitutes.json は空の一覧で上書きする（前の回の代用が残って見えないように）。"""
+    from stoppred.core import autosub
+    from stoppred.core.readiness import load_info
+    info = load_info(root)
+    entries = []
+    for x in (fs.meta or {}).get("substitutes", []) or []:
+        lg = x.get("logical", "")
+        entries.append({"kind": "自動で見つけたファイル" if x.get("auto") else "決まった代わり",
+                        "logical": lg, "label": info.get(lg, {}).get("label", lg), "how": x.get("how", ""),
+                        "file": x.get("source_file", ""), "rows": x.get("rows"), "keep": x.get("keep"),
+                        "reason": x.get("reason", "")})
+    base = Path(out_root or root / "out")
+    autosub.write_day(base / t.isoformat(), t.isoformat(), fs.trade_date, entries)
+    autosub.append_record(base, t.isoformat(), fs.trade_date, entries)
 
 
 def _to_store(root: Path, t: date, raw_dir, tables: dict[str, Any], features) -> list[str]:

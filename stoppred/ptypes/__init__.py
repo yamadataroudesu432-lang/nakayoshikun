@@ -7,6 +7,7 @@
   enabled_map(root)         → {タイプの id: オンか}（config/predict_types.local.toml。既定は全部オン）
   save_enabled(root, m)     → オン／オフを残す
   check_needs(root, item)   → 要るデータがあるか（[(ラベル, あるか, 任意か, 説明)]）
+  used_substitute(rows)     → そのうち代用（中身を調べて見つけたファイル・代用で読んだ表）で満たしたもの
 """
 from __future__ import annotations
 
@@ -88,8 +89,14 @@ class DataProbe:
     """入力フォルダのファイル名・SQLite の表の件数を1回だけ集めて、needs を判定する。"""
 
     def __init__(self, root: str | Path, *, target: str | None = None, recent_dirs: int = 3,
-                 tables: dict[str, int] | None = None, con: sqlite3.Connection | None = None):
+                 tables: dict[str, int] | None = None, con: sqlite3.Connection | None = None,
+                 content: dict[str, dict[str, list[list[str]]]] | None = None,
+                 substituted: set[str] | None = None):
         self.root = Path(root)
+        # 代用（core/autosub.py）: content は名前が入力に当たらないファイルの見出し・シート名（.autosub.json）、
+        # substituted はその日に代用で読んだ表の名前（t_<表>）。どちらも無ければ今までどおりファイル名だけで判定する
+        self.content = content or {}
+        self.substituted = set(substituted or ())
         self._shared = con                           # runner の接続（書きかけの分も見える）。閉じない
         self.target = target
         self._names: list[str] | None = None
@@ -200,6 +207,12 @@ class DataProbe:
                 for pat in pats:
                     if fnmatch.fnmatch(low, pat if "*" in pat else f"*{pat}*"):
                         return True, name
+            if self.content:
+                from stoppred.core.autosub import content_hit
+                for name, sheets in sorted(self.content.items()):
+                    hit = content_hit(sheets, list(need.get("patterns") or []))
+                    if hit:
+                        return True, f"{SUB_MARK}{name} の中身（見出し・シート名「{hit}」）"
             return False, "入力フォルダ・データベースに見当たらない"
         if kind == "days":
             have, want = self.days(str(need.get("source"))), int(need.get("min", 1))
@@ -208,8 +221,18 @@ class DataProbe:
             n = self.table_rows(str(need.get("table")))
             if n < 0:
                 return True, "予想のときに判定（データベースに表をしまっていない）"
+            if n > 0 and str(need.get("table")) in self.substituted:
+                return True, f"{SUB_MARK}代用したデータで読んだ表・{n}行"
             return n > 0, f"{n}行" if n else "まだ読んだことがない（予想を流すと入る）"
         return False, f"知らない判定 {kind}"
+
+
+SUB_MARK = "代用: "     # 判定の説明の先頭にこれが付いたものは、代用したデータで満たした（runner が記録に残す）
+
+
+def used_substitute(rows: list[tuple[str, bool, bool, str]]) -> list[str]:
+    """check_needs の結果のうち、代用で満たした項目（ラベル: 説明）。"""
+    return [f"{r[0]}（{r[3][len(SUB_MARK):]}）" for r in rows if r[1] and str(r[3]).startswith(SUB_MARK)]
 
 
 class _NoClose:
