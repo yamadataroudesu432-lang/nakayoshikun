@@ -83,7 +83,7 @@ flowchart TB
   MAIN --> WATCH["watch.py"]
   MAIN --> GUIP["gui/（app・state・settings・dock …）"]
   MAIN --> PT["ptypes/（予想タイプ → SQLite）"]
-  MAIN --> MISC["tne・collect・extractor・links・export・imaging・scout・urls・factcheck・cleanup・control・monitor・errorcodes"]
+  MAIN --> MISC["tne・collect・extractor・links・appwatch・export・imaging・scout・urls・factcheck・cleanup・control・monitor・errorcodes"]
   CONTRACT["contracts.py ★（列定義・終了コード・例外）"] -.-> LOAD & FEAT & SND & WR
 ```
 
@@ -94,7 +94,7 @@ flowchart TB
 | 計算 | `features/`・`strategies/`・`plugins/`・`ptypes/`・`scout.py` | 特徴量 → 条件・確度・順位（数字は toml） |
 | 出力 | `writers/`・`imaging.py`・`sheet.py`・`export.py` | ファイル・画像・Excel・配信 |
 | 評価 | `evaluate/`・`factcheck.py` | 答え合わせ・バックテスト・較正・ファクトチェック |
-| 運用 | `watch.py`・`control.py`・`monitor.py`・`links.py`・`tools/`・`cleanup.py`・`urls.py` | 自動読み込み・設定・状態・起動終了・セットアップ・点検 |
+| 運用 | `watch.py`・`control.py`・`monitor.py`・`links.py`・`appwatch.py`・`tools/`・`cleanup.py`・`urls.py` | 自動読み込み・設定・状態・起動終了・セットアップ・点検・3アプリの見守り（appwatch.py が読み、gui/monitor_window.py が描く） |
 | 画面 | `gui/` | tkinter の画面。中身を集める `state.py` は tkinter を使わない。`livelog.py` は右側の中身と入れ替わる「実行中ログ」の画面 |
 
 担当の区分（設計書 15.3）: A＝入力側（core・loaders・features）、B＝判定・出力側（strategies・writers・evaluate・__main__）、★＝二人で決める約束（contracts.py・sources.toml の論理名・predict.schema.json・stoppred/strategies/base.py・pyproject.toml）。

@@ -112,3 +112,6 @@ URL は `url_env`（環境変数の名前）か git に入らない `config/outp
 | source_info.toml の取得元 URL | `urls analyze`（押したときだけ） | 最初の 1 バイトだけ取りに行く（Range: bytes=0-0） |
 | [notify] の送り先 | 予想・答え合わせの直後（オンのときだけ） | 上の5章 |
 | PyPI・winget | setup.bat（足りないときだけ） | ライブラリ・Python |
+| 抽出ロイド君（`http://127.0.0.1:<run/server.json の port>`） | 見守りモニターが開いて見えている間だけ（2 秒ごと。待機中の `/api/jobs` は 10 秒に1回） | GET `/api/jobs/active`・`/api/status/<id>?log_offset=n`・`/api/jobs` だけ（読むだけ。書き込み・停止の API は呼ばない）。プロキシを通さず 1 秒で諦める |
+
+見守りモニターが読むファイル（書かない）: `<抽出ロイド君>/run/server.json`・`settings.json`（決まった項目だけ）、`<erume>/config/config.json`（schedule だけ）・`logs/daily/<日付>_<種類>.log`、仲良し君の `out/monitor/*.json`。`python -m stoppred appmonitor --json` は3つの様子を `{"extractor"|"nakayoshi"|"erume": {state, label, pct, done, total, eta, elapsed, step, message, error, detail, settings, where}}` で出す。
