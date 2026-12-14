@@ -48,6 +48,15 @@ notify = false
 # false にすると前と同じ（4本値が無ければ --allow-missing のときだけ JAX・PTS から作る）
 quote_today = true
 
+[target]
+# 日付を指定しないとき（メイン画面を開いたとき・「今日」ボタン・時刻トリガー・types run・extractor run）の「予想する日」。
+#   auto  = 営業日の switch_at より前は今日、switch_at 以降は翌営業日（土日・祝日・年末年始を飛ばす）。休場日は次の営業日
+#   today = いつも今日（休場日なら次の営業日。2026-12-14 より前の動き）
+#   next  = いつも翌営業日
+# 翌営業日を表示しているとき、答え合わせ（③④・夜の処理・ファクトチェック）は今日以前でいちばん近い営業日の分で流す。
+mode = "auto"
+switch_at = "15:30"   # 大引け
+
 [extract]
 # 抽出ロイド君の抽出ボタンで流すモード（空なら時刻で決める: 15:30〜翌 8:30 は predict_mode、それ以外は judge_mode。
 # どちらも config/collect.toml の [auto_extract]）
