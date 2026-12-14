@@ -87,7 +87,7 @@ def test_summary_only_book_is_skipped(synth_raw, tmp_path):
     assert not any("jpxquote" in w for w in res.payload["warnings"])     # まとめの冊は警告にしない
     from stoppred.core.diagnose import diagnose_file
     d = diagnose_file(last, target_date="2026-12-08")
-    assert d.ok and not d.problems and "分割保存のまとめ" in d.verdict      # 修復プロンプトの対象にしない
+    assert d.ok and not d.problems and "中身の無い冊" in d.verdict      # 修復プロンプトの対象にしない
 
 
 def test_sheet_name_without_underscore():

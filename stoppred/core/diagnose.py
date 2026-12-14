@@ -393,8 +393,8 @@ def _check_excel(d: Diagnosis, raw: bytes, ext: str) -> None:
         if find_sheet(names, want) is not None:
             sheet = find_sheet(names, want)
         elif d.source is not None and is_summary_book(names, d.source.summary_sheets):
-            d.verdict = (f"分割保存のまとめの冊（シート {names} だけ）。中身は分割01〜の冊にあるので、"
-                         "仲良し君はこの冊を読まずに飛ばす（問題なし）")
+            d.verdict = (f"中身の無い冊（シート {names} だけ）。分割保存のまとめ（中身は分割01〜の冊）か、"
+                         "1銘柄も取れなかった回。仲良し君はこの冊を読まずに飛ばす（ファイルとしての問題はない）")
             return
         else:
             near = difflib.get_close_matches(want, names, n=1)

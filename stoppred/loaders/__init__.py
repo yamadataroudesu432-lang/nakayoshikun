@@ -131,7 +131,7 @@ class LoadContext:
         if hit is not None:
             return hit
         if is_summary_book(names, summary):
-            raise SummaryBookError(f"{fi.name}: 分割保存のまとめ（シート {names} だけ。中身は分割の冊にある）なので読まない",
+            raise SummaryBookError(f"{fi.name}: 中身の無い冊（シート {names} だけ。分割保存のまとめか、1銘柄も取れなかった回）なので読まない",
                                    file=fi.name)
         raise LayoutError(f"{fi.name}: シート「{sheet}」が無い（あるのは {names}）",
                           file=fi.name, column=None)
