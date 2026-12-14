@@ -14,7 +14,8 @@ core/datefmt.py）を interval_sec ごとに見て、ファイルが書き終わ
 
 トリガー（config/control.toml の [trigger]。メイン画面の「設定」→「トリガー」で切り替え、保存すると次の見回りで読み直す）:
   on_file   ファイルが入った時（上の流れ）。false ならフォルダを見ない
-  on_time   時間設定の時間になった時。times の時刻に（time_collect なら ① データを取り込んでから）今日の予想を出す。
+  on_time   時間設定の時間になった時。times の時刻に（time_collect なら ① データを取り込んでから）予想する日の予想を出す
+            （予想する日は [target]。既定は 15:30 より前の時刻なら今日、後なら翌営業日）。
             動いた時刻は out/<日付>/trigger.json に残し、見張り役を起動し直しても同じ時刻で二度動かない
 分析の中断: out/monitor/stop.request が置かれたら、流している子のプロセスを止め、その日のこのファイルの組では流し直さない。
 状況モニター: out/monitor/watch.json（今の状態）と events.jsonl（stoppred/monitor.py）。
@@ -258,7 +259,7 @@ class Watcher:
             return d.weekday() < 5
 
     def check_time(self) -> list[str]:
-        """③ 時間設定の時間になった時。今日の予想を出す（予想の流れそのものは predict と同じ）。"""
+        """③ 時間設定の時間になった時。予想する日（[target]）の予想を出す（予想の流れそのものは predict と同じ）。"""
         t = self.control["trigger"]
         if not t.get("on_time") or not t.get("times"):
             return []
@@ -274,10 +275,11 @@ class Watcher:
         if t.get("time_business_days_only", True) and not self._business_day(d):
             self.log(f"{d}: 時刻トリガー {at} — 休場日なので予想しない")
             return []
-        self.log(f"{d}: 時刻トリガー {at} で予想を始める")
+        target = C.predict_target(now, self._business_day, self.control)
+        self.log(f"{d}: 時刻トリガー {at} で予想を始める（予想する日 {target}）")
         self._mark_fired("time")
         self._publish_triggers(write=False)
-        return self.run_timed(d, trigger_at=at)
+        return self.run_timed(target, trigger_at=at)
 
     def run_timed(self, d: date, *, trigger_at: str = "") -> list[str]:
         t = self.control["trigger"]

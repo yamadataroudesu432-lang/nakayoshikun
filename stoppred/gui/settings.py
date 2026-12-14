@@ -276,14 +276,26 @@ class SettingsWindow:
                         variable=self.sub_quote).grid(row=r + 9, column=0, columnspan=4, sticky="w", pady=(14, 0))
         ttk.Label(f, text="何で代用したかは「足りないデータを見る」と実行中ログに出ます。信用度は代用した分だけ下がります",
                   foreground="#555").grid(row=r + 10, column=0, columnspan=4, sticky="w", padx=(22, 0))
+        ttk.Label(f, text="予想する日（メイン画面を開いたとき・「今日」ボタン・時刻トリガー）:").grid(
+            row=r + 11, column=0, columnspan=2, sticky="w", pady=(14, 0))
+        self.tg_mode = tk.StringVar()
+        ttk.Combobox(f, textvariable=self.tg_mode, width=26, state="readonly",
+                     values=list(C.TARGET_MODES.values())).grid(row=r + 11, column=2, sticky="w", pady=(14, 0))
+        tg = ttk.Frame(f)
+        tg.grid(row=r + 12, column=0, columnspan=4, sticky="w", padx=(22, 0))
+        ttk.Label(tg, text="自動のとき、営業日のこの時刻から翌営業日にする:").pack(side="left")
+        self.tg_at = tk.StringVar()
+        ttk.Entry(tg, textvariable=self.tg_at, width=7).pack(side="left", padx=(4, 8))
+        ttk.Label(tg, text="（既定 15:30＝大引け。土日・祝日・年末年始は飛ばす）",
+                  foreground="#555").pack(side="left")
         self.sub_files = tk.BooleanVar()
         ttk.Checkbutton(f, text="足りない・読めないデータがあるとき、取り込んだほかのファイルの中身を自動で調べて代用する",
-                        variable=self.sub_files).grid(row=r + 11, column=0, columnspan=4, sticky="w", pady=(8, 0))
+                        variable=self.sub_files).grid(row=r + 13, column=0, columnspan=4, sticky="w", pady=(8, 0))
         self.sub_types = tk.BooleanVar()
         ttk.Checkbutton(f, text="代用したデータで新しく出せる予想タイプ・新しいタイプの候補も調べる",
-                        variable=self.sub_types).grid(row=r + 12, column=0, columnspan=4, sticky="w")
+                        variable=self.sub_types).grid(row=r + 14, column=0, columnspan=4, sticky="w")
         ttk.Label(f, text="何を何で代用したかは out/substitute/代用の記録.csv に毎回残ります（見出しだけを見るので重くなりません）",
-                  foreground="#555").grid(row=r + 13, column=0, columnspan=4, sticky="w", padx=(22, 0))
+                  foreground="#555").grid(row=r + 15, column=0, columnspan=4, sticky="w", padx=(22, 0))
         self.loaders.append(self._load_options)
         self.savers.append(self._save_options)
 
@@ -297,6 +309,9 @@ class SettingsWindow:
             v.set(str(self.ctl["cleanup"].get(k, 0)))
         self.cl_temp.set(bool(self.ctl["cleanup"].get("temp_files", True)))
         self.sub_quote.set(bool(self.ctl.get("substitute", {}).get("quote_today", True)))
+        tg = C.normalize_target(self.ctl.get("target"))
+        self.tg_mode.set(C.TARGET_MODES[tg["mode"]])
+        self.tg_at.set(tg["switch_at"])
         self.sub_files.set(bool(self.ctl.get("substitute", {}).get("auto_files", True)))
         self.sub_types.set(bool(self.ctl.get("substitute", {}).get("auto_types", True)))
 
@@ -309,7 +324,13 @@ class SettingsWindow:
                 messagebox.showwarning("仲良し君", f"数字を入れてください: {v.get()}", parent=self.win)
                 return False
         cl["temp_files"] = self.cl_temp.get()
-        C.save_control(self.root_dir, {
+        at = C.normalize_times([self.tg_at.get()])
+        if not at:
+            messagebox.showwarning("仲良し君", "翌営業日にする時刻が読めません。15:30 のように 24 時間で書いてください。",
+                                   parent=self.win)
+            return False
+        mode = next((k for k, v in C.TARGET_MODES.items() if v == self.tg_mode.get()), "auto")
+        C.save_control(self.root_dir, {"target": {"mode": mode, "switch_at": at[0]},
             "options": {k: v.get() for k, v in self.opt_vars.items()},
             "force": {"notify": self.force_notify.get()},
             "extract": {"mode": self.ext_mode.get().strip(), "collect_after": self.ext_collect.get()},

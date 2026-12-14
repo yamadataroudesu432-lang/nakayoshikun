@@ -46,6 +46,22 @@ def test_default_target_is_today_or_next_business_day(repo):
     assert S.default_target(cal, datetime(2026, 12, 11, 0, 30, tzinfo=jst)) == date(2026, 12, 11)   # 金
     assert S.default_target(cal, datetime(2026, 12, 12, 9, 0, tzinfo=jst)) == date(2026, 12, 14)    # 土→月
     assert S.default_target(cal, datetime(2026, 12, 31, 9, 0, tzinfo=jst)) == date(2027, 1, 4)      # 年末年始
+    # 大引け（15:30）より後は翌営業日を予想する（12/14 月の夜に開いたら 12/15 火）
+    assert S.default_target(cal, datetime(2026, 12, 14, 15, 29, tzinfo=jst)) == date(2026, 12, 14)
+    assert S.default_target(cal, datetime(2026, 12, 14, 15, 30, tzinfo=jst)) == date(2026, 12, 15)
+    assert S.default_target(cal, datetime(2026, 12, 14, 20, 0, tzinfo=jst)) == date(2026, 12, 15)
+    assert S.default_target(cal, datetime(2026, 12, 11, 18, 0, tzinfo=jst)) == date(2026, 12, 14)   # 金の夜→月
+    assert S.default_target(cal, datetime(2026, 12, 30, 16, 0, tzinfo=jst)) == date(2027, 1, 4)     # 大納会の夜→大発会
+    # 設定で切り替え: いつも今日（前の決め方）・いつも翌営業日・切り替える時刻
+    assert S.default_target(cal, datetime(2026, 12, 14, 20, 0, tzinfo=jst), {"mode": "today"}) == date(2026, 12, 14)
+    assert S.default_target(cal, datetime(2026, 12, 14, 7, 0, tzinfo=jst), {"mode": "next"}) == date(2026, 12, 15)
+    assert S.default_target(cal, datetime(2026, 12, 14, 12, 0, tzinfo=jst),
+                            {"mode": "auto", "switch_at": "11:30"}) == date(2026, 12, 15)
+    # 答え合わせは、まだ来ていない日なら直前の営業日
+    now = datetime(2026, 12, 14, 20, 0, tzinfo=jst)
+    assert S.judge_date(cal, date(2026, 12, 15), now) == date(2026, 12, 14)
+    assert S.judge_date(cal, date(2026, 12, 14), now) == date(2026, 12, 14)
+    assert S.judge_date(cal, date(2026, 12, 14), datetime(2026, 12, 13, 20, 0, tzinfo=jst)) == date(2026, 12, 11)  # 日曜→金
     assert S.shift_business_day(cal, date(2026, 12, 11), 1) == date(2026, 12, 14)
     assert S.shift_business_day(cal, date(2026, 12, 14), -1) == date(2026, 12, 11)
     assert S.calendar_note(cal, date(2026, 12, 12)) == "土日（休場）"
@@ -174,6 +190,26 @@ def test_build_job_matches_daily_scripts(repo, monkeypatch):
 
     monkeypatch.setenv("STRATEGIES", "stop_next_day unknown")
     assert S.daily_strategies(repo) == ["stop_next_day"]
+
+
+def test_build_job_judge_on_next_business_day(repo, monkeypatch):
+    """大引け後に翌営業日（12/15）を表示していても、夜の答え合わせは相場が終わった 12/14 の分で流す。予想は 12/15。"""
+    monkeypatch.delenv("STRATEGIES", raising=False)
+    monkeypatch.setattr(S, "jst_now", lambda: datetime(2026, 12, 14, 20, 0, tzinfo=S.JST))
+    cal = S.load_calendar(repo)
+    d = date(2026, 12, 15)
+    e = S.build_job("evening", d, "stop_next_day", S.Options(), root=repo, cal=cal)
+    assert e[0].args == ("collect", "--date", "2026-12-14", "--for", "judge")
+    assert e[1].args == ("judge", "--date", "2026-12-14", "--strategy", "stop_next_day", "--skip-missing")
+    assert "2026-12-14 の分" in e[1].label
+    j = S.build_job("judge", d, "stop_next_day", S.Options(), root=repo, cal=cal)[0]
+    assert j.args == ("judge", "--date", "2026-12-14", "--strategy", "stop_next_day")
+    assert S.build_job("factcheck", d, "stop_next_day", S.Options(), root=repo, cal=cal)[0].args[:3] == \
+        ("factcheck", "--date", "2026-12-14")
+    p = S.build_job("predict", d, "stop_next_day", S.Options(), root=repo, cal=cal)[0]
+    assert p.args[:3] == ("predict", "--date", "2026-12-15")
+    m = S.build_job("morning", d, "stop_next_day", S.Options(), root=repo, cal=cal)
+    assert m[1].args == ("collect", "--date", "2026-12-15")
 
 
 def test_build_job_allow_missing(repo):

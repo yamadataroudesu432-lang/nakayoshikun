@@ -98,11 +98,20 @@ def shift_business_day(cal: Calendar | None, d: date, n: int) -> date:
     return d
 
 
-def default_target(cal: Calendar | None, now: datetime | None = None) -> date:
-    """画面を開いたときの日付: 今日（JST）が営業日なら今日、休場日なら次の営業日。
-    朝の予想も夜の答え合わせも「今日」の日付で流すので、営業日の間は今日のまま。"""
+def default_target(cal: Calendar | None, now: datetime | None = None, target: dict[str, Any] | None = None) -> date:
+    """画面を開いたときの日付（＝予想する日）。target は config/control.toml の [target]（無ければ既定）。
+    既定（auto）: 営業日の大引け 15:30 より前は今日、15:30 以降は翌営業日。休場日は次の営業日。
+    夜の答え合わせは、この日がまだ来ていなければ直前の営業日で流す（judge_date）。"""
+    from stoppred.control import predict_target
+    n = (now or jst_now()).astimezone(JST)
+    return predict_target(n, lambda d: is_business_day(cal, d), target)
+
+
+def judge_date(cal: Calendar | None, d: date, now: datetime | None = None) -> date:
+    """答え合わせする日: d がまだ来ていない日なら、今日以前でいちばん近い営業日。"""
+    from stoppred.control import judge_day
     today = (now or jst_now()).astimezone(JST).date()
-    return today if is_business_day(cal, today) else shift_business_day(cal, today, 1)
+    return judge_day(d, today, lambda x: is_business_day(cal, x))
 
 
 def calendar_note(cal: Calendar | None, d: date) -> str:
@@ -582,15 +591,19 @@ def build_job(kind: str, d: date, strategy: str, opts: Options, *, root: Path,
     strict = ("--strict",) if opts.strict and not opts.allow_missing else ()
     allow = ("--allow-missing",) if opts.allow_missing else ()
     infos = {s.name: s for s in strategies(root)}
+    # 答え合わせは相場が終わった日だけ。大引け後に翌営業日を表示しているときは直前の営業日で流す
+    jd = judge_date(cal, d) if kind in ("judge", "evening", "collect_judge", "factcheck") else d
+    js = jd.isoformat()
+    jnote = f"（{js} の分）" if jd != d else ""
 
     def predict(st: str) -> Step:
         label = f"予想（{st}" + ("・足りなければ代用" if allow else "") + "）"
         return Step(label, ("predict", "--date", ds, "--strategy", st, *strict, *allow, *dry))
 
     def collect(purpose: str) -> Step:
-        label = "予想用のデータを取り込む" if purpose == "predict" else "答え合わせ用のデータを取り込む"
+        label = "予想用のデータを取り込む" if purpose == "predict" else "答え合わせ用のデータを取り込む" + jnote
         extra = ("--for", "judge") if purpose == "judge" else ()
-        return Step(label, ("collect", "--date", ds, *extra, *wait, *force, *dry))
+        return Step(label, ("collect", "--date", js if purpose == "judge" else ds, *extra, *wait, *force, *dry))
 
     def types_after() -> list[Step]:
         """予想のあとに予想タイプを全部流す（config/predict_types.toml [run] every_predict。試しに流すときは流さない）。"""
@@ -612,15 +625,15 @@ def build_job(kind: str, d: date, strategy: str, opts: Options, *, root: Path,
         return [collect("judge")]
     if kind == "judge":
         h = infos.get(strategy, StrategyInfo(strategy, strategy, 1)).horizon_days
-        t = settle_date(cal, d, h)
-        label = f"答え合わせ（{strategy}）" + (f"：{ds} の予想を {t.isoformat()} の終値で" if t != d else "")
+        t = settle_date(cal, jd, h)
+        label = f"答え合わせ（{strategy}）" + (f"：{js} の予想を {t.isoformat()} の終値で" if t != jd else jnote)
         return [Step(label, ("judge", "--date", t.isoformat(), "--strategy", strategy, *dry))]
     if kind == "morning":                               # scripts/daily_predict と同じ並び
         return [Step("休場日カレンダーの確認", ("calendar", "--quiet")), collect("predict"),
                 *[predict(s) for s in daily_strategies(root)], *types_after()]
     if kind == "evening":                               # scripts/daily_judge と同じ並び
         return [collect("judge"),
-                *[Step(f"答え合わせ（{s}）", ("judge", "--date", ds, "--strategy", s, "--skip-missing", *dry))
+                *[Step(f"答え合わせ（{s}）{jnote}", ("judge", "--date", js, "--strategy", s, "--skip-missing", *dry))
                   for s in daily_strategies(root)],
                 *([] if opts.dry_run or not types_every_predict(root) else [Step("予想タイプの答え合わせ", ("types", "judge"))])]
     if kind == "calibrate":
@@ -647,7 +660,7 @@ def build_job(kind: str, d: date, strategy: str, opts: Options, *, root: Path,
         return [Step(f"強制的に予想を出す（{strategy}）",
                      ("predict", "--date", ds, "--strategy", strategy, "--force", "--notify", notify, *dry))]
     if kind == "factcheck":
-        return [Step(f"結果配信のファクトチェック（{strategy}）", ("factcheck", "--date", ds, "--strategy", strategy))]
+        return [Step(f"結果配信のファクトチェック（{strategy}）{jnote}", ("factcheck", "--date", js, "--strategy", strategy))]
     if kind in ("url_analyze", "url_extract"):
         purpose = url_purpose(d)
         act = "analyze" if kind == "url_analyze" else "extract"
@@ -819,7 +832,7 @@ def schedule_status(root: Path, system: str | None = None, run=None) -> list[str
     return keep
 
 
-__all__ = ["DateRow", "EXIT_TEXT", "OutState", "Options", "RawState", "Step", "build_job", "default_target",
+__all__ = ["DateRow", "EXIT_TEXT", "OutState", "Options", "RawState", "Step", "build_job", "default_target", "judge_date",
            "find_images", "fmt_pct", "fmt_price", "list_dates", "load_calendar", "out_state", "raw_state",
            "remark", "schedule_status", "settle_date", "shift_business_day", "strategies", "view_rows"]
 
