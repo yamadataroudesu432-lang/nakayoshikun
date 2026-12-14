@@ -12,7 +12,7 @@ from dataclasses import replace
 
 import pandas as pd
 
-from stoppred.contracts import DateGateError, LayoutError
+from stoppred.contracts import DateGateError, LayoutError, SummaryBookError
 from stoppred.core.gates import classify_quote, date_gate
 from stoppred.core.reference import apply_reference, canonical_sector, load_reference
 
@@ -56,6 +56,9 @@ def _read_files(ctx, logical: str, src_logical: str, per_file) -> list[tuple[str
             else:
                 from stoppred.loaders.labels import to_ohlc
                 df = to_ohlc(ctx.apply(src_logical, ctx.read_raw(fi, src_logical), fi).df)
+        except SummaryBookError as e:
+            ctx.gate(f"skip:{logical}", "ok", str(e))          # 中身の無いまとめの冊。警告にしない
+            continue
         except LayoutError as e:
             ctx.warnings.append(f"[{logical}] {fi.name} は読めないので使わない: {e}")
             ctx.gate(f"layout:{logical}", "warn", f"{fi.name}: {e}")

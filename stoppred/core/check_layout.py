@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from stoppred.contracts import StopPredError
+from stoppred.contracts import StopPredError, SummaryBookError
 from stoppred.core.calendar import Calendar
 from stoppred.core.discover import discover
 from stoppred.core.layout import LayoutHistory, apply_layout, load_layout
@@ -55,6 +55,8 @@ def check_layout(raw_dir: str | Path, target_date: str, *, root: str | Path = RO
                     removed = [h for h in prev["header"] if h not in res.header]
                     lines.append(f"  ⚠ 前回（{prev['date']}）から見出しが変わった +{added} -{removed}")
                 lines.extend(f"  ⚠ {w}" for w in res.warnings)
+            except SummaryBookError as e:
+                lines.append(f"・{logical}: {e}")
             except StopPredError as e:
                 ok &= not src.required
                 lines.append(f"{'✗' if src.required else '⚠'} {logical}: {e}")

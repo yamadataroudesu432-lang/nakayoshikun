@@ -22,10 +22,10 @@ from typing import Any
 
 import pandas as pd
 
-from stoppred.contracts import (DateGateError, LOADER_TABLES, LayoutError, MissingInputError, empty_table,
+from stoppred.contracts import (DateGateError, LOADER_TABLES, LayoutError, MissingInputError, SummaryBookError, empty_table,
                                 validate_loader_table)
 from stoppred.core.calendar import Calendar, to_date
-from stoppred.core.discover import FileInfo, Inventory, Source
+from stoppred.core.discover import FileInfo, Inventory, Source, find_sheet, is_summary_book
 from stoppred.core.io_utils import list_sheets, read_csv_raw, read_excel_raw
 from stoppred.core.layout import (DEFAULT_LAYOUT_DIR, LayoutHistory, LayoutResult, LayoutSpec,
                                   apply_layout, load_layout)
@@ -111,12 +111,12 @@ class LoadContext:
                                   "（.venv の python -m pip install -e \".[ods]\"。または Excel で .xlsx に保存し直す）",
                                   file=fi.name, column=None) from e
         if suffix in (".xlsx", ".xlsm", ".xls", ".ods"):
-            sh = sheet if sheet is not None else self.resolve_sheet(fi, src.sheet)
+            sh = sheet if sheet is not None else self.resolve_sheet(fi, src.sheet, src.summary_sheets)
             return read_excel_raw(fi.path, sh)
         df, _enc = read_csv_raw(fi.path, src.encodings)
         return df
 
-    def resolve_sheet(self, fi: FileInfo, sheet: str | None) -> str | int:
+    def resolve_sheet(self, fi: FileInfo, sheet: str | None, summary: list[str] | None = None) -> str | int:
         if sheet in (None, "*"):
             return 0
         names = list_sheets(fi.path)
@@ -127,8 +127,12 @@ class LoadContext:
             # 別の日のシートを読むと、答えの日の情報が混ざることがある（12/07 の zip は 1207 だけ）。読まずに止める（E10）
             raise DateGateError(f"{fi.name}: 相場日 {self.trade_date} のシート {want} が無い（あるのは {names}）",
                                 file=fi.name)
-        if sheet in names:
-            return sheet
+        hit = find_sheet(names, sheet)
+        if hit is not None:
+            return hit
+        if is_summary_book(names, summary):
+            raise SummaryBookError(f"{fi.name}: 分割保存のまとめ（シート {names} だけ。中身は分割の冊にある）なので読まない",
+                                   file=fi.name)
         raise LayoutError(f"{fi.name}: シート「{sheet}」が無い（あるのは {names}）",
                           file=fi.name, column=None)
 
