@@ -610,3 +610,51 @@ def test_fonts_find_and_download(tmp_path):
     own = tmp_path / "my.ttf"
     own.write_bytes(b"x")
     assert fonts.find(t2, "jp", {"font_jp": str(own)}) == (str(own), True)
+
+
+# ---------------------------------------------------------------------------
+# 予想する日（[target]）
+# ---------------------------------------------------------------------------
+def test_predict_target_rules():
+    from datetime import date, datetime
+
+    from stoppred import control as C
+    bday = lambda d: d.weekday() < 5 and d not in {date(2026, 12, 31), date(2027, 1, 1)}  # noqa: E731
+    at = lambda *a: datetime(*a, tzinfo=C.JST)  # noqa: E731
+    assert C.predict_target(at(2026, 12, 14, 8, 0), bday) == date(2026, 12, 14)
+    assert C.predict_target(at(2026, 12, 14, 19, 0), bday) == date(2026, 12, 15)
+    assert C.predict_target(at(2026, 12, 18, 16, 0), bday) == date(2026, 12, 21)   # 金の夜→月
+    assert C.predict_target(at(2026, 12, 19, 10, 0), bday) == date(2026, 12, 21)   # 土→月
+    assert C.predict_target(at(2026, 12, 30, 15, 45), bday) == date(2027, 1, 4)    # 年末年始を飛ばす
+    cfg = {"target": {"mode": "today"}}
+    assert C.predict_target(at(2026, 12, 14, 19, 0), bday, cfg) == date(2026, 12, 14)
+    assert C.predict_target(at(2026, 12, 14, 6, 0), bday, {"target": {"mode": "next"}}) == date(2026, 12, 15)
+    assert C.predict_target(at(2026, 12, 14, 9, 0), bday, {"target": {"switch_at": "8:45"}}) == date(2026, 12, 15)
+    # 読めない値は既定に戻す
+    assert C.normalize_target({"mode": "xx", "switch_at": "99:99"}) == {"mode": "auto", "switch_at": "15:30"}
+    assert C.judge_day(date(2026, 12, 15), date(2026, 12, 14), bday) == date(2026, 12, 14)
+    assert C.judge_day(date(2026, 12, 21), date(2026, 12, 20), bday) == date(2026, 12, 18)
+
+
+def test_target_saved_and_loaded(tmp_path):
+    from stoppred import control as C
+    assert C.load_control(tmp_path)["target"] == {"mode": "auto", "switch_at": "15:30"}
+    C.save_control(tmp_path, {"target": {"mode": "today", "switch_at": "16:00"}})
+    assert C.load_control(tmp_path)["target"] == {"mode": "today", "switch_at": "16:00"}
+
+
+def test_time_trigger_after_close_predicts_next_business_day(world):
+    """時刻トリガーを大引け後（19:00）にしたら、翌営業日の予想を出す（12/14 月 19:00 → 12/15 火）。"""
+    ctl = C.load_control(world)
+    ctl["trigger"].update(on_time=True, times=["19:00"], on_file=False, time_collect=True)
+    w, logs, calls, now = _watcher(world, "2026-12-14T19:00:30", ctl)
+    w.poll()
+    assert calls == [("collect", "2026-12-15"), ("predict", "2026-12-15", "stop_next_day", False),
+                     ("types", "2026-12-15")]
+    assert any("予想する日 2026-12-15" in x for x in logs)
+    # いつも今日（前の決め方）にすれば 12/14
+    ctl["trigger"]["times"] = ["19:10"]
+    ctl["target"] = {"mode": "today", "switch_at": "15:30"}
+    w, logs, calls, now = _watcher(world, "2026-12-14T19:10:00", ctl)
+    w.poll()
+    assert calls[0] == ("collect", "2026-12-14")

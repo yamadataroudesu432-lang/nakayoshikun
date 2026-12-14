@@ -8,6 +8,8 @@
   request_stop(root) / stop_requested(root) / clear_stop(root)   分析の中断（out/monitor/stop.request）
   IMAGE_COLUMNS                      画像（提供スペース）に出せる列の一覧
   pick_counts(cfg)                   予想する銘柄数（[count] の up・down。0〜MAX_COUNT）
+  predict_target(now, is_bday, cfg)  予想する日（[target]。既定は大引け 15:30 より後なら翌営業日）
+  judge_day(d, today, is_bday)       答え合わせする日（まだ来ていない日なら、直前の営業日に戻す）
 """
 from __future__ import annotations
 
@@ -16,9 +18,9 @@ import os
 import re
 import time
 import tomllib
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 JST = timezone(timedelta(hours=9))
 CONFIG = "control.toml"
@@ -50,6 +52,9 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     # T_N_E フォルダ（ツールどうしの受け渡し。stoppred/tne.py）。root が空なら デスクトップ/T_N_E
     # 当日の4本値（JPX株価の現在値・jpx 日報）が無いとき、JPX株価の日足・JPXクオートなどから代わりを作る（loaders/substitute.py）
     "substitute": {"quote_today": True},
+    # 予想する日の決め方（predict_target）。auto = 営業日の switch_at（大引け 15:30）より前は今日・後は翌営業日、
+    # today = いつも今日（休場日なら次の営業日。前の決め方）、next = いつも翌営業日
+    "target": {"mode": "auto", "switch_at": "15:30"},
     "tne": {"enabled": True, "root": "", "read_raw": True, "read_in": True, "save_types": True, "save_images": True,
             "auto_images": True},
 }
@@ -136,7 +141,60 @@ def load_control(root: str | Path) -> dict[str, dict[str, Any]]:
     if cfg["image"].get("split") not in ("both", "separate", "up", "down"):
         cfg["image"]["split"] = "both"
     cfg["count"] = {d: _count(cfg["count"].get(d), DEFAULTS["count"][d]) for d in ("up", "down")}
+    cfg["target"] = normalize_target(cfg.get("target"))
     return cfg
+
+
+# ---------------------------------------------------------------------------
+# 予想する日（[target]）
+# ---------------------------------------------------------------------------
+TARGET_MODES = {"auto": "自動（大引け後は翌営業日）", "today": "いつも今日", "next": "いつも翌営業日"}
+
+
+def normalize_target(v: Any) -> dict[str, str]:
+    """[target] を決まった形に（読めない mode は auto、読めない時刻は 15:30）。"""
+    v = v if isinstance(v, dict) else {}
+    mode = str(v.get("mode") or "auto").strip().lower()
+    times = normalize_times([v.get("switch_at")]) if v.get("switch_at") not in (None, "") else []
+    return {"mode": mode if mode in TARGET_MODES else "auto",
+            "switch_at": times[0] if times else DEFAULTS["target"]["switch_at"]}
+
+
+def _next_bday(d: date, is_bday: Callable[[date], bool]) -> date:
+    for _ in range(31):                                  # 年末年始・連休でも 1 か月は続かない
+        d += timedelta(days=1)
+        if is_bday(d):
+            return d
+    return d
+
+
+def predict_target(now: datetime, is_bday: Callable[[date], bool], cfg: dict[str, Any] | None = None) -> date:
+    """予想する日。now は日本時間。cfg は load_control の結果か [target] の中身（無ければ既定 auto・15:30）。
+    auto: 営業日の switch_at より前は今日（朝の予想。データは前営業日まで）、switch_at 以降は翌営業日
+          （その日の大引けまでのデータで次の営業日を予想する）。休場日は次の営業日。
+    「最新データ（相場日）の翌営業日」をファイルを探さずに時計だけで決める（軽い）。"""
+    sec = cfg.get("target") if isinstance(cfg, dict) and isinstance(cfg.get("target"), dict) else cfg
+    t = normalize_target(sec)
+    today = now.date()
+    if t["mode"] == "next" or not is_bday(today):
+        return _next_bday(today, is_bday)
+    if t["mode"] == "today":
+        return today
+    h, m = (int(x) for x in t["switch_at"].split(":"))
+    return _next_bday(today, is_bday) if (now.hour, now.minute) >= (h, m) else today
+
+
+def judge_day(d: date, today: date, is_bday: Callable[[date], bool]) -> date:
+    """答え合わせする日。d がまだ来ていない日（大引け後に翌営業日を表示しているときなど）なら、
+    今日以前でいちばん近い営業日に戻す（まだ相場が無い日は答え合わせできないため）。"""
+    if d <= today:
+        return d
+    x = today
+    for _ in range(31):
+        if is_bday(x):
+            return x
+        x -= timedelta(days=1)
+    return x
 
 
 def _count(v: Any, default: int) -> int:
@@ -391,6 +449,6 @@ def take_raise(root: str | Path, tool: str = "gui") -> bool:
         return False
 
 
-__all__ = ["DEFAULTS", "MAX_COUNT", "pick_counts", "clear_quit", "raise_path", "request_raise", "take_raise", "quit_path", "quit_requested", "request_quit", "FIXED_IMAGE_COLUMNS", "IMAGE_COLUMNS", "OPTION_LABELS", "clear_stop", "config_mtime",
+__all__ = ["DEFAULTS", "TARGET_MODES", "judge_day", "normalize_target", "predict_target", "MAX_COUNT", "pick_counts", "clear_quit", "raise_path", "request_raise", "take_raise", "quit_path", "quit_requested", "request_quit", "FIXED_IMAGE_COLUMNS", "IMAGE_COLUMNS", "OPTION_LABELS", "clear_stop", "config_mtime",
            "column_key", "due_times", "edit_columns", "image_spec", "rename_column", "load_control", "next_time", "normalize_columns", "normalize_times",
            "request_stop", "save_control", "stop_path", "stop_requested"]

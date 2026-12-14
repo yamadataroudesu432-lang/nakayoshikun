@@ -125,7 +125,7 @@ def parser() -> argparse.ArgumentParser:
                         "auto-on・auto-off=足りない分を自動で抽出させる・させない／set=output の場所を保存（--path）／"
                         "run=抽出ロイド君で抽出する（--mode。終わったら集める）")
     p.add_argument("--mode", default=None, help="run: 抽出ロイド君のモード（既定は config/control.toml の [extract].mode か時刻で決める）")
-    p.add_argument("--date", default=None, help="run: 集める日（既定は今日。15:30 より後は次の営業日）")
+    p.add_argument("--date", default=None, help="run: 集める日（既定は予想する日。config/control.toml の [target]。15:30 より後は次の営業日）")
     p.add_argument("--no-collect", action="store_true", help="run: 抽出のあと集めない")
     p.add_argument("--path", default=None, help="output フォルダ（か抽出ロイド君のフォルダ）")
     p.add_argument("--deep", action="store_true", help="find: ドライブ全体（Windows）かホームの下を深く探す")
@@ -267,7 +267,7 @@ def parser() -> argparse.ArgumentParser:
     p = sub.add_parser("types", help="予想タイプ（短期1〜16・長期L1〜L11）: list=一覧と足りないデータ／run=全部流して残す"
                                      "／judge=答え合わせ／stats=タイプ別の的中率／data=データが増えればできる分析")
     p.add_argument("action", choices=["list", "run", "judge", "stats", "data"])
-    p.add_argument("--date", default=None, help="予想する日 YYYY-MM-DD（run で使う。既定は今日）")
+    p.add_argument("--date", default=None, help="予想する日 YYYY-MM-DD（run で使う。既定は予想する日。15:30 より後は翌営業日）")
     p.add_argument("--raw", default=None, help="入力フォルダ（既定は data/raw/<date>/）")
     p.add_argument("--only", nargs="*", default=None, help="このタイプだけ流す（例: 4 5 L2）")
     p.add_argument("--force", action="store_true", help="長期タイプも流し直す・JSON も読み直す（ふだんは1日1回）")
@@ -565,6 +565,25 @@ def cmd_store(args) -> int:
     return 0 if got else 1
 
 
+def _target_day(root: Path):
+    """--date を省いたときの予想する日（config/control.toml の [target]。既定は 15:30 より後なら翌営業日）。"""
+    from datetime import datetime
+
+    from stoppred.control import JST, load_control, predict_target
+    from stoppred.core.calendar import Calendar
+    try:
+        cal = Calendar.load(root / "config" / "holidays.csv")
+    except Exception:  # noqa: BLE001  カレンダーが無ければ土日だけ見る
+        cal = None
+
+    def is_bday(d) -> bool:
+        try:
+            return bool(cal.is_business_day(d)) if cal is not None else d.weekday() < 5
+        except Exception:  # noqa: BLE001  カレンダーに無い年は土日だけ見る
+            return d.weekday() < 5
+    return predict_target(datetime.now(JST), is_bday, load_control(root))
+
+
 def cmd_types(args) -> int:
     """終了コード: 0 正常（データ不足で飛ばしたタイプがあっても）/ 1 入力が読めない。"""
     from stoppred import ptypes as P
@@ -604,8 +623,7 @@ def cmd_types(args) -> int:
         for w in res.written:
             print(f"書き出し: {w}", file=sys.stderr)
         return 0
-    from stoppred.core.datefmt import today_jst
-    res = R.run_types(args.date or today_jst().isoformat(), root=root, raw_dir=args.raw, only=args.only,
+    res = R.run_types(args.date or _target_day(root).isoformat(), root=root, raw_dir=args.raw, only=args.only,
                       force=args.force, out_root=args.out)
     for line in res.lines():
         print(line)
@@ -657,7 +675,7 @@ def _extract_run(args) -> int:
     from stoppred import extractor as X
     from stoppred.collect import extractor_out_dir, load_collect_config, run_collect
     from stoppred.control import load_control
-    from stoppred.core.calendar import Calendar, to_date
+    from stoppred.core.calendar import to_date
     root = _root(args)
     cfg = load_collect_config(root)
     ctl = load_control(root)["extract"]
@@ -672,12 +690,7 @@ def _extract_run(args) -> int:
         return 1
     if args.no_collect or not ctl.get("collect_after", True):
         return 0
-    cal = Calendar.load(root / "config" / "holidays.csv")
-    t = to_date(args.date) if args.date else now.date()
-    if not args.date and evening:
-        t = cal.add_business_days(t, 1)
-    elif not args.date and not cal.is_business_day(t):
-        t = cal.add_business_days(t, 1)
+    t = to_date(args.date) if args.date else _target_day(root)
     res = run_collect(t, purpose="predict", root=root, auto_extract=False)
     print(f"集めた: {t}（終了コード {res.exit_code}）")
     for w in res.warnings:
