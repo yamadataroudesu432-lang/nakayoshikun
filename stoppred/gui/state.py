@@ -887,7 +887,7 @@ def level_view(r: Any, predict: dict[str, Any] | None, pred_mtime: float | None,
     """画面に出すレベル・信用度。入力フォルダが予想のあと変わっていなければ、予想で実際に使った値（predict.json の
     data_quality）を出す。ファイルはあっても中身が読めずに代用した入力は、流してみないと分からないため。"""
     v = {"level": r.level, "level_text": r.level_text, "confidence": r.confidence, "coverage": r.coverage,
-         "actual": False, "subs": {}, "unused": {}, "estimate": r.confidence}
+         "actual": False, "subs": {}, "unused": {}, "how": {}, "estimate": r.confidence}
     dq = (predict or {}).get("data_quality") or {}
     if dq and pred_mtime and raw_latest <= pred_mtime + 1:
         try:
@@ -898,6 +898,9 @@ def level_view(r: Any, predict: dict[str, Any] | None, pred_mtime: float | None,
             return v
         v["subs"] = {i.get("logical"): str(i.get("reason") or "") for i in dq.get("items", []) or []
                      if i.get("status") == "substituted"}
+        # 何で代用したか（当日の4本値を JPX株価の日足・JPXクオートなどから作ったとき。loaders/substitute.py）
+        v["how"] = {i.get("logical"): str(i.get("how") or "") + (f"・信用度の掛け率 {pct(i['keep'])}" if i.get("keep") is not None else "")
+                    for i in dq.get("items", []) or [] if i.get("status") == "substituted" and i.get("how")}
         # ファイルはあるのに予想で使えなかったもの（必須は代用・推奨は使わずに続けた）。見積もりより信用度が下がる元
         v["unused"] = {i.get("logical"): str(i.get("reason") or "") for i in dq.get("items", []) or []
                        if i.get("status") in ("substituted", "dropped")}

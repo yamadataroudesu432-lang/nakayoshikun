@@ -1751,15 +1751,20 @@ class App:
             lines.append(head)
             unused = v["unused"]
             req = [x for x in r.rows if x.required and (x.status in ("missing", "wrongday") or x.logical in unused)]
+            alt = [x for x in r.rows if x.status == "substitute" and x.logical not in unused]
             rec = [x for x in r.rows if not x.required and (x.status != "ok" or x.logical in unused)]
             parts = []
             if req:
                 parts.append("必須が足りない: " + "・".join(
                     f"{x.label}（{'読めなかった' if x.logical in unused and x.status == 'ok' else x.status_text}）"
                     for x in req))
+            if alt:
+                parts.append("別のデータで代わりを作る: " + "・".join(x.label for x in alt))
             if rec:
                 parts.append(f"推奨が {len(rec)} 件無い")
-            if r.can_predict and not subst:
+            if r.can_predict and not subst and alt:
+                parts.append("「② 予想する」で代わりのデータを使って予想できる")
+            elif r.can_predict and not subst:
                 parts.append("そのまま予想できる")
             elif r.can_predict or r.can_substitute:
                 parts.append("「② 予想する」で代用して予想する" if allow
@@ -1795,6 +1800,8 @@ class App:
 
         subs = subs or {}
         self.miss_subs = subs
+        how = (self.level_shown or {}).get("how") or {}
+        self.miss_how = how
 
         def bad(x) -> bool:
             return x.status in ("missing", "wrongday") or x.logical in subs
@@ -1813,6 +1820,8 @@ class App:
                 status = f"あり（{x.files[0]}" + (" ほか）" if len(x.files) > 1 else "）")
             if x.logical in subs and x.status == "ok":
                 status = f"ファイルはあるが使えなかった（{subs[x.logical] or '中身が読めない・別の日'}）"
+            if how.get(x.logical):
+                status += f" → 代用: {how[x.logical]}"
             keep = i.get("keep")
             mark = ("✗" if x.required else "⚠") if x.logical in subs and x.status == "ok" else x.mark
             vals = (mark, x.label, "必須" if x.required else "推奨", status, i.get("site", ""),
@@ -1879,6 +1888,9 @@ class App:
         if x.files:
             lines.append(f"  今あるファイル: {'・'.join(x.files)}")
         lines.append(f"  無いとき　　: {i.get('substitute', '')}")
+        done = (getattr(self, "miss_how", {}) or {}).get(x.logical)
+        if done:
+            lines.append(f"  今回の代用　: {done}")
         if i.get("keep") is not None:
             lines.append(f"  無いと残る　: {S.pct(i.get('keep'))}（これが無いとき、全部そろったときと同じ銘柄が残る割合）")
         lines += ["", "行をダブルクリックすると取得元のページが開きます。", getattr(self, "miss_basis", "")]

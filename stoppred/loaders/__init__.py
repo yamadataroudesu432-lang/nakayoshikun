@@ -167,6 +167,8 @@ class LoadContext:
         """必須データを代わりの扱いで済ませたことを残す（predict.json の data_quality・run.log・画面に出る）。"""
         from stoppred.core.readiness import substitute_text
         how = substitute_text(logical, self.layout_dir.parent)
+        if logical == "quote_today":            # 何で作ったかは作ったあとに分かる（loaders/substitute.py build_quote）
+            how = "手元の別のデータから代わりの4本値を作る"
         subs = self.extra.setdefault("substitutes", [])
         if any(x["logical"] == logical for x in subs):
             return
@@ -184,6 +186,11 @@ class LoadContext:
             self.extra.setdefault("dropped_why", {}).setdefault(logical, reason)
 
 
+def _can_sub(ctx: LoadContext, logical: str) -> bool:
+    """必須が欠けたとき止めずに代わりで続けるか。当日の4本値は [substitute] quote_today（既定オン）でも続ける。"""
+    return ctx.allow_missing or (logical == "quote_today" and bool(ctx.extra.get("quote_alt")))
+
+
 def _call_loader(ctx: LoadContext, logical: str) -> pd.DataFrame | None:
     src = ctx.source(logical)
     use_fallback = (not ctx.inventory.get(logical) and src.fallback
@@ -194,11 +201,12 @@ def _call_loader(ctx: LoadContext, logical: str) -> pd.DataFrame | None:
             ctx.warnings.append("[limit_master] ファイルなし（答え合わせのみなので jpxquote の日付列で判定）")
             return None
         if src.required:
-            if ctx.allow_missing:
+            err = MissingInputError(f"必須ファイルがありません: {logical}（{src.patterns}）", logical=logical)
+            if _can_sub(ctx, logical):
+                ctx.extra.setdefault("sub_errors", {})[logical] = err
                 ctx.substitute(logical, "ファイルなし")
                 return None
-            raise MissingInputError(f"必須ファイルがありません: {logical}（{src.patterns}）",
-                                    logical=logical)
+            raise err
         ctx.warnings.append(f"[{logical}] ファイルなし（推奨データ。使わずに続行）")
         ctx.dropped(logical)
         return None
@@ -206,9 +214,10 @@ def _call_loader(ctx: LoadContext, logical: str) -> pd.DataFrame | None:
     try:
         df = mod.load(ctx, logical)
     except DateGateError as e:
-        if src.required and not ctx.allow_missing:
+        if src.required and not _can_sub(ctx, logical):
             raise
         if src.required:
+            ctx.extra.setdefault("sub_errors", {})[logical] = e
             ctx.substitute(logical, f"別の日のデータ（{e}）")
             return None
         ctx.warnings.append(f"[{logical}] 別の日のデータのため不使用: {e}")
@@ -216,9 +225,10 @@ def _call_loader(ctx: LoadContext, logical: str) -> pd.DataFrame | None:
         ctx.dropped(logical, f"別の日のデータ（{e}）")
         return None
     except LayoutError as e:
-        if src.required and not ctx.allow_missing:
+        if src.required and not _can_sub(ctx, logical):
             raise
         if src.required:
+            ctx.extra.setdefault("sub_errors", {})[logical] = e
             ctx.substitute(logical, f"読めない（{e}）")
             return None
         ctx.warnings.append(f"[{logical}] レイアウト不一致のため不使用: {e}")
@@ -226,8 +236,9 @@ def _call_loader(ctx: LoadContext, logical: str) -> pd.DataFrame | None:
         ctx.dropped(logical, f"読めない（{e}）")
         return None
     except MissingInputError as e:          # 2倍値幅帯のマスター（E02）など
-        if not (src.required and ctx.allow_missing):
+        if not (src.required and _can_sub(ctx, logical)):
             raise
+        ctx.extra.setdefault("sub_errors", {})[logical] = e
         ctx.substitute(logical, f"使えない（{e}）")
         return None
     validate_loader_table(contract_of(logical), df)
@@ -248,6 +259,9 @@ def load_all(inventory: Inventory, target_date: date | str, *, calendar: Calenda
     ctx.warnings.extend(inventory.warnings)
     ctx.extra["labels_only"] = labels_only
     ctx.extra["allow_missing"] = bool(allow_missing) and not labels_only
+    if not labels_only:
+        from stoppred.loaders.substitute import enabled
+        ctx.extra["quote_alt"] = enabled(Path(config_dir).parent)
 
     parts: dict[str, list[pd.DataFrame]] = {}
     for logical in LOAD_ORDER:
@@ -265,17 +279,31 @@ def load_all(inventory: Inventory, target_date: date | str, *, calendar: Calenda
         if logical == "quote_today" and "labels_quote" in ctx.extra:
             parts.setdefault("labels", []).append(ctx.extra["labels_quote"])
 
-    if ctx.allow_missing and "quote_today" in inventory.sources and (only is None or "quote_today" in only) \
+    want_sub = ctx.allow_missing or ctx.extra.get("quote_alt")
+    if want_sub and "quote_today" in inventory.sources and (only is None or "quote_today" in only) \
             and not any(d is not None and len(d) for d in parts.get("quote_today", [])):
-        # 当日の4本値は空にできない。JAX 全銘柄_ナイト（基準値段＝当日終値）と PTS の前日終値から作る
-        from stoppred.loaders.substitute import quote_from_masters
-        q = quote_from_masters(ctx, parts)
+        # 当日の4本値は空にできない。途中までの JPX株価・JPX株価の日足・JPXクオート（[substitute] quote_today）、
+        # それでも足りない銘柄は JAX 全銘柄_ナイト（基準値段＝当日終値）と PTS の前日終値から作る（--allow-missing）
+        from stoppred.loaders.substitute import build_quote
+        q = build_quote(ctx, parts, use_jpx=bool(ctx.extra.get("quote_alt")), use_masters=ctx.allow_missing)
         if q is None:
+            notes = "・".join(ctx.extra.get("sub_notes") or [])
+            first = (ctx.extra.get("sub_errors") or {}).get("quote_today")
+            if first is not None and not ctx.allow_missing:
+                # 代わりも作れないなら、もとのわけ（ファイルなし・別の日・読めない）で止める
+                first.args = (f"{first.args[0]}（代わりの4本値も作れない" + (f": {notes}" if notes else "") + "）",)
+                raise first
             raise MissingInputError("当日の4本値（JPX株価・jpx 日報）が無く、代わりも作れない"
-                                    "（JAX 全銘柄_ナイトか夜間PTS、それと日中PTSかJAX 全銘柄_デイが要る）",
-                                    logical="quote_today")
+                                    "（JPX株価の日足・JPXクオート、または --allow-missing のとき JAX 全銘柄_ナイトか夜間PTS が要る）"
+                                    + (f": {notes}" if notes else ""), logical="quote_today")
         validate_loader_table("quote_today", q)
         parts["quote_today"] = [q]
+        sub = ctx.extra["quote_substitute"]
+        if not any(x["logical"] == "quote_today" for x in ctx.extra.get("substitutes", [])):
+            ctx.substitute("quote_today", "ファイルなし")
+        for x in ctx.extra.get("substitutes", []):
+            if x["logical"] == "quote_today":
+                x["how"], x["keep"] = sub["how"], sub["keep"]
 
     out: dict[str, pd.DataFrame] = {}
     for key in BUNDLE_KEYS:

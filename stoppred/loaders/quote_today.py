@@ -14,6 +14,7 @@ import pandas as pd
 
 from stoppred.contracts import DateGateError, LayoutError
 from stoppred.core.gates import classify_quote, date_gate
+from stoppred.core.reference import apply_reference, canonical_sector, load_reference
 
 COLS = ["code", "name", "market", "sector33", "prev_close", "open", "high", "low", "close",
         "change", "volume", "value", "trade_date"]
@@ -126,6 +127,11 @@ def load(ctx, logical: str) -> pd.DataFrame:
         raise DateGateError("予想に使う日の jpxquote が見つからない")
 
     df = pd.concat(groups["input"], ignore_index=True)
+    if ctx.extra.get("quote_alt") and not used_fallback:
+        # 行数が足りずに止まっても、読めた分は代わりの4本値の一番上に使う（loaders/substitute.py build_quote）
+        part = _finish(df.copy(), ctx.trade_date)
+        part["sector33"] = part["sector33"].map(lambda v: canonical_sector(v) or v)
+        ctx.extra["quote_partial"] = part
     if len(df) < spec.min_rows:
         raise LayoutError(f"[{logical}] 結合後の行数 {len(df)} が下限 {spec.min_rows} 未満"
                           "（分割ファイルの片方欠け？）", logical=logical)
@@ -135,7 +141,7 @@ def load(ctx, logical: str) -> pd.DataFrame:
             raise LayoutError(f"[{logical}] 行数 {len(df)} が前営業日 {prev['rows']} の半分未満",
                               logical=logical)
     out = _finish(df, ctx.trade_date)
-    from stoppred.core.reference import apply_reference, canonical_sector, load_reference
+    ctx.extra.pop("quote_partial", None)
     if used_fallback:
         # 日報で代用した日は、市場区分・33業種を銘柄参照表で上書き（日報の業種ずれ・ETF の区別。core/reference.py）
         ref = load_reference(ctx.layout_dir.parent)
