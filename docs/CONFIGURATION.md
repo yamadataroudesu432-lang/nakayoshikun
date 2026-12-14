@@ -14,7 +14,7 @@
 
 | ファイル | 中身 | 画面から変える所 | 主に読むコード |
 |---|---|---|---|
-| `config/sources.toml` | ★ 入力の契約（論理名・ファイル名パターン・必須/推奨・`ready_mode`・`settle_sec`・`[ignore]`） | — | core/discover.py |
+| `config/sources.toml` | ★ 入力の契約（論理名・ファイル名パターン・必須/推奨・`ready_mode`・`settle_sec`・`[ignore]`・`summary_sheets`＝このシートだけの冊は中身なしとして飛ばす） | — | core/discover.py |
 | `config/layouts/*.toml`（20本） | 入力ごとの列名の別名・値の検証 | — | core/layout.py |
 | `config/source_info.toml` | 入力ごとの取得元・代用・重み・信用度の掛け率（判定には使わない。quote_today の keep_daybar=1.0・keep_jquote=0.19 は 2026-12-13 追加・未計測） | — | core/readiness.py |
 | `config/features.toml` | 入力側の閾値（照合ゲート・材料の時間帯・業種の上位数） | — | features/・core/gates.py |

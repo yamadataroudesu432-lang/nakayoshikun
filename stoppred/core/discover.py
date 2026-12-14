@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import fnmatch
+import re
 import tomllib
 import unicodedata
 from dataclasses import dataclass, field
@@ -60,6 +61,7 @@ class Source:
     multi: bool = False
     encodings: list[str] = field(default_factory=list)
     fallback: str | None = None                       # ファイルが無いとき代わりに読む論理名
+    summary_sheets: list[str] = field(default_factory=list)   # このシートだけの冊は中身なしとして飛ばす
 
 
 @dataclass
@@ -108,6 +110,20 @@ class Inventory:
         return lines
 
 
+def find_sheet(sheet_names: list[str], want: str) -> str | None:
+    """シート名を探す。同じ名前が無ければ、全角半角・「_」・空白の違いだけのもの（JPX株価現在値 ＝ JPX株価_現在値）。"""
+    if want in sheet_names:
+        return want
+    key = lambda s: re.sub(r"[\s_＿]", "", unicodedata.normalize("NFKC", str(s)))
+    hit = [n for n in sheet_names if key(n) == key(want)]
+    return hit[0] if len(hit) == 1 else None
+
+
+def is_summary_book(sheet_names: list[str], summary_sheets: list[str] | None) -> bool:
+    """読むシートが無く、控えのシート（summary_sheets）だけの冊か。シート名の一覧だけで決める（中身は読まない）。"""
+    return bool(summary_sheets) and bool(sheet_names) and set(sheet_names) <= set(summary_sheets)
+
+
 def load_sources(path: str | Path = DEFAULT_SOURCES) -> tuple[dict[str, Source], dict[str, Any]]:
     with open(path, "rb") as f:
         cfg = tomllib.load(f)
@@ -126,6 +142,7 @@ def load_sources(path: str | Path = DEFAULT_SOURCES) -> tuple[dict[str, Source],
             multi=bool(v.get("multi", False)),
             encodings=list(v.get("encodings", default_enc)),
             fallback=v.get("fallback"),
+            summary_sheets=list(v.get("summary_sheets", [])),
         )
     return sources, cfg
 

@@ -32,7 +32,7 @@ from typing import Any
 
 import pandas as pd
 
-from stoppred.core.discover import COLLECT_FILE, COLLECT_JUDGE_FILE, Source, _match, load_sources
+from stoppred.core.discover import COLLECT_FILE, COLLECT_JUDGE_FILE, Source, _match, find_sheet, is_summary_book, load_sources
 from stoppred.core.io_utils import normalize_code, to_datetime, to_number
 from stoppred.core.layout import LayoutSpec, _find_header, apply_layout, load_layout, norm_header
 
@@ -390,8 +390,12 @@ def _check_excel(d: Diagnosis, raw: bytes, ext: str) -> None:
                   fix="別の日のデータなので AI では直せない。相場日のファイルを取得し直す。", fixable=False)
             return
     elif want and want != "*":
-        if want in names:
-            sheet = want
+        if find_sheet(names, want) is not None:
+            sheet = find_sheet(names, want)
+        elif d.source is not None and is_summary_book(names, d.source.summary_sheets):
+            d.verdict = (f"中身の無い冊（シート {names} だけ）。分割保存のまとめ（中身は分割01〜の冊）か、"
+                         "1銘柄も取れなかった回。仲良し君はこの冊を読まずに飛ばす（ファイルとしての問題はない）")
+            return
         else:
             near = difflib.get_close_matches(want, names, n=1)
             d.add("sheet", "error", f"シート「{want}」が無い（あるのは {names}）",

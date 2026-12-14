@@ -77,9 +77,11 @@ def build_reference(paths: list[Path]) -> pd.DataFrame:
     frames = []
     for p in paths:
         p = Path(p)
-        sheets = pd.read_excel(p, sheet_name=None, dtype=str)
-        for sh, df in sheets.items():
-            if sh in ("JPXクオート", "JPX株価_現在値", "JPX詳細_基本情報") and len(df):
+        # 使うシートだけ読む（jpxquote の日足・年ごとのシートは何十万行もあるので開かない）
+        from stoppred.core.io_utils import list_sheets
+        want = [sh for sh in list_sheets(p) if sh in ("JPXクオート", "JPX株価_現在値", "JPX詳細_基本情報")]
+        for sh, df in (pd.read_excel(p, sheet_name=want, dtype=str) if want else {}).items():
+            if len(df):
                 frames.append(_from_sheet(df, f"{p.name}:{sh}"))
     if not frames:
         return pd.DataFrame(columns=COLS)

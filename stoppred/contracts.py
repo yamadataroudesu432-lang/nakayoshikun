@@ -70,6 +70,13 @@ class LayoutError(StopPredError):
     exit_code = EXIT_LAYOUT
 
 
+class SummaryBookError(LayoutError):
+    """読むシートが無く、控えのシート（sources.toml の summary_sheets）だけの冊。
+    抽出ロイド君の分割保存で、全部を分割01〜に書き終えたときの最後の冊（「N本に分割して保存」の1行だけ）や、
+    1銘柄も取れなかった回（JPX株価情報［Message］だけ）。読む冊が足りなければ行数の検査（E05）で止まる。
+    中身が無いだけで壊れてはいないので、黙って飛ばす（修復プロンプトも書かない）。"""
+
+
 class SameDayLeakError(StopPredError):
     """E20: 検証で同じ日の値を特徴量と正解の両方に使った。"""
     exit_code = EXIT_MISSING_INPUT
