@@ -395,6 +395,7 @@ def test_window_demo_animates_and_stops_when_hidden(world):
     try:
         mon = M.AppMonitor(tkr, root, demo=True, toplevel=False)
         for t in (20, 36, 42, 60, 80, 92):                                      # あわてる・走る・終わる・作業中・エラー
+            mon.t0 = time.monotonic() - t            # デモの時計（0.5 秒ごとの _demo_tick）も同じ時刻にそろえる
             mon.apply(A.demo_states(t))
             for _ in range(3):
                 tkr.update()
