@@ -38,7 +38,7 @@ def test_config_csvs_with_kanji_have_bom():
 
 
 def test_bat_files_are_utf8_crlf_with_chcp():
-    bats = [ROOT / "setup.bat", ROOT / "main.bat", *sorted((ROOT / "scripts").glob("*.bat"))]
+    bats = [ROOT / "setup.bat", ROOT / "main.bat", ROOT / "monitor.bat", *sorted((ROOT / "scripts").glob("*.bat"))]
     assert len(bats) >= 5
     for p in bats:
         b = p.read_bytes()

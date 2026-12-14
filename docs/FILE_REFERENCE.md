@@ -31,6 +31,7 @@
 | `health_check.bat` | Windows 稼働チェック | python -m stoppred.tools.launcher health [--full] | launcher.py（--full で doctor） | UTF-8・CRLF | 実装済み |
 | `logs/README.txt` | logs フォルダの説明 | launcher.log・*.out.log・実行中ログ.log・run/*.json の意味 | launcher.py | logs/ の中身は git に入れない（README.txt だけ） | 実装済み |
 | `main.bat` | Windows メイン画面を開く | pythonw -m stoppred gui（無ければ python）。開けない原因を表示 | stoppred.gui | UTF-8・CRLF | 実装済み |
+| `monitor.bat` | Windows 3アプリの見守りモニターを開く（`--demo` でデモ） | pythonw -m stoppred appmonitor（無ければ python）。開けない原因を表示。2つ目は開かない | stoppred.appwatch・gui/monitor_window.py | UTF-8・CRLF | 実装済み |
 | `main.command` | macOS ダブルクリック用 | main.sh を呼ぶ | main.sh | LF | 実装済み |
 | `main.sh` | macOS/Linux メイン画面を開く | tkinter を確かめて python -m stoppred gui | stoppred.gui | LF | 実装済み |
 | `pyproject.toml` | パッケージ定義 | 名前 stoppred・version 0.1.0・Python>=3.11・依存（pandas<4・openpyxl・Pillow・xlrd）・任意 [dev] pytest・[dnd] tkinterdnd2 | setup.bat の pip install -e .[dev] | 依存の上限（pandas<4）は .xls を読む xlrd のため | 実装済み |
@@ -177,6 +178,7 @@
 | `stoppred/gui/dock.py` | メイン画面の下の欄（タブ: 提供スペース・実行ログ・run.log …）を、ブラウザのタブのように扱う。 | 359 行 | 外部: tkinter | 画面を変えたら SCREEN_REFERENCE.md・USER_MANUAL.md・docs/guide/index.html も直す。tests/test_gui.py は画面（DISPLAY）が無いと一部 skip | 実装済み |
 | `stoppred/gui/dropzone.py` | メイン画面の左下の「ここにファイルを落とす」受け口（ドラッグ＆ドロップ）。 | 171 行 | 内部: core<br>外部: tkinter・tkinterdnd2 | 画面を変えたら SCREEN_REFERENCE.md・USER_MANUAL.md・docs/guide/index.html も直す。tests/test_gui.py は画面（DISPLAY）が無いと一部 skip | 実装済み |
 | `stoppred/gui/livelog.py` | 「実行中ログ」の画面: いま何をしているかを、時刻つきの日本語で流す（メイン画面の右の縦のボタンで切り替える）。 | 262 行 | 内部: gui.app<br>外部: tkinter | 人が読む日本語だけを出し、秘密らしい文字（token・password など）は伏せる。logs/実行中ログ.log は 1 MB×3 世代 | 実装済み |
+| `stoppred/gui/monitor_window.py` | 3アプリの見守りモニターの窓: ロボットのアニメ（歩く・走る・あわてる・エラー・眠る・跳ねる）・進み具合と残り時間・吹き出し・今の設定・デモ。 | 558 行 | 内部: appwatch・watch（ロック）<br>外部: tkinter | 図形は1回だけ作り、こまごとに座標と色だけ変える。別スレッドから tkinter に触らない（queue）。隠れている間は止める | 実装済み |
 | `stoppred/gui/marks_dialog.py` | 「的中記号の設定」ウィンドウ（tkinter）。オリジナルの記号と、その記号を付ける式を決める（core/marks.py）。 | 280 行 | 内部: core・evaluate.judge<br>外部: tkinter | 画面を変えたら SCREEN_REFERENCE.md・USER_MANUAL.md・docs/guide/index.html も直す。tests/test_gui.py は画面（DISPLAY）が無いと一部 skip | 実装済み |
 | `stoppred/gui/nakayoshi.ico` | アイコン（Windows ショートカット・窓） | — | setup_env.py・gui/app.py | pyproject の package-data に入っている | 実装済み |
 | `stoppred/gui/nakayoshi.png` | アイコン（窓） | — | gui/app.py | 同上 | 実装済み |
@@ -204,6 +206,7 @@
 | `stoppred/loaders/short_sale.py` | 空売り価格規制のトリガー抵触（条件④）。JAX ナイト・JAX デイ・JPX を同じ形にする。 | 48 行 | 内部: core.io_utils<br>外部: pandas | 入力の読み方が変わる。config/sources.toml・config/layouts/ と合わせ、tests/test_real_1207.py・test_layout.py で確かめる。SQLite の t_<表> の列も変わる（DATABASE.md） | 実装済み |
 | `stoppred/loaders/substitute.py` | 代用して予想する（predict --allow-missing）ときの、当日の4本値（quote_today）の作り方。 | 93 行 | 内部: core.reference・loaders.limit_master<br>外部: numpy・pandas | 入力の読み方が変わる。config/sources.toml・config/layouts/ と合わせ、tests/test_real_1207.py・test_layout.py で確かめる。SQLite の t_<表> の列も変わる（DATABASE.md） | 実装済み |
 | `stoppred/monitor.py` | 状況モニター（拡張機能の「現在の状況ビュワー」用）。out/monitor/ に今の状態と出来事を書く。 | 136 行 | 内部: control | 変えたら関係する資料（PROJECT_RULES.md の対応表）を確認する | 実装済み |
+| `stoppred/appwatch.py` | 3アプリの見守りモニターの中身: 抽出ロイド君（run/server.json と 127.0.0.1 の読むだけの問い合わせ）・仲良し君（out/monitor）・erume（logs/daily のログ）の様子と設定を読む。デモの模擬データ。`appmonitor` コマンド。 | 763 行 | 内部: control・links・tools.launcher・errorcodes・watch | 相手のアプリは読むだけ（書かない・命令しない）。鍵などの秘密は出さない | 実装済み |
 | `stoppred/ptypes/__init__.py` | 予想タイプの一覧（config/predict_types.toml）と、そのオン／オフ・データの有無の判定。 | 244 行 | 内部: core.datefmt・core.store | 画面からも読むので ptypes/__init__.py に pandas を持ち込まない（軽さの決まり）。SQLite の ptype_* 表（DATABASE.md） | 実装済み |
 | `stoppred/ptypes/bars.py` | 日足（1銘柄1日1行）を SQLite の bars に貯める。予想タイプの日足の計算と答え合わせに使う。 | 187 行 | 内部: loaders.jpx_json・strategies.long_term<br>外部: pandas | SQLite の bars / ptype_meta を作る | 実装済み |
 | `stoppred/ptypes/report.py` | 管理側が見る、予想タイプの全項目のデータ（集計と明細）。 | 276 行 | 内部: stoppred・core.store<br>外部: numpy・pandas | 画面からも読むので ptypes/__init__.py に pandas を持ち込まない（軽さの決まり）。SQLite の ptype_* 表（DATABASE.md） | 実装済み |
@@ -291,6 +294,7 @@
 | `tests/test_layout.py` | 工程2: レイアウト検証（設計書 14章）。崩れた見本で必ず止まること。 | 104 行 | 内部: contracts・core.discover・core.io_utils・core.layout<br>外部: pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_limit_master_choice.py` | 値幅マスターのデイ／ナイト選択（jpxquote の終値と基準値段の一致率で翌日用を選ぶ）。 | 74 行 | 内部: core.discover・core.price_limit・features<br>外部: pandas・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_links.py` | 抽出ロイド君（in）・erume（out）とのつながり（stoppred/links.py）。 | 181 行 | 内部: stoppred・__main__・gui.app・monitor<br>外部: pytest・tkinter | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
+| `tests/test_appmonitor.py` | 3アプリの見守りモニター（appwatch.py・gui/monitor_window.py）: 偽の抽出ロイド君（HTTP）・erume のログ・out/monitor で状態の決まり方・秘密を出さない・設定・コマンド・画面・メニュー。 | 479 行 | 内部: appwatch・gui.monitor_window・gui.app・__main__<br>外部: pytest・tkinter | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_livelog.py` | 「実行中ログ」の画面（stoppred/gui/livelog.py）: 右の縦のボタンで切り替え・日本語の行・ファイルに残す。 | 87 行 | 内部: gui.app・gui.livelog<br>外部: pytest・tkinter | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_long_term.py` | 長期目線パターン（B）。実物の JSON（tests/fixtures/jpx_json）と合成の JSON・TDnet で確かめる。 | 216 行 | 内部: stoppred・contracts・features・strategies.base・strategies.long_term・strategies.registry<br>外部: numpy・pandas・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_notify.py` | 予想が出たらすぐ配信（B、writers/notify.py）。手元に小さな HTTP サーバーを立てて受け取りを確かめる。 | 149 行 | 内部: stoppred・writers<br>外部: pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |

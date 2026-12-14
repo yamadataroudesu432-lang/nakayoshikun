@@ -538,6 +538,29 @@ def check_links(root: Path, log: logging.Logger, c: Check) -> None:
             say(log, "✓" if v.state == "session" else "・", text)
 
 
+def check_appmonitor(root: Path, log: logging.Logger, c: Check) -> None:
+    """3アプリの見守りモニターが読むもの（抽出ロイド君の状態の問い合わせ・erume のログ・仲良し君の out/monitor）を1回読む。
+    相手が止まっているのは普通のことなので ⚠ にしない。読み取りで例外が出たときだけ ⚠（モニターは動くが、その欄が読めない）。"""
+    try:
+        from stoppred import appwatch as AW
+        cfg = AW.load_config(root)
+        res = AW.Watcher(root, cfg).poll()
+    except Exception as e:  # noqa: BLE001
+        c.warns += 1
+        say(log, "⚠", f"見守りモニター: 様子を読めない（{type(e).__name__}）", "python -m stoppred appmonitor --once で原因を見る")
+        return
+    say(log, "・", "見守りモニター: " + ("使う" if cfg["enabled"] else "使わない設定（[appmonitor] enabled = false）")
+        + f"・{cfg['fps']} こま／秒・{cfg['poll_sec']} 秒ごと")
+    for v in res.values():
+        text = f"  {v.title}: {v.label}" + (f"（{AW.progress_text(v)}）" if AW.progress_text(v) else "") \
+            + (f" — {v.error or v.message}" if (v.error or v.message) else "")
+        if v.message.startswith("読めませんでした"):
+            c.warns += 1
+            say(log, "⚠", text, "python -m stoppred appmonitor --once で原因を見る")
+        else:
+            say(log, "・", text)                        # 相手のエラーは相手の画面・ログで直す（ここでは数えない）
+
+
 # ---------------------------------------------------------------------------
 # 起動・終了
 # ---------------------------------------------------------------------------
@@ -757,6 +780,7 @@ def main(argv: list[str] | None = None) -> int:
     print(" [3/3] つなぐ先")
     check_local_ai(root, log, c)
     check_links(root, log, c)
+    check_appmonitor(root, log, c)
     say(log, "・", "ポート: 仲良し君は Web サーバーを持たない（開くポートは無い）")
     if a.full:
         print(" [+] 運用チェック（python -m stoppred doctor）")

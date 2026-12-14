@@ -47,6 +47,9 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     "factcheck": {"auto": True, "gate": False, "cross_check": True},
     "monitor": {"enabled": True, "events_max_kb": 1024},
     "links": {"enabled": True, "interval_sec": 30, "erume_dir": "", "extractor_dir": ""},
+    # 3アプリの見守りモニター（stoppred/appwatch.py・gui/monitor_window.py）。項目の意味は appwatch.DEFAULTS
+    "appmonitor": {"enabled": True, "open_on_start": False, "fps": 8, "poll_sec": 2, "topmost": False, "demo": False,
+                   "stall_sec": 180, "error_hold_sec": 600, "extractor_port": 0},
     # 予想する銘柄数（上昇・下落それぞれ 0〜MAX_COUNT。0 はその側を出さない）。予想・画像・見本の行数がこれに合う
     "count": {"up": 10, "down": 10},
     # T_N_E フォルダ（ツールどうしの受け渡し。stoppred/tne.py）。root が空なら デスクトップ/T_N_E

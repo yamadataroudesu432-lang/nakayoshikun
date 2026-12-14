@@ -466,6 +466,8 @@ class App:
         self.tk.after(100, self._poll_queue)
         self.tk.after(4000, self._tick)
         self.tk.after(800, self._links_tick)
+        if self._appmon_cfg()["open_on_start"] and self._appmon_cfg()["enabled"]:
+            self.tk.after(1500, self.open_appmonitor)
         self._clock()
 
     # ---- 見た目 ----------------------------------------------------------
@@ -618,6 +620,16 @@ class App:
                           command=self._links_toggled)
         v.add_command(label="的中記号の設定（オリジナルの記号と式）…", command=self.open_marks)
         v.add_command(label="予想タイプの一覧（全タイプ・足りないデータ・集計・明細）…", command=self.open_types)
+        # 3アプリの見守りモニター（gui/monitor_window.py）。[appmonitor] enabled = false なら押せない
+        self.appmon = None
+        self.appmon_lock = None
+        am = self._appmon_cfg()
+        v.add_command(label="3アプリの見守りモニター（抽出ロイド君・仲良し君・erume をロボットで見る）…",
+                      command=self.open_appmonitor, state="normal" if am["enabled"] else "disabled")
+        v.add_command(label="3アプリの見守りモニター（デモ・模擬データ）…", command=lambda: self.open_appmonitor(demo=True))
+        self.appmon_start_var = tk.BooleanVar(value=bool(am["open_on_start"]))
+        v.add_checkbutton(label="メイン画面を開いたら見守りモニターも開く", variable=self.appmon_start_var,
+                          command=self._appmon_start_toggled)
         v.add_separator()
         # 下の欄（ログのモニター）と左下の受け口。切り替えると config/gui.local.toml に残る
         self.drop_var = tk.BooleanVar(value=bool(self.cfg.get("drop_enabled", True)))
@@ -1578,6 +1590,45 @@ class App:
         from stoppred.gui.types_window import TypesWindow
         TypesWindow(self.tk, self.root_dir, fonts=self.fonts, run_job=self.run_job, open_path=self.open,
                     day=lambda: self.day)
+
+    def _appmon_cfg(self) -> dict:
+        from stoppred.appwatch import load_config
+        return load_config(self.root_dir)
+
+    def open_appmonitor(self, demo: bool | None = None) -> None:
+        """3アプリの見守りモニター。1つだけ開く（開いていれば前に出す。monitor.bat で別に開いていればそう伝える）。"""
+        if self.appmon is not None and self.appmon.alive():
+            if demo is not None and bool(self.appmon.cfg["demo"]) != demo:
+                self.appmon.demo_var.set(demo)
+                self.appmon._demo_toggled()
+            self.appmon.show()
+            return
+        from stoppred.watch import SingleInstance
+        lk = SingleInstance(self.root_dir / "logs" / "run" / "appmonitor.lock")
+        if not lk.acquire():
+            messagebox.showinfo("仲良し君", "見守りモニターは別の窓（monitor.bat）でもう開いています。タスクバーを見てください。",
+                                parent=self.tk)
+            return
+        self.appmon_lock = lk
+        from stoppred.gui.monitor_window import AppMonitor
+        self.appmon = AppMonitor(self.tk, self.root_dir, demo=demo, on_close=self._appmon_closed)
+        self.live.add("見守りモニターを開きました" + ("（デモ）" if demo else ""))
+
+    def _appmon_closed(self) -> None:
+        self.appmon = None
+        if self.appmon_lock is not None:
+            try:
+                self.appmon_lock.fh.close()
+            except (OSError, AttributeError):
+                pass
+            self.appmon_lock = None
+
+    def _appmon_start_toggled(self) -> None:
+        from stoppred.appwatch import save_config
+        try:
+            save_config(self.root_dir, open_on_start=bool(self.appmon_start_var.get()))
+        except OSError as e:
+            messagebox.showerror("仲良し君", f"設定を保存できませんでした:\n{e}", parent=self.tk)
 
     def open_marks(self) -> None:
         from stoppred.gui.marks_dialog import MarksDialog
@@ -3120,6 +3171,8 @@ class App:
             self.runner.stop()
         self.zoom.flush()
         self._save_layout()
+        if self.appmon is not None:
+            self.appmon.close()
         self.tk.destroy()
 
 
