@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from stoppred.contracts import LayoutError
+from stoppred.contracts import LayoutError, SummaryBookError
 
 from stoppred.core.io_utils import to_datetime
 
@@ -15,7 +15,10 @@ def load(ctx, logical: str) -> pd.DataFrame:
     for fi in ctx.inventory.get(logical):
         try:
             res = ctx.apply(logical, ctx.read_raw(fi, logical), fi)
-        except LayoutError as e:              # 「JPX詳細」だけの空ファイルなど、1本だけ読めないときは飛ばす
+        except SummaryBookError as e:         # 「JPX詳細」「該当なし」だけの中身の無い冊（分割保存のまとめ・取得なし）
+            ctx.gate(f"skip:{logical}", "ok", str(e))
+            continue
+        except LayoutError as e:              # 1本だけ読めないときは飛ばす、1本だけ読めないときは飛ばす
             ctx.warnings.append(f"[{logical}] {fi.name} は読めないので使わない: {e}")
             continue
         frames.append(res.df)

@@ -99,3 +99,27 @@ def test_sheet_name_without_underscore():
     assert is_summary_book(["JPX株価情報"], ["JPX株価情報"])
     assert not is_summary_book(["JPX株価情報", "JPX株価_現在値"], ["JPX株価情報"])
     assert not is_summary_book(["JPX株価情報"], [])
+
+
+def test_empty_jpxdetail_books_are_skipped_quietly():
+    """12/07 の実物: jpxdetail の3冊はシート「JPX詳細」（取得なし・分割保存のまとめ）だけ。修復の対象にしない。"""
+    from conftest import ROOT
+    from stoppred.core.diagnose import diagnose_file
+    fix = ROOT / "tests" / "fixtures" / "2026-12-07"
+    for name in ("抽出roid君1号_jpxdetail_20261207_124518.xlsx", "抽出roid君1号_jpxdetail_20261207_125308.xlsx"):
+        d = diagnose_file(fix / name, target_date="2026-12-07")
+        assert d.ok and not d.problems and "中身の無い冊" in d.verdict
+
+
+def test_disclosure_load_has_no_warning_for_empty_books(tmp_path):
+    import shutil
+    from conftest import ROOT
+    from stoppred.core.discover import discover
+    from stoppred.loaders import load_all
+    fix = ROOT / "tests" / "fixtures" / "2026-12-07"
+    for p in fix.glob("抽出roid君1号_jpxdetail_*.xlsx"):
+        shutil.copy(p, tmp_path / p.name)
+    inv = discover(tmp_path, ROOT / "config" / "sources.toml", require_ready=False)
+    t, ctx = load_all(inv, "2026-12-07", only=["disclosure"], allow_missing=True)
+    assert len(t["disclosure"]) > 0
+    assert not any("jpxdetail" in w and "使わない" in w for w in ctx.warnings)
