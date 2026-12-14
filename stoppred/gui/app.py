@@ -395,9 +395,9 @@ class App:
 
         self.cal = S.load_calendar(root_dir)
         self.strats = S.strategies(root_dir)
-        self.day = self._parse(start_date) or S.default_target(self.cal)
         self.runner = Runner(root_dir)
         self.ctl = S.control_config(root_dir)
+        self.day = self._parse(start_date) or self._target()
         self.monitor = Monitor(root_dir, "gui", enabled=bool(self.ctl["monitor"].get("enabled", True)),
                                events_max_kb=int(self.ctl["monitor"].get("events_max_kb", 1024)))
         self.job_step = 0
@@ -1493,7 +1493,11 @@ class App:
 
     def go_today(self) -> None:
         self.cal = S.load_calendar(self.root_dir)
-        self.set_day(S.default_target(self.cal))
+        self.set_day(self._target())
+
+    def _target(self) -> date:
+        """予想する日（設定の [target]。既定は大引け 15:30 より後なら翌営業日）。"""
+        return S.default_target(self.cal, target=self.ctl.get("target"))
 
     @property
     def strategy(self) -> str:
@@ -1636,11 +1640,14 @@ class App:
             self.cal = S.load_calendar(root)
             self.sig = {}
         note = S.calendar_note(self.cal, d)
-        self.day_note.configure(text=f"{S.fmt_date(d)}" + (f"　{note}" if note else ""),
+        jd = S.judge_date(self.cal, d)
+        hint = "" if note or jd == d else \
+            f"　この日を予想（相場日 {S.fmt_date(S.shift_business_day(self.cal, d, -1))}。答え合わせのボタンは {jd.isoformat()} の分）"
+        self.day_note.configure(text=f"{S.fmt_date(d)}" + (f"　{note}" if note else hint),
                                 foreground=WARN_FG if note else "")
         self.ops_frame.configure(text=f"操作（{S.fmt_date(d)}・{st}）")
 
-        rows = S.list_dates(root, st, extra=(d, S.default_target(self.cal)))
+        rows = S.list_dates(root, st, extra=(d, self._target()))
         if self.sig.get("dates") != rows:
             self.sig["dates"] = rows
             self._fill_tree(rows)
@@ -1936,7 +1943,7 @@ class App:
         try:
             tv = self.tree
             tv.delete(*tv.get_children())
-            today = S.default_target(self.cal)
+            today = self._target()
             for r in rows:
                 tags = []
                 if r.day == today:
@@ -2947,7 +2954,10 @@ class App:
                                           run_collect=lambda: self.run_job("collect"), tab=tab)
 
     def _settings_saved(self) -> None:
+        before = self._target()
         self.ctl = S.control_config(self.root_dir)
+        if self.day == before and self._target() != before:
+            self.set_day(self._target())             # 予想する日の決め方を変えたら、表示中の日も合わせる
         self.split_var.set(self.split_names.get(self.ctl["image"].get("split", "both"), self.split_names["both"]))
         self.monitor.enabled = bool(self.ctl["monitor"].get("enabled", True))
         self._option_buttons()

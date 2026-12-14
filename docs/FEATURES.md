@@ -15,6 +15,7 @@
 
 | 機能 | 状態 | 入口 | 主なコード | 動作確認 |
 |---|---|---|---|---|
+| 予想する日を自動で決める（15:30 より後は翌営業日。いつも今日・いつも翌営業日にも切り替え） | 実装済み（2026-12-14、設定で切り替え） | メイン画面の日付・「今日」・時刻トリガー・設定 → オプション機能（control.toml `[target]`） | control.py・gui/state.py | 自動テスト（test_gui・test_triggers_options）。Windows 実機の画面は未確認 |
 | 翌日ストップ高10・ストップ安10の予想（条件①〜④・確度・到達率・業種上限・理由文） | 実装済み（rule_version v4） | `predict --strategy stop_next_day`・メイン画面「② 予想する」 | strategies/stop_next_day/ | R-07・R-08 |
 | 1週間保有の予想（D の始値で買い5営業日目の終値で決済） | 一部実装（閾値 v0-draft） | `predict --strategy hold_1week` | strategies/hold_1week/ | 自動テストのみ |
 | 長期目線の予想（60営業日、点数表） | 一部実装（閾値 v0-draft。JPX株価 JSON が無い日は候補0） | `predict --strategy long_term` | strategies/long_term/ | 自動テストのみ |
