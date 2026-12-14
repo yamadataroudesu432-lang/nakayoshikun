@@ -121,6 +121,9 @@ def build(target_date: date | str, raw_dir: str | Path | None = None, *,
         "universe_count": int(feat["in_universe"].sum()),
         "layout_diffs": ctx.layout_diffs,
         "data_quality": dq,
+        # 何を何で代用したか（全部。信用度に数えない入力も入る）。api.run_predict が out/substitute/代用の記録.csv に残す
+        "substitutes": [{k: v for k, v in x.items() if k in ("logical", "reason", "how", "keep", "source_file", "rows", "auto")}
+                        for x in ctx.extra.get("substitutes", [])],
         **mat_meta,
     }
     return FeatureSet(target_date=t.isoformat(), trade_date=ctx.trade_date.isoformat(),

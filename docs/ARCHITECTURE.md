@@ -105,7 +105,7 @@ flowchart TB
 1. 休場日を確かめる（core/calendar.py）。
 2. `data/raw/<日付>/` を探す（core/datefmt.py・discover.py）。無ければ SQLite から戻す（core/store.py）。zip は展開（core/unzip.py）。
 3. 読んでよいか（core/ready.py）→ 論理名ごとにファイルを選ぶ（sources.toml、md5 で重複を落とす）。
-4. 読む（loaders/）・列を確かめる（core/layout.py、config/layouts/）・照合ゲート（core/gates.py）。
+4. 読む（loaders/）・列を確かめる（core/layout.py、config/layouts/）・照合ゲート（core/gates.py）。無い・読めない入力があるときだけ、未使用のファイルの見出しを core/autosub.py で調べ、当てはまったものを同じローダー・同じ検証で読む（何を何で代用したかは out/substitute/代用の記録.csv）。
 5. 特徴量（features/）→ パターンの計算（strategies/）→ 補助スコア（plugins/）。
 6. 書き出し（writers/、outputs.toml の formats の順。status が最後に _DONE）→ すぐ配信（notify、オンのとき）。提供画像・予想タイプの結果は、T_N_E があれば `仲良し君out/` にも写す（tne.py）。
 7. 読んだ表を SQLite に（core/store.py）。悪いファイルの修復プロンプト（core/diagnose.py）。

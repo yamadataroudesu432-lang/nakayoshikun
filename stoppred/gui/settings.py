@@ -288,6 +288,14 @@ class SettingsWindow:
         ttk.Entry(tg, textvariable=self.tg_at, width=7).pack(side="left", padx=(4, 8))
         ttk.Label(tg, text="（既定 15:30＝大引け。土日・祝日・年末年始は飛ばす）",
                   foreground="#555").pack(side="left")
+        self.sub_files = tk.BooleanVar()
+        ttk.Checkbutton(f, text="足りない・読めないデータがあるとき、取り込んだほかのファイルの中身を自動で調べて代用する",
+                        variable=self.sub_files).grid(row=r + 13, column=0, columnspan=4, sticky="w", pady=(8, 0))
+        self.sub_types = tk.BooleanVar()
+        ttk.Checkbutton(f, text="代用したデータで新しく出せる予想タイプ・新しいタイプの候補も調べる",
+                        variable=self.sub_types).grid(row=r + 14, column=0, columnspan=4, sticky="w")
+        ttk.Label(f, text="何を何で代用したかは out/substitute/代用の記録.csv に毎回残ります（見出しだけを見るので重くなりません）",
+                  foreground="#555").grid(row=r + 15, column=0, columnspan=4, sticky="w", padx=(22, 0))
         self.loaders.append(self._load_options)
         self.savers.append(self._save_options)
 
@@ -304,6 +312,8 @@ class SettingsWindow:
         tg = C.normalize_target(self.ctl.get("target"))
         self.tg_mode.set(C.TARGET_MODES[tg["mode"]])
         self.tg_at.set(tg["switch_at"])
+        self.sub_files.set(bool(self.ctl.get("substitute", {}).get("auto_files", True)))
+        self.sub_types.set(bool(self.ctl.get("substitute", {}).get("auto_types", True)))
 
     def _save_options(self) -> bool:
         cl: dict[str, Any] = {}
@@ -324,7 +334,8 @@ class SettingsWindow:
             "options": {k: v.get() for k, v in self.opt_vars.items()},
             "force": {"notify": self.force_notify.get()},
             "extract": {"mode": self.ext_mode.get().strip(), "collect_after": self.ext_collect.get()},
-            "cleanup": cl, "substitute": {"quote_today": self.sub_quote.get()}})
+            "cleanup": cl, "substitute": {"quote_today": self.sub_quote.get(),
+                                            "auto_files": self.sub_files.get(), "auto_types": self.sub_types.get()}})
         return True
 
     # ---- タブ: 銘柄数 ------------------------------------------------------------

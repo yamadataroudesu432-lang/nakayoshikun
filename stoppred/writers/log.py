@@ -28,6 +28,12 @@ def lines(ctx) -> list[str]:
         out.append(f"  データ: レベル {dq['level']}/5（{dq['level_text']}）集まり具合 {dq['coverage']:.0%}"
                    f" 信用度（目安）{dq['confidence']:.0%}"
                    + (f" 代用: {'・'.join(dq['substituted'])}" if dq.get("substituted") else ""))
+    for x in meta.get("substitutes", []) or []:      # 何を何で代用したか（core/autosub.py の記録と同じ中身）
+        keep = x.get("keep")
+        out.append(f"  代用 {x.get('logical', '')}: {x.get('reason', '')} → {x.get('how', '')}"
+                   + (f"　元ファイル {x['source_file']}" if x.get("source_file") else "")
+                   + (f"　{int(x['rows']):,} 件" if x.get("rows") not in (None, "") else "")
+                   + (f"　信用度の掛け率 {float(keep):.2f}" if keep not in (None, "") else ""))
     for g in meta.get("gates", []):
         out.append(f"  {GATE_MARK.get(g.get('status'), '?')} {g.get('name', '')}: {g.get('detail', '')}")
     if ctx.error:

@@ -64,6 +64,7 @@
 | `[extract]` | mode=""・collect_after=true |
 | `[urls]` | timeout_sec=8・workers=4 |
 | `[cleanup]` | raw_keep_days=60・out_keep_days=0・errors_keep_days=30・store_keep_days=0（SQLite の古い日。0＝消さない、2026-12-13 追加）・temp_files=true・log_max_mb=5 |
+| `[substitute]` | auto_files=true・auto_types=true・auto_keep=0.9・max_mb=50・skip=[quote_today, labels_daily, limit_master_night]（2026-12-14 追加。足りない入力を、取り込んだほかのファイルの中身から自動で探して代用する・代用で出せる予想タイプを調べる。設定 → オプション機能で切れる）。quote_today=true（2026-12-13 追加。当日の4本値が無いとき、途中までの JPX株価・JPX株価の日足・JPXクオートで代わりを作る。false で前の動き。設定 → オプション機能で切れる） |
 | `[substitute]` | quote_today=true（2026-12-13 追加。当日の4本値が無いとき、途中までの JPX株価・JPX株価の日足・JPXクオートで代わりを作る。false で前の動き。設定 → オプション機能で切れる） |
 | `[target]` | mode="auto"・switch_at="15:30"（2026-12-14 追加。日付を指定しないときの予想する日。auto＝営業日の 15:30 より前は今日・後は翌営業日／today＝いつも今日（前の動き）／next＝いつも翌営業日。設定 → オプション機能） |
 | `[count]` | up=10・down=10（0〜10） |

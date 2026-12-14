@@ -312,6 +312,11 @@ def test_erume_states_and_settings(world):
     st = w.erume()
     assert st.state == "error" and "画面が変わって" in st.error
     _w(log, LOG_RUN + "\n毎日の配信: 終了 x（終了コード 0）→ logs\n")
+    # 直前と同じ大きさの書き直しなので、Windows の粗い時刻だと更新時刻まで同じになり、読み直しの印（大きさ・時刻）が
+    # 変わらないことがある（CI で2回続けて落ちた）。本物のログは足していくだけなので、ここだけ時刻を進める
+    import os
+    t = log.stat().st_mtime + 2
+    os.utime(log, (t, t))
     assert w.erume().state == "done"
     rows = dict(w.settings(force=True)["erume"])
     assert rows["毎日の配信（結果）"] == "22:00 オン" and rows["毎日の配信（朝の予想）"] == "07:30 オフ"

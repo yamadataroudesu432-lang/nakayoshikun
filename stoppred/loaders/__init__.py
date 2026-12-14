@@ -167,16 +167,18 @@ class LoadContext:
     def allow_missing(self) -> bool:
         return bool(self.extra.get("allow_missing"))
 
-    def substitute(self, logical: str, reason: str) -> None:
-        """必須データを代わりの扱いで済ませたことを残す（predict.json の data_quality・run.log・画面に出る）。"""
+    def substitute(self, logical: str, reason: str, *, how: str | None = None, **extra: Any) -> None:
+        """必須データを代わりの扱いで済ませたことを残す（predict.json の data_quality・run.log・画面に出る）。
+        how を渡すと何で代用したか（自動で見つけたファイルなど）。extra は keep・source_file・rows・auto。"""
         from stoppred.core.readiness import substitute_text
-        how = substitute_text(logical, self.layout_dir.parent)
-        if logical == "quote_today":            # 何で作ったかは作ったあとに分かる（loaders/substitute.py build_quote）
-            how = "手元の別のデータから代わりの4本値を作る"
+        if how is None:
+            how = substitute_text(logical, self.layout_dir.parent)
+            if logical == "quote_today":            # 何で作ったかは作ったあとに分かる（loaders/substitute.py build_quote）
+                how = "手元の別のデータから代わりの4本値を作る"
         subs = self.extra.setdefault("substitutes", [])
         if any(x["logical"] == logical for x in subs):
             return
-        subs.append({"logical": logical, "reason": reason, "how": how})
+        subs.append({"logical": logical, "reason": reason, "how": how, **extra})
         self.warnings.append(f"[{logical}] 代用: {reason} → {how}")
         self.gate(f"substitute:{logical}", "warn", f"{reason} → {how}")
 
@@ -196,6 +198,27 @@ def _can_sub(ctx: LoadContext, logical: str) -> bool:
 
 
 def _call_loader(ctx: LoadContext, logical: str) -> pd.DataFrame | None:
+    """ふつうに読む。無い・読めないときは、未使用のファイルの中身から代わりを探す（core/autosub.py・_auto）。"""
+    ctx.extra["_auto_try"] = logical
+    try:
+        return _call_loader_plain(ctx, logical)
+    finally:
+        ctx.extra.pop("_auto_try", None)
+
+
+def _fail(ctx: LoadContext, logical: str, why: str) -> pd.DataFrame | None:
+    """読めなかったとき、代わりのファイルを自動で探して読む。読めたら表、無ければ None。"""
+    if ctx.extra.get("_auto_try") != logical:
+        return None
+    ctx.extra.pop("_auto_try", None)            # 1つの論理名で1回だけ
+    try:
+        return _auto(ctx, logical, why)
+    except Exception as e:  # noqa: BLE001  探すのに失敗しても、ふつうの扱い（止める・代用・使わない）に戻すだけ
+        ctx.warnings.append(f"[{logical}] 代わりのファイルを探せなかった: {type(e).__name__}: {e}")
+        return None
+
+
+def _call_loader_plain(ctx: LoadContext, logical: str) -> pd.DataFrame | None:
     src = ctx.source(logical)
     use_fallback = (not ctx.inventory.get(logical) and src.fallback
                     and bool(ctx.inventory.get(src.fallback)))
@@ -204,6 +227,9 @@ def _call_loader(ctx: LoadContext, logical: str) -> pd.DataFrame | None:
             # 答え合わせ（load_labels）だけならマスターは無くてよい。jpxquote の日付列で振り分ける
             ctx.warnings.append("[limit_master] ファイルなし（答え合わせのみなので jpxquote の日付列で判定）")
             return None
+        alt = _fail(ctx, logical, "ファイルなし")
+        if alt is not None:
+            return alt
         if src.required:
             err = MissingInputError(f"必須ファイルがありません: {logical}（{src.patterns}）", logical=logical)
             if _can_sub(ctx, logical):
@@ -218,6 +244,9 @@ def _call_loader(ctx: LoadContext, logical: str) -> pd.DataFrame | None:
     try:
         df = mod.load(ctx, logical)
     except DateGateError as e:
+        alt = _fail(ctx, logical, f"別の日のデータ（{e}）")
+        if alt is not None:
+            return alt
         if src.required and not _can_sub(ctx, logical):
             raise
         if src.required:
@@ -229,6 +258,9 @@ def _call_loader(ctx: LoadContext, logical: str) -> pd.DataFrame | None:
         ctx.dropped(logical, f"別の日のデータ（{e}）")
         return None
     except LayoutError as e:
+        alt = _fail(ctx, logical, f"読めない（{e}）")
+        if alt is not None:
+            return alt
         if src.required and not _can_sub(ctx, logical):
             raise
         if src.required:
@@ -240,6 +272,9 @@ def _call_loader(ctx: LoadContext, logical: str) -> pd.DataFrame | None:
         ctx.dropped(logical, f"読めない（{e}）")
         return None
     except MissingInputError as e:          # 2倍値幅帯のマスター（E02）など
+        alt = _fail(ctx, logical, f"使えない（{e}）")
+        if alt is not None:
+            return alt
         if not (src.required and _can_sub(ctx, logical)):
             raise
         ctx.extra.setdefault("sub_errors", {})[logical] = e
@@ -247,6 +282,124 @@ def _call_loader(ctx: LoadContext, logical: str) -> pd.DataFrame | None:
         return None
     validate_loader_table(contract_of(logical), df)
     return df
+
+
+# ---------------------------------------------------------------------------
+# 未使用のファイルの中身から、足りない入力の代わりを探す（2026-12-14。core/autosub.py）
+# ---------------------------------------------------------------------------
+def _auto_specs(ctx: LoadContext, skip: list[str]) -> dict[str, LayoutSpec]:
+    """見比べる入力のレイアウト（論理名 → LayoutSpec）。1回の読み込みで1度だけ作る。"""
+    specs = ctx.extra.get("_auto_specs")
+    if specs is None:
+        specs = {}
+        for k, src in ctx.inventory.sources.items():
+            if k in skip:
+                continue
+            try:
+                specs[k] = load_layout(src.layout, ctx.layout_dir)
+            except (OSError, ValueError, tomllib.TOMLDecodeError):
+                continue
+        ctx.extra["_auto_specs"] = specs
+    return specs
+
+
+def _auto(ctx: LoadContext, logical: str, why: str) -> pd.DataFrame | None:
+    from dataclasses import replace
+
+    from stoppred.core import autosub
+    root = Path(ctx.extra.get("_root") or ctx.layout_dir.parent.parent)
+    cfg = ctx.extra.get("_auto_cfg")
+    if cfg is None:
+        cfg = ctx.extra["_auto_cfg"] = autosub.settings(root)
+    if not cfg["auto_files"] or logical in cfg["skip"] or ctx.extra.get("labels_only"):
+        return None
+    inv = ctx.inventory
+    used = ctx.extra.setdefault("auto_used", set())
+    pool = [f for f in inv.unmatched if f.path not in used]
+    if not pool:
+        return None
+    src = inv.sources[logical]
+    peeks = autosub.scan(inv.raw_dir, [f.path for f in pool], encodings=src.encodings, max_mb=cfg["max_mb"])
+    specs = _auto_specs(ctx, cfg["skip"])
+    if logical not in specs:
+        return None
+    notes = ctx.extra.setdefault("auto_notes", {})
+    cands = []
+    for f in pool:
+        sheets = peeks.get(f.name)
+        if not sheets:
+            continue
+        if f.name not in notes:
+            notes[f.name] = autosub.classify(f.name, sheets, specs)
+        lg, sheet, sc, memo = notes[f.name]
+        if lg == logical:
+            bad = _auto_wrong_day(ctx, f)
+            if bad:
+                ctx.warnings.append(f"[{logical}] {f.name} は代わりに使わない: {bad}")
+                continue
+            cands.append((sc, f.mtime, f, sheet))
+        elif lg is None and memo and logical in memo:
+            ctx.warnings.append(f"[{logical}] {f.name} は代わりに使わない: {memo}")
+    if not cands:
+        return None
+    cands.sort(key=lambda x: (x[0], x[1]), reverse=True)   # よく当たる方・新しい方から
+    saved_files, saved_src = inv.files.get(logical), src
+    saved_cand = inv.candidates.get(logical)
+    for sc, _mt, fi, sheet in cands:
+        sh = src.sheet
+        if sheet and sh != "MMDD":
+            sh = sheet
+        inv.sources[logical] = replace(src, sheet=sh, multi=False)
+        inv.files[logical] = [fi]
+        inv.candidates.pop(logical, None)
+        nwarn = len(ctx.warnings)
+        try:
+            mod = importlib.import_module(f"stoppred.loaders.{src.loader}")
+            df = mod.load(ctx, logical)
+            validate_loader_table(contract_of(logical), df)
+        except Exception as e:  # noqa: BLE001  検証に通らないものは使わない（次の候補へ）
+            del ctx.warnings[nwarn:]
+            ctx.warnings.append(f"[{logical}] {fi.name} の中身は{_label(ctx, logical)}に似ているが、検証に通らないので使わない: {e}")
+            ctx.gate(f"autosub:{logical}", "warn", f"{fi.name}: 検証に通らない（{e}）")
+            continue
+        finally:
+            inv.sources[logical] = saved_src
+            if saved_cand is not None:
+                inv.candidates[logical] = saved_cand
+        if df is None or not len(df):
+            inv.files[logical] = saved_files or []
+            continue
+        used.add(fi.path)
+        inv.unmatched = [f for f in inv.unmatched if f.path != fi.path]
+        rows = int(df["code"].nunique()) if "code" in df else int(len(df))
+        from stoppred.core.readiness import load_info
+        keep = float(load_info(root).get(logical, {}).get("keep_auto", cfg["auto_keep"]))
+        how = (f"中身を調べて見つけた {fi.name}" + (f"［{sheet}］" if sheet else "")
+               + f"（見出しの {sc:.0%} が当たり、検証に通った・{rows:,} 件）")
+        ctx.extra.setdefault("dropped", [])
+        if logical in ctx.extra["dropped"]:
+            ctx.extra["dropped"].remove(logical)
+        ctx.substitute(logical, why, how=how, keep=keep, source_file=fi.name, rows=rows, auto=True)
+        ctx.gate(f"autosub:{logical}", "ok", f"{fi.name} を {logical} として使う（{why}）")
+        return df
+    inv.files[logical] = saved_files or []
+    if not saved_files:
+        inv.files.pop(logical, None)
+    return None
+
+
+def _auto_wrong_day(ctx: LoadContext, fi: FileInfo) -> str:
+    from stoppred.core.autosub import wrong_day
+    return wrong_day(fi.name, fi.mtime, ctx.trade_date, ctx.target_date)
+
+
+def _label(ctx: LoadContext, logical: str) -> str:
+    try:
+        from stoppred.core.readiness import load_info
+        return str(load_info(Path(ctx.extra.get("_root") or ctx.layout_dir.parent.parent))
+                   .get(logical, {}).get("label") or logical)
+    except Exception:  # noqa: BLE001
+        return logical
 
 
 def load_all(inventory: Inventory, target_date: date | str, *, calendar: Calendar | None = None,
@@ -262,6 +415,7 @@ def load_all(inventory: Inventory, target_date: date | str, *, calendar: Calenda
                       layout_dir=Path(layout_dir), history=history)
     ctx.warnings.extend(inventory.warnings)
     ctx.extra["labels_only"] = labels_only
+    ctx.extra["_root"] = str(Path(config_dir).parent)
     ctx.extra["allow_missing"] = bool(allow_missing) and not labels_only
     if not labels_only:
         from stoppred.loaders.substitute import enabled
@@ -308,6 +462,7 @@ def load_all(inventory: Inventory, target_date: date | str, *, calendar: Calenda
         for x in ctx.extra.get("substitutes", []):
             if x["logical"] == "quote_today":
                 x["how"], x["keep"] = sub["how"], sub["keep"]
+                x["rows"] = int(len(q))
 
     out: dict[str, pd.DataFrame] = {}
     for key in BUNDLE_KEYS:

@@ -47,6 +47,21 @@ notify = false
 # 何で作ったかは「足りないデータを見る」と実行中ログに出て、信用度は使った元の掛け率（source_info.toml）で下がる。
 # false にすると前と同じ（4本値が無ければ --allow-missing のときだけ JAX・PTS から作る）
 quote_today = true
+# 足りない・読めない入力があるとき、入力フォルダの「未使用」のファイル（名前がどの入力にも当たらないもの）の
+# 先頭の見出しとシート名を自動で調べ、どれかの入力の列の名前（config/layouts）に当てはまれば、その入力として読む。
+# 読むときはふつうと同じレイアウト検証・日付の照合を通ったものだけ使う。当日の4本値と答え合わせの日報（skip）は調べない。
+# 何を何で代用したかは out/substitute/代用の記録.csv・out/<予想日>/substitutes.json・run.log・predict.json に残る。
+# 見た結果は入力フォルダの .autosub.json に残し、同じファイルは二度読まない。false にすると調べない
+auto_files = true
+# 予想タイプ（config/predict_types.toml）の「要るデータ」をファイル名で見つけられないとき、見出し・シート名でも探す。
+# 代用したデータで新しく出せた予想タイプ・新しく作れそうなタイプ（データが増えればできる分析）も記録に残す
+auto_types = true
+# 自動で見つけたファイルで代用したときの信用度の掛け率（config/source_info.toml の keep_auto があればそちら）
+auto_keep = 0.9
+# これより大きいファイル（MB）は中身を見ない（0 で制限なし）
+max_mb = 50
+# 中身を調べない入力（当日の4本値は loaders/substitute.py の順で作る。日報は答え合わせに使うので代わりにしない）
+skip = ["quote_today", "labels_daily", "limit_master_night"]
 
 [target]
 # 日付を指定しないとき（メイン画面を開いたとき・「今日」ボタン・時刻トリガー・types run・extractor run）の「予想する日」。

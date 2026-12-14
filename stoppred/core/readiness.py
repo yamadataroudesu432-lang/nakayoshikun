@@ -227,6 +227,24 @@ def assess(raw_dir: str | Path, target_date: date, root: str | Path, *, cal=None
             q.files = jq[:2] + ([f"…ほか {len(jq) - 2} 本"] if len(jq) > 3 else jq[2:3])
             q.note = "JPXクオートで終値・前日終値を作る（高値・安値は無いので一時ストップは見ない）"
             keeps["quote_today"] = float(info.get("quote_today", {}).get("keep_jquote", _keep(info, "quote_today", "")))
+    gone = [r.logical for r in rows if r.status in ("missing", "wrongday")]
+    if gone:
+        # 名前で見つからない入力は、未使用のファイルの見出しから代わりになりそうなものを探す（core/autosub.py。
+        # [substitute] auto_files。本当に使えるかは予想のときにレイアウト検証・日付の照合で確かめる）
+        try:
+            from stoppred.core.autosub import settings as _aset
+            from stoppred.core.autosub import suggest
+            hits = suggest(inv, root, gone, trade, target_date)
+            auto_keep = _aset(root)["auto_keep"]
+        except Exception:  # noqa: BLE001  探せなくても見積もりは今までどおり
+            hits, auto_keep = {}, 1.0
+        for r in rows:
+            if r.logical in hits:
+                name, sheet = hits[r.logical]
+                r.status = "substitute"
+                r.files = [name + (f"［{sheet}］" if sheet else "")]
+                r.note = f"名前は違うが、中身（見出し）が合う {r.files[0]} で代用する（予想のときに検証する）"
+                keeps[r.logical] = float(info.get(r.logical, {}).get("keep_auto", auto_keep))
     st = {r.logical: r.status for r in rows}
     req = {k: sources[k].required for k in shown}
     can_predict = all(st[k] in ("ok", "fallback", "substitute") for k in shown if req[k])
@@ -284,7 +302,9 @@ def data_quality(inv, substitutes: list[dict], dropped: list[str], root: str | P
                       "reason": subs.get(k, {}).get("reason", "") or (why.get(k, "") if status == "dropped" else ""),
                       "how": subs.get(k, {}).get("how", "") or i.get("substitute", ""),
                       "site": i.get("site", ""), "url": i.get("url", ""), "file": i.get("file", ""),
-                      **({"keep": keeps[k]} if k in keeps else {})})
+                      **({"keep": keeps[k]} if k in keeps else {}),
+                      # 中身を調べて自動で見つけたファイルで代用したとき（core/autosub.py）: 元ファイルと銘柄数
+                      **{x: subs[k][x] for x in ("auto", "source_file", "rows") if k in subs and x in subs[k]}})
     return {**sc, "ready": bool(ready), "substituted": [s["logical"] for s in substitutes],
             "dropped": [x["logical"] for x in items if x["status"] == "dropped"], "items": items,
             "basis": "config/source_info.toml の keep（全部そろったときと同じ銘柄が残る割合の目安）"}

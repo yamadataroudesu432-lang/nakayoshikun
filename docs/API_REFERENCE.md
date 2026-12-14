@@ -48,7 +48,9 @@ j = api.judge("2026-12-08")                  # judge.json と同じ形の dict
 
 - 形の正本: `schemas/predict.schema.json`（`schema_version` "1.0"。書く前に検証する）。項目を足すときは schema_version を上げる。
 - 必須の項目: `schema_version`・`strategy`・`target_date`・`generated_at`・`rule_version`・`warnings`・`stop_high`・`stop_low`（ほかに `trade_date`・`data_quality`・`image` などが入る。追加の項目は許可されている）。
-- `data_quality.items[].status`: `substituted`（必須を代用）・`dropped`（推奨のファイルはあるが、別の日・読めないので使わなかった。`reason` にわけ）・`fallback`・`missing`。`data_quality.dropped` は dropped の論理名の一覧（KI-21 で追加）。当日の4本値を別のデータで作ったときは quote_today の item の `how` に使った元と銘柄数、`keep` に信用度の掛け率が入る（2026-12-13 追加）。
+- `data_quality.items[].status`: `substituted`（必須を代用）・`dropped`（推奨のファイルはあるが、別の日・読めないので使わなかった。`reason` にわけ）・`fallback`・`missing`。`data_quality.dropped` は dropped の論理名の一覧（KI-21 で追加）。当日の4本値を別のデータで作ったときは quote_today の item の `how` に使った元と銘柄数、`keep` に信用度の掛け率が入る（2026-12-13 追加）。中身を調べて自動で見つけたファイルで代用したときは、その item に `auto`=true・`source_file`（元ファイル名）・`rows`（件数）も入る（2026-12-14 追加）。
+- `out/<予想日>/substitutes.json`（2026-12-14 追加）: `{target_date, trade_date, inputs: [...], types: [...], updated_at}`。inputs は予想が書く（その回の代用。無ければ空の一覧で上書き）、types は予想タイプの実行が書く（代用で出せたタイプ・新しい予想タイプの候補）。各要素は `kind`・`logical`・`label`・`how`・`file`・`rows`・`keep`・`reason`。
+- `out/substitute/代用の記録.csv`（2026-12-14 追加、UTF-8 BOM、足していくだけ）: 記録日時・予想日・相場日・種類・項目・項目名・代用元・元ファイル・銘柄数（件数）・信用度の掛け率・わけ。
 - `stop_high`・`stop_low` の1行の必須項目: `rank`・`code`・`name`・`base`・`stop`・`pts`・`pts_value`・`r`・`conditions`・`confidence`・`hit_rate`・`material`・`sector`・`reference`・`reason`。
 - 時刻は `+09:00`（outputs.toml `[json] timezone`）。
 - 読む側: erume の `scripts/from_predictor.py`（README 3章。erume のリポジトリは今回見ていない＝未確認）。
