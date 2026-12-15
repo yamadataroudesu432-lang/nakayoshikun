@@ -229,15 +229,17 @@ def test_help_covers_every_widget():
     pytest.importorskip("tkinter")                   # 後で stoppred.gui.app を読む（KI-01）
     import re
     src = (ROOT / "stoppred" / "gui" / "app.py").read_text(encoding="utf-8")
-    keys = set(re.findall(r'"((?:nav|list|card|btn|opt|tab|col|miss|lcol)\.[a-z_]+)"', src))
-    kinds = set(re.findall(r'btn\(\d, \d, "[^"]+", "([a-z_]+)"', src))
-    kinds |= set(re.findall(r'\("[^"]+", "([a-z_]+)"\)', src.split("for text, kind in", 1)[1].split("]", 1)[0]))
+    keys = set(re.findall(r'"((?:nav|list|card|btn|opt|tab|col|miss|lcol|bulk)\.[a-z_]+)"', src))
+    kinds = {"collect", "predict", "morning", "collect_judge", "judge", "evening", "extract", "force_predict"}
     keys |= {f"btn.{k}" for k in kinds}
+    # 一括ボックスの工程（bulk.<予想/結果>.<工程>）と、ボックスのボタン
+    keys |= {f"bulk.{w}.{k}" for w, steps in S.BULK_STEPS.items() for k, _t, _d in steps}
+    keys |= {f"bulk.{w}" for w in S.BULK_STEPS}
     from stoppred.gui.app import App, LIST_COLS
     keys |= {f"lcol.{k}" for k, *_ in LIST_COLS} | {f"col.{k}" for k, *_ in App.MISS_COLS}
     missing = sorted(k for k in keys if k not in S.HELP)
     assert not missing, missing
-    assert len(kinds) >= 10 and all(S.HELP[k].strip() for k in keys)
+    assert len(keys) >= 30 and all(S.HELP[k].strip() for k in keys)
 
 
 def test_level_view_quality_text_and_placeholders(tmp_path):

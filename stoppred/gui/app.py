@@ -153,6 +153,11 @@ class Runner:
                                     "「アクセスが拒否されました」になります。そのファイルを閉じてからもう一度押してください。"))
             codes.append((st.label, code))
             self.q.put(("step_done", st, code))
+            if st.ok_codes and code not in st.ok_codes and code != -1 and st is not steps[-1]:
+                rest = steps[steps.index(st) + 1:]
+                self.q.put(("line", f"⏹ 「{st.label}」が終了コード {code} だったので、ここで止めました"
+                                    f"（流さなかった工程: {'・'.join(r.label for r in rest)}）"))
+                break
         self.proc = None
         self.q.put(("job_done", title, codes, self.cancelled))
 
@@ -404,6 +409,13 @@ class App:
         from stoppred.imaging import SPLITS
         self.split_names = SPLITS                        # 画像の出し方（both / separate / up / down → 表示名）
         self.split_var = tk.StringVar(value=SPLITS.get(self.ctl["image"].get("split", "both"), SPLITS["both"]))
+        # 実行のしかた（メニュー「設定 → 実行のしかた」で変える。メイン画面には出さない）
+        self.allow_var = tk.BooleanVar(value=bool(self.cfg.get("allow_missing", True)))
+        self.dry_var = tk.BooleanVar(value=False)
+        self.strict_var = tk.BooleanVar(value=False)
+        self.force_var = tk.BooleanVar(value=False)
+        self.wait_var = tk.StringVar(value="0")
+        self.erume_mode_var = tk.StringVar(value=S.bulk_settings(self.cfg)["erume_mode"])
         self.job_title = ""
         self.job_started: datetime | None = None
         self.job_kinds: set[str] = set()
@@ -564,6 +576,10 @@ class App:
     def _menu(self) -> None:
         m = tk.Menu(self.tk)
         f = tk.Menu(m, tearoff=False)
+        f.add_command(label="この日の出力フォルダを開く", command=self.open_out)
+        f.add_command(label="この日の入力フォルダを開く", command=self.open_raw)
+        f.add_command(label="この日の予想を Excel で開く", command=self.open_xlsx)
+        f.add_separator()
         f.add_command(label="仲良し君のフォルダを開く", command=lambda: self.open(self.root_dir))
         f.add_command(label="out フォルダを開く", command=lambda: self.open(self.root_dir / "out", mkdir=True))
         f.add_command(label="data/raw フォルダを開く",
@@ -586,8 +602,35 @@ class App:
         c.add_command(label="ファクトチェック…", command=lambda: self.open_settings("ファクトチェック"))
         c.add_command(label="つながり（抽出ロイド君・erume の表示）…", command=lambda: self.open_settings("つながり"))
         c.add_command(label="一緒に起動（抽出ロイド君・仲良し君・erume）…", command=lambda: self.open_settings("一緒に起動"))
+        c.add_separator()
+        # 実行のしかた（前はメイン画面の操作の欄にあったチェック。起動のたびに触るものではないのでここへ）
+        c.add_checkbutton(label="足りなくても代用して予想する（信用度が下がる）", variable=self.allow_var,
+                          command=self._allow_changed)
+        c.add_checkbutton(label="警告も停止扱い", variable=self.strict_var, command=self._strict_changed)
+        c.add_checkbutton(label="試し実行（ファイルを書かない）", variable=self.dry_var)
+        c.add_checkbutton(label="手で置いたフォルダも集め直す", variable=self.force_var)
+        w = tk.Menu(c, tearoff=False)
+        for n in ("0", "10", "30", "60", "120", "240"):
+            w.add_radiobutton(label="待たない" if n == "0" else f"最大 {n} 分待つ", value=n, variable=self.wait_var)
+        c.add_cascade(label="取得が終わっていなければ待つ", menu=w)
+        em = tk.Menu(c, tearoff=False)
+        for k, text in S.ERUME_MODES.items():
+            em.add_radiobutton(label=text, value=k, variable=self.erume_mode_var, command=self._erume_mode_changed)
+        c.add_cascade(label="erume での配信予約のしかた", menu=em)
         m.add_cascade(label="設定", menu=c)
         t = tk.Menu(m, tearoff=False)
+        one = tk.Menu(t, tearoff=False)                  # 前はメイン画面にあった朝①②・夜③④のボタン
+        one.add_command(label="① 予想用のデータを取り込む", command=lambda: self.run_job("collect"))
+        one.add_command(label="② 予想する", command=lambda: self.run_job("predict"))
+        one.add_command(label="朝の処理をまとめて（①→②）", command=lambda: self.run_job("morning"))
+        one.add_separator()
+        one.add_command(label="③ 答え合わせ用のデータを取り込む", command=lambda: self.run_job("collect_judge"))
+        one.add_command(label="④ 答え合わせ", command=lambda: self.run_job("judge"))
+        one.add_command(label="夜の処理をまとめて（③→④）", command=lambda: self.run_job("evening"))
+        t.add_cascade(label="ひとつずつ流す（朝 ①② ・夜 ③④）", menu=one)
+        self.opt_menu = tk.Menu(t, tearoff=False)        # オプション機能（_option_buttons が中身を作る）
+        t.add_cascade(label="オプション機能（強制予想・分析の中断・削除・URL・画像・ファクトチェック）", menu=self.opt_menu)
+        t.add_separator()
         t.add_command(label="セットアップ（自動実行の登録し直しなど）", command=lambda: self.run_job("setup"))
         t.add_command(label="自動実行を消す", command=lambda: self.run_job("unschedule"))
         t.add_command(label="自動実行の登録状況を確認", command=self.check_schedule)
@@ -801,127 +844,213 @@ class App:
         self._draw_meter(0, DIM_FG)
 
     def _ops(self, parent: ttk.Frame) -> None:
+        """操作の欄: 「予想を出す」「結果を出す」の2つの一括ボックスと、右に中止・抽出ロイド君で抽出。
+        ひとつずつ流すボタン・保守・オプション機能はメニュー（ツール・設定・ファイル）に移した。"""
         self.ops_frame = ttk.Labelframe(parent, text="操作", padding=(8, 4))
         lf = self.ops_frame
         lf.pack(fill="x", pady=(0, 6))
         self.buttons: list[ttk.Button] = []
-
-        def btn(row: int, col: int, text: str, kind: str, style: str = "Op.TButton") -> None:
-            b = ttk.Button(lf, text=text, style=style, command=lambda: self.run_job(kind))
-            b.grid(row=row, column=col, sticky="ew", padx=3, pady=3)
-            self.tip(b, f"btn.{kind}")
-            self.buttons.append(b)
-
-        ttk.Label(lf, text="朝", font=self.fonts["bold"]).grid(row=0, column=0, sticky="w", padx=(0, 4))
-        btn(0, 1, "① 予想用のデータを取り込む", "collect")
-        btn(0, 2, "② 予想する", "predict")
-        btn(0, 3, "朝の処理をまとめて（①→②）", "morning", "Big.TButton")
-        ttk.Label(lf, text="夜", font=self.fonts["bold"]).grid(row=1, column=0, sticky="w", padx=(0, 4))
-        btn(1, 1, "③ 答え合わせ用のデータを取り込む", "collect_judge")
-        btn(1, 2, "④ 答え合わせ", "judge")
-        btn(1, 3, "夜の処理をまとめて（③→④）", "evening", "Big.TButton")
-        ttk.Label(lf, text="保守", font=self.fonts["bold"]).grid(row=2, column=0, sticky="w", padx=(0, 4))
-        mf = ttk.Frame(lf)
-        mf.grid(row=2, column=1, columnspan=3, sticky="ew")
-        for text, kind in (("運用チェック", "doctor"), ("較正（更新案）", "calibrate"),
-                           ("休場日カレンダー更新", "calendar"), ("入力の検査", "check_layout"), ("セットアップ", "setup"),
-                           ("新しい銘柄を探す", "scout")):
-            b = ttk.Button(mf, text=text, style="Op.TButton", command=lambda k=kind: self.run_job(k))
-            b.pack(side="left", padx=3, pady=3, fill="x", expand=True)
-            self.tip(b, f"btn.{kind}")
-            self.buttons.append(b)
-
-        # オプション機能・結果予想用のボタン（config/control.toml の [options]。「設定」→「オプション機能」で出す・出さない）
-        ttk.Label(lf, text="オプション", font=self.fonts["bold"]).grid(row=3, column=0, sticky="w", padx=(0, 4))
-        self.opt_frame = ttk.Frame(lf)
-        self.opt_frame.grid(row=3, column=1, columnspan=3, sticky="ew")
-        ttk.Label(lf, text="結果", font=self.fonts["bold"]).grid(row=4, column=0, sticky="w", padx=(0, 4))
-        self.res_frame = ttk.Frame(lf)
-        self.res_frame.grid(row=4, column=1, columnspan=3, sticky="ew")
         self.opt_buttons: list[ttk.Button] = []
-        self._option_buttons()
 
-        opt = ttk.Frame(lf)
-        opt.grid(row=5, column=0, columnspan=4, sticky="w", pady=(4, 0))
-        opt2 = ttk.Frame(lf)
-        opt2.grid(row=6, column=0, columnspan=4, sticky="w", pady=(2, 0))
-        self.allow_var = tk.BooleanVar(value=bool(self.cfg.get("allow_missing", True)))
-        self.dry_var = tk.BooleanVar(value=False)
-        self.strict_var = tk.BooleanVar(value=False)
-        self.force_var = tk.BooleanVar(value=False)
-        self.wait_var = tk.StringVar(value="0")
-        self.tip(ttk.Checkbutton(opt, text="足りなくても代用して予想する（信用度が下がる）", variable=self.allow_var,
-                                 command=self._allow_changed), "opt.allow_missing").pack(side="left")
-        self.strict_chk = ttk.Checkbutton(opt, text="警告も停止扱い", variable=self.strict_var,
-                                          command=self._strict_changed)
-        self.tip(self.strict_chk, "opt.strict").pack(side="left", padx=(10, 0))
-        self.tip(ttk.Checkbutton(opt2, text="試し実行（ファイルを書かない）", variable=self.dry_var),
-                 "opt.dry_run").pack(side="left")
-        self.tip(ttk.Checkbutton(opt2, text="手で置いたフォルダも集め直す", variable=self.force_var),
-                 "opt.force").pack(side="left", padx=(10, 0))
-        self.tip(ttk.Label(opt2, text="取得が終わっていなければ最大"), "opt.wait").pack(side="left", padx=(12, 2))
-        self.tip(ttk.Spinbox(opt2, from_=0, to=240, increment=10, textvariable=self.wait_var, width=5),
-                 "opt.wait").pack(side="left")
-        self.tip(ttk.Label(opt2, text="分待つ"), "opt.wait").pack(side="left", padx=(2, 0))
+        bs = S.bulk_settings(self.cfg)
+        self.bulk_kinds = S.predict_kinds(self.root_dir)
+        names = dict(self.bulk_kinds)
+        kind = bs["kind"] if bs["kind"] in names else self.bulk_kinds[0][0]
+        self.bulk_kind_var = tk.StringVar(value=names.get(kind, kind))
+        self.bulk_vars: dict[str, dict[str, tk.BooleanVar]] = {}
+        self.bulk_checks: dict[str, dict[str, ttk.Checkbutton]] = {}
+        self.bulk_split_var = tk.StringVar(value=self.split_names[bs["result_image"]])
+        self.bulk_time_vars = {"predict": tk.StringVar(value=bs["predict_time"]),
+                               "result": tk.StringVar(value=bs["result_time"])}
+        self.bulk_btn: dict[str, ttk.Button] = {}
+        self.bulk_note: dict[str, ttk.Label] = {}
+
+        boxes = ttk.Frame(lf)
+        boxes.grid(row=0, column=0, sticky="nsew")
+        for col, (which, title) in enumerate((("predict", "予想を出す"), ("result", "結果を出す"))):
+            box = ttk.Labelframe(boxes, text=title, padding=(8, 2))
+            box.grid(row=0, column=col, sticky="nsew", padx=(0 if col == 0 else 6, 0))
+            boxes.columnconfigure(col, weight=1, uniform="bulk")
+            self._bulk_box(box, which, bs[which])
+        boxes.rowconfigure(0, weight=1)
 
         side = ttk.Frame(lf)
-        side.grid(row=0, column=4, rowspan=7, sticky="nsew", padx=(14, 0))
+        side.grid(row=0, column=1, sticky="nsew", padx=(10, 0))
         self.stop_btn = ttk.Button(side, text="■ 中止", style="Stop.TButton", command=self.stop_job, state="disabled")
-        self.stop_btn.pack(fill="x", pady=(3, 8))
+        self.stop_btn.pack(fill="x", pady=(6, 8))
         self.tip(self.stop_btn, "btn.stop")
-        self.tip(ttk.Button(side, text="出力フォルダを開く", command=self.open_out), "btn.open_out").pack(fill="x", pady=2)
-        self.tip(ttk.Button(side, text="入力フォルダを開く", command=self.open_raw), "btn.open_raw").pack(fill="x", pady=2)
-        self.tip(ttk.Button(side, text="Excel で開く", command=self.open_xlsx), "btn.open_xlsx").pack(fill="x", pady=2)
-        self.export_btn = ttk.Button(side, text="予想データのダウンロード…", command=self.export_dialog)
-        self.tip(self.export_btn, "btn.export").pack(fill="x", pady=2)
-        self.buttons.append(self.export_btn)
-        for c in (1, 2, 3):
-            lf.columnconfigure(c, weight=1, uniform="op")
+        self.side_frame = side
+        lf.columnconfigure(0, weight=1)
+        self._option_buttons()
+        self._bulk_sync()
         self._sync_button_trigger()
 
+    def _bulk_box(self, box: ttk.Labelframe, which: str, chosen: set[str]) -> None:
+        r = 0
+        if which == "predict":
+            top = ttk.Frame(box)
+            top.grid(row=r, column=0, columnspan=2, sticky="ew", pady=(2, 2))
+            ttk.Label(top, text="予想の種類", font=self.fonts["bold"]).pack(side="left")
+            self.bulk_kind_cb = ttk.Combobox(top, textvariable=self.bulk_kind_var, state="readonly", width=34,
+                                             values=[t for _k, t in self.bulk_kinds],
+                                             postcommand=self._bulk_kinds_reload)   # 開くたびに一覧を見直す（軽い）
+            self.bulk_kind_cb.pack(side="left", padx=(6, 0), fill="x", expand=True)
+            self.bulk_kind_cb.bind("<<ComboboxSelected>>", lambda _e: self._bulk_changed())
+            self.tip(self.bulk_kind_cb, "bulk.kind")
+        else:
+            self.bulk_kind_note = ttk.Label(box, text="", style="Note.TLabel")
+            self.bulk_kind_note.grid(row=r, column=0, columnspan=2, sticky="w", pady=(2, 2))
+            self.tip(self.bulk_kind_note, "bulk.kind_result")
+        r += 1
+        vars_: dict[str, tk.BooleanVar] = {}
+        checks: dict[str, ttk.Checkbutton] = {}
+        for key, text, _d in S.BULK_STEPS[which]:
+            v = tk.BooleanVar(value=key in chosen)
+            c = ttk.Checkbutton(box, text=text, variable=v, command=self._bulk_changed)
+            c.grid(row=r, column=0, sticky="w", pady=1)
+            self.tip(c, f"bulk.{which}.{key}")
+            vars_[key], checks[key] = v, c
+            extra = None
+            if which == "result" and key == "image":
+                extra = ttk.Combobox(box, textvariable=self.bulk_split_var, state="readonly", width=16,
+                                     values=list(self.split_names.values()))
+                extra.bind("<<ComboboxSelected>>", lambda _e: self._bulk_changed())
+                self.tip(extra, "bulk.result_image")
+            elif key == "erume":
+                extra = ttk.Combobox(box, textvariable=self.bulk_time_vars[which], width=18,
+                                     values=[*S.TIMING_CHOICES, "07:00" if which == "predict" else "22:00"])
+                extra.bind("<<ComboboxSelected>>", lambda _e: self._bulk_changed())
+                extra.bind("<FocusOut>", lambda _e: self._bulk_changed())
+                self.tip(extra, "bulk.timing")
+            if extra is not None:
+                extra.grid(row=r, column=1, sticky="e", padx=(6, 0), pady=1)
+            r += 1
+        self.bulk_vars[which], self.bulk_checks[which] = vars_, checks
+        note = ttk.Label(box, text="", style="Note.TLabel")
+        note.grid(row=r, column=0, columnspan=2, sticky="w")
+        self.bulk_note[which] = note
+        r += 1
+        b = ttk.Button(box, text=f"▶ {'予想を出す' if which == 'predict' else '結果を出す'}", style="Big.TButton",
+                       command=lambda: self.run_bulk(which))
+        b.grid(row=r, column=0, columnspan=2, sticky="ew", pady=(2, 4))
+        self.tip(b, f"bulk.{which}")
+        self.buttons.append(b)
+        self.bulk_btn[which] = b
+        box.columnconfigure(0, weight=1)
+
+    def bulk_kind(self) -> str:
+        label = self.bulk_kind_var.get()
+        return next((k for k, t in self.bulk_kinds if t == label), self.bulk_kinds[0][0])
+
+    def _bulk_sync(self) -> None:
+        """予想の種類に合わせて、できない工程（予想タイプの画像・erume）を押せなくし、わけを出す。"""
+        kind = self.bulk_kind()
+        strats = S.bulk_strategies(self.root_dir, kind)
+        tid = S.bulk_type_id(kind)
+        self.bulk_kind_note.configure(text="予想の種類は左と同じ: " + ("・".join(strats) + (f"（予想タイプ {tid}）" if tid else "")))
+        for which in ("predict", "result"):
+            why = []
+            for key in ("image", "erume"):
+                ok, reason = S.bulk_can(self.root_dir, kind, key)
+                self.bulk_checks[which][key].state(["!disabled"] if ok else ["disabled"])
+                if not ok and reason not in why:
+                    why.append(reason)
+            self.bulk_note[which].configure(text="※ " + "／".join(why) if why else "")
+
+    def _bulk_changed(self) -> None:
+        """一括ボックスの選択を config/gui.local.toml に残す（次に開いたときも同じ）。"""
+        self._bulk_sync()
+        split = next((k for k, v in self.split_names.items() if v == self.bulk_split_var.get()), "both")
+        T.save_local(self.root_dir, bulk_kind=self.bulk_kind(),
+                     bulk_predict_steps=sorted(k for k, v in self.bulk_vars["predict"].items() if v.get()),
+                     bulk_result_steps=sorted(k for k, v in self.bulk_vars["result"].items() if v.get()),
+                     bulk_result_image=split, bulk_erume_mode=self.erume_mode_var.get(),
+                     bulk_predict_time=self.bulk_time_vars["predict"].get().strip(),
+                     bulk_result_time=self.bulk_time_vars["result"].get().strip())
+
+    def _bulk_kinds_reload(self) -> None:
+        """予想パターン・予想タイプが増えた・オフにしたときに選択肢を作り直す（ファイル名と小さい toml を読むだけ）。"""
+        kinds = S.predict_kinds(self.root_dir)
+        if kinds == self.bulk_kinds:
+            return
+        cur = self.bulk_kind()
+        self.bulk_kinds = kinds
+        self.bulk_kind_cb.configure(values=[t for _k, t in kinds])
+        names = dict(kinds)
+        self.bulk_kind_var.set(names.get(cur, kinds[0][1]))
+        self._bulk_sync()
+
+    def run_bulk(self, which: str) -> None:
+        """「予想を出す」「結果を出す」: チェックした工程を順に流す。失敗した工程があればそこで止める。"""
+        if self.runner.running:
+            messagebox.showinfo("仲良し君", "いま別の処理が動いています。終わってから押してください。", parent=self.tk)
+            return
+        self.set_day_from_entry()
+        chosen = {k for k, v in self.bulk_vars[which].items() if v.get()}
+        if not chosen:
+            messagebox.showinfo("仲良し君", "流す工程に1つ以上チェックを入れてください。", parent=self.tk)
+            return
+        if which == "predict" and "run" in chosen and not self.ctl["trigger"].get("on_button", True):
+            messagebox.showinfo("仲良し君", "「メイン画面のボタン」のトリガーが切になっています（「設定」→「トリガー」）。",
+                                parent=self.tk)
+            return
+        d = self.day if which == "predict" else S.judge_date(self.cal, self.day)
+        if "run" in chosen and not S.is_business_day(self.cal, d):
+            if not messagebox.askyesno("仲良し君", f"{S.fmt_date(d)} は休場日です（終了コード3で止まります）。\n"
+                                                 "それでも流しますか？", parent=self.tk):
+                return
+        split = next((k for k, v in self.split_names.items() if v == self.bulk_split_var.get()), "both")
+        kind = self.bulk_kind()
+        try:
+            steps = S.build_bulk(which, self.day, kind, chosen, self.options(), root=self.root_dir, cal=self.cal,
+                                 result_image=split, erume_mode=self.erume_mode_var.get(),
+                                 timing=self.bulk_time_vars[which].get())
+        except Exception as e:  # noqa: BLE001
+            messagebox.showerror("仲良し君", str(e), parent=self.tk)
+            return
+        if not steps:
+            messagebox.showinfo("仲良し君", "この選び方では流す工程がありません（試し実行では画像と erume は流しません）。",
+                                parent=self.tk)
+            return
+        title = S.BULK_TITLES[which]
+        self._start_job(f"bulk_{which}", title, steps)
+        self.job_kinds |= {"predict" if which == "predict" else "judge"} if "run" in chosen else set()
+        if any(st.args[0] == "image" for st in steps):
+            self.job_kinds.add("image")
+
     def _option_buttons(self) -> None:
-        """オプション・結果の行のボタンを設定どおりに並べ直す（設定を保存したときも呼ぶ）。"""
+        """オプション機能（config/control.toml の [options]）。メイン画面に残すのは「抽出ロイド君で抽出」だけで、
+        ほかはメニュー「ツール → オプション機能」に並べる（設定を保存したときも呼ぶ）。"""
         for b in self.opt_buttons:
             if b in self.buttons:
                 self.buttons.remove(b)
-        for fr in (self.opt_frame, self.res_frame):
-            for w in fr.winfo_children():
-                w.destroy()
+            b.destroy()
         self.opt_buttons = []
         on = self.ctl["options"]
-        rows = ((self.opt_frame, (("force_predict", "強制的に予想を出す", lambda: self.run_job("force_predict")),
-                                  ("stop_analysis", "分析の中断", self.stop_analysis),
-                                  ("cleanup", "いらないデータの削除", self.cleanup),
-                                  ("url_analyze", "取得できなかったURLの一括解析", lambda: self.run_job("url_analyze")),
-                                  ("url_extract", "取得できなかったURLの一括抽出", lambda: self.run_job("url_extract")),
-                                  ("extract_button", "抽出ロイド君で抽出", lambda: self.run_job("extract")))),
-                (self.res_frame, (("image_columns", "画像の列を選ぶ", lambda: self.open_settings("画像の列")),
-                                  ("image_export", "画像を書き出す", self.export_image),
-                                  ("factcheck", "結果配信のファクトチェック", lambda: self.run_job("factcheck")))))
-        tips = {"extract_button": "btn.extract"}
-        for fr, items in rows:
-            shown = 0
-            for key, text, cmd in items:
-                if not on.get(key, True):
-                    continue
-                b = ttk.Button(fr, text=text, style="Op.TButton", command=cmd)
-                b.grid(row=shown // 3, column=shown % 3, sticky="ew", padx=3, pady=2)
-                fr.columnconfigure(shown % 3, weight=1, uniform="o")
-                self.tip(b, tips.get(key, f"btn.{key}"))
-                if key != "stop_analysis":              # 中断は処理中も押せる
-                    self.buttons.append(b)
-                self.opt_buttons.append(b)
-                shown += 1
-            if fr is self.res_frame and on.get("image_export", True):
-                cb = ttk.Combobox(fr, textvariable=self.split_var, state="readonly", width=20,
-                                  values=list(self.split_names.values()))
-                cb.grid(row=shown // 3, column=shown % 3, sticky="ew", padx=3, pady=2)
-                cb.bind("<<ComboboxSelected>>", lambda _e: self._split_changed())
-                fr.columnconfigure(shown % 3, weight=1, uniform="o")
-                self.tip(cb, "opt.image_split")
-                shown += 1
-            if not shown:
-                ttk.Label(fr, text="（「設定」→「オプション機能」で出せます）", foreground=DIM_FG).grid(row=0, column=0, sticky="w")
+        if on.get("extract_button", True):
+            b = ttk.Button(self.side_frame, text="抽出ロイド君で抽出", style="Op.TButton",
+                           command=lambda: self.run_job("extract"))
+            b.pack(fill="x", pady=2)
+            self.tip(b, "btn.extract")
+            self.buttons.append(b)
+            self.opt_buttons.append(b)
+        m = getattr(self, "opt_menu", None)
+        if m is None:
+            return
+        m.delete(0, "end")
+        self.opt_menu_labels: list[str] = []
+        for key, text, cmd in (("force_predict", "強制的に予想を出す", lambda: self.run_job("force_predict")),
+                               ("stop_analysis", "分析の中断（自動読み込みの分析・予想も止める）", self.stop_analysis),
+                               ("cleanup", "いらないデータの削除…", self.cleanup),
+                               ("url_analyze", "取得できなかったURLの一括解析", lambda: self.run_job("url_analyze")),
+                               ("url_extract", "取得できなかったURLの一括抽出", lambda: self.run_job("url_extract")),
+                               ("image_export", "画像を書き出す（いまの設定の出し方で）", self.export_image),
+                               ("factcheck", "結果配信のファクトチェック", lambda: self.run_job("factcheck"))):
+            if on.get(key, True):
+                m.add_command(label=text, command=cmd)
+                self.opt_menu_labels.append(text)
+        if not self.opt_menu_labels:
+            m.add_command(label="（「設定」→「オプション機能」で出せます）", state="disabled")
 
     def split_key(self) -> str:
         names = {v: k for k, v in self.split_names.items()}
@@ -936,12 +1065,15 @@ class App:
     def export_image(self) -> None:
         self.run_job(f"image_{self.split_key()}")
 
+    def _erume_mode_changed(self) -> None:
+        T.save_local(self.root_dir, bulk_erume_mode=self.erume_mode_var.get())
+
     def _sync_button_trigger(self) -> None:
-        """② メイン画面のボタンのトリガーが切なら、予想のボタンを押せなくする。"""
+        """② メイン画面のボタンのトリガーが切なら、「予想を出す」を押せなくする（メニューの予想は run_job が止める）。"""
         allowed = bool(self.ctl["trigger"].get("on_button", True))
-        for b in self.buttons:
-            if b.cget("text") in ("② 予想する", "朝の処理をまとめて（①→②）", "強制的に予想を出す"):
-                b.state(["!disabled"] if allowed and not self.runner.running else ["disabled"])
+        b = getattr(self, "bulk_btn", {}).get("predict")
+        if b is not None:
+            b.state(["!disabled"] if allowed and not self.runner.running else ["disabled"])
 
     def _tabs(self, parent: ttk.Frame) -> None:
         from stoppred.gui.dock import TabDock
@@ -1784,7 +1916,7 @@ class App:
         subst = bool(v["subs"]) or (not r.can_predict)
         if not r.exists:
             self.lv_conf.configure(text="信用度 －", fg=DIM_FG)
-            lines.append("入力フォルダがまだ無い。「① 予想用のデータを取り込む」か「朝の処理をまとめて」で作る")
+            lines.append("入力フォルダがまだ無い。「予想を出す」（予想に使うデータを取り込む）で作る")
         elif v["actual"]:
             self.lv_conf.configure(text=f"この日の予想の信用度 {S.pct(conf)}" + ("（代用あり）" if v["subs"] else ""),
                                    fg=color)
@@ -1822,11 +1954,11 @@ class App:
             if rec:
                 parts.append(f"推奨が {len(rec)} 件無い")
             if r.can_predict and not subst and alt:
-                parts.append("「② 予想する」で代わりのデータを使って予想できる")
+                parts.append("「予想を出す」で代わりのデータを使って予想できる")
             elif r.can_predict and not subst:
                 parts.append("そのまま予想できる")
             elif r.can_predict or r.can_substitute:
-                parts.append("「② 予想する」で代用して予想する" if allow
+                parts.append("「予想を出す」で代用して予想する" if allow
                              else "「足りなくても代用して予想する」に印を付けると予想できる（今のままだと止まる）")
             else:
                 parts.append("当日の終値の元（JPX株価・日報・JAX ナイト・夜間PTS）がどれも無いので予想できない")
@@ -2033,7 +2165,7 @@ class App:
     def _cards(self, raw: S.RawState, out: S.OutState) -> None:
         # 入力データ
         if not raw.exists:
-            self.card_raw.set("－ まだ無い", DIM_FG, "朝の「① 予想用のデータを取り込む」で抽出ロイド君の取得から作る。"
+            self.card_raw.set("－ まだ無い", DIM_FG, "「予想を出す」（予想に使うデータを取り込む）で抽出ロイド君の取得から作る。"
                                                   "手で置くときは最後に _READY を置く")
         else:
             lines = [f"{raw.n_files} ファイル・最終更新 {S.mtime_str(raw.latest)}"]
@@ -2083,7 +2215,7 @@ class App:
             self.card_pred.set("⚠ _DONE が無い", WARN_FG, "predict.json はあるが書き終わりの合図が無い。もう一度予想する")
         else:
             self.card_pred.set("－ まだ予想していない", DIM_FG,
-                               f"自動実行は平日 {S.schedule_times(self.root_dir)['predict']}。今すぐなら「② 予想する」")
+                               f"自動実行は平日 {S.schedule_times(self.root_dir)['predict']}。今すぐなら「予想を出す」")
 
         # 答え合わせ
         if out.judged:
@@ -2101,7 +2233,7 @@ class App:
                                                       f"その日の「夜の処理」で流れる")
             else:
                 self.card_judge.set("－ まだ", DIM_FG, f"大引け後（自動実行は平日 {S.schedule_times(self.root_dir)['judge']}）。"
-                                                      "今すぐなら「夜の処理をまとめて」")
+                                                      "今すぐなら「結果を出す」")
         else:
             self.card_judge.set("－", DIM_FG, "予想ができてから")
 
@@ -2223,7 +2355,7 @@ class App:
             elif err and err[0] == "predict":
                 msg += f"\n\n✗ 止まった（終了コード {err[1]}: {S.exit_text(err[1])}）\n{err[2][:200]}"
             else:
-                msg += "\n\n「朝の処理をまとめて」か「② 予想する」で作れます"
+                msg += "\n\n「予想を出す」で作れます"
             c.create_text(cw / 2, 80, text=msg, font=self.fonts["big"], fill=DIM_FG, justify="center",
                           width=cw - 40)
             c.configure(scrollregion=(0, 0, cw, 200))
@@ -2860,6 +2992,7 @@ class App:
                 self.open(target)
         self.strats = S.strategies(self.root_dir)
         self.cfg = S.gui_config(self.root_dir)
+        self._bulk_kinds_reload()
         self.refresh(force=True)
         if not cancelled and worst in (0, 4) and self.job_kinds & {"predict", "morning", "judge", "evening"} \
                 and not self.dry_var.get() and self.view[0]:
@@ -3013,11 +3146,11 @@ class App:
         self.split_var.set(self.split_names.get(self.ctl["image"].get("split", "both"), self.split_names["both"]))
         self.monitor.enabled = bool(self.ctl["monitor"].get("enabled", True))
         self._option_buttons()
+        self._bulk_kinds_reload()
         self._links_reload()
         if self.runner.running:
             for b in self.opt_buttons:
-                if b.cget("text") != "分析の中断":
-                    b.state(["disabled"])
+                b.state(["disabled"])
         self._sync_button_trigger()
         self.draw_preview()
         self.refresh(force=True)

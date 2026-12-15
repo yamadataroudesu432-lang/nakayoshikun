@@ -117,6 +117,8 @@
 
 image_dirs=[]・allow_missing=true・show_stats=true・tab_detach=true・remember_layout=true・drop_enabled=true・drop_store=false・zoom=100・live_button=true（右に「実行中ログ」の切り替えボタンを出す。表示メニューで変えると gui.local.toml）・scrollbar=true（画面に収まらないときだけ右に縦スクロールバーを出す。表示メニューで変えると gui.local.toml）
 
+画面から変えると config/gui.local.toml にだけ入るもの（一括ボックス、2026-12-15）: `bulk_kind`（予想の種類。stop_next_day・all・type:<id>）・`bulk_predict_steps`／`bulk_result_steps`（チェックした工程 extract・collect・run・image・erume。無ければ extract 以外）・`bulk_result_image`（both/separate/up/down）・`bulk_erume_mode`（register/draft/check。既定 register）・`bulk_predict_time`／`bulk_result_time`（「erumeの設定どおり」・「すぐ」・HH:MM）
+
 ### config/store.toml `[store]`
 
 enabled=true・path="data/store/nakayoshi.sqlite"・raw_files=true・tables=true・compress_level=6

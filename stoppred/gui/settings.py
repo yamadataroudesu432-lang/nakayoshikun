@@ -173,7 +173,7 @@ class SettingsWindow:
         ttk.Label(f, text="どこまで進めるか（分析／予想／erume）は config/watch.toml の level。"
                           "自動読み込み（ログオン時に起動）が動いている必要があります。",
                   foreground=DIM, wraplength=780).grid(row=2, column=0, columnspan=3, sticky="w", padx=(22, 0))
-        ttk.Checkbutton(f, text="② メイン画面のボタンを押したとき（② 予想する・朝の処理をまとめて・強制的に予想を出す）",
+        ttk.Checkbutton(f, text="② メイン画面のボタンを押したとき（予想を出す・メニューの ② 予想する・朝の処理・強制的に予想を出す）",
                         variable=self.tr_button).grid(row=3, column=0, columnspan=3, sticky="w", pady=(8, 0))
         ttk.Label(f, text="外すとボタンを押せなくなります（うっかり押すのを防ぐ）。",
                   foreground=DIM).grid(row=4, column=0, columnspan=3, sticky="w", padx=(22, 0))
