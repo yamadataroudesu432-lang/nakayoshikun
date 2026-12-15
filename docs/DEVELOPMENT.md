@@ -29,7 +29,7 @@ python -m venv .venv                      # Python 3.11 以上
 | 閾値を変えたら rule_version を上げる | strategies/*.toml |
 | 軽さ: 常駐（watch）は pandas を読まない。重い処理は低い優先度の別プロセス。画面から呼ぶモジュールは pandas を読まない | watch.py・ptypes/__init__.py・gui/state.py の説明 |
 | 書く CSV は UTF-8 BOM（io_utils.write_csv の1か所） | tests/test_encoding.py |
-| .bat は UTF-8・CRLF、1行目 ASCII、2行目 chcp 65001 | .gitattributes・tests/test_encoding.py |
+| .bat は UTF-8・CRLF、1行目 ASCII、1〜7行目で chcp 65001 にしてから新しい cmd で読み直す（コード ページ 932 で途中から切り替えると日本語の行を読み違える） | .gitattributes・tests/test_encoding.py |
 | 機能を足したら操作ガイド（docs/guide/index.html）に `<section data-title data-new>` を1つ足す | プロジェクトの記録（project-conventions）・tests/test_guide.py |
 | README を変えたら docs/manual/index.html も直す | README 冒頭 |
 | エラーコードを足したら errorcodes.py に1行 | errorcodes.py の説明 |

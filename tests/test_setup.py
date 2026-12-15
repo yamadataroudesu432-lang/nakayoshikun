@@ -105,7 +105,10 @@ def test_setup_unix_installs_cron_block_idempotently(repo, extractor):
     assert CRON_BEGIN not in run.crontab and "echo other" in run.crontab
 
 
-def test_setup_without_crontab_or_extractor_is_only_a_warning(repo):
+def test_setup_without_crontab_or_extractor_is_only_a_warning(repo, tmp_path, monkeypatch):
+    # 抽出ロイド君はホームフォルダ（~・~/Desktop など）からも探すので、本物が入っている PC でも「無い」状態にする
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))
     run = FakeRunner(no_crontab=True)
     rc = run_setup(repo, system="Linux", run=run, fetch=_no_net, echo=False)
     assert rc == 0                                               # ⚠ だけ（手でファイルを置く運用もある）
