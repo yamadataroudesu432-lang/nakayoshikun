@@ -541,6 +541,13 @@ class Watcher:
                  f"・時間設定 {('入（' + '・'.join(t.get('times') or []) + '）') if t.get('on_time') else '切'}）")
         self.monitor.event("watch_start", level=lv)
         self.monitor.write()
+        follower = None
+        if not once:
+            try:                                          # 抽出ロイド君・erume が起動したら残りも起動する（[trio] follow）
+                from stoppred.trio import Follower
+                follower = Follower(self.root)
+            except Exception:  # noqa: BLE001
+                follower = None
         while True:
             try:
                 self.poll(once=once)
@@ -558,6 +565,15 @@ class Watcher:
                     self.monitor.state["running"] = None
                     self.monitor.write()
                     return 0
+                if follower is not None:
+                    try:
+                        hit = follower.tick()
+                        if hit:
+                            self.log(f"{'抽出ロイド君' if hit == 'extractor' else 'erume'}が起動したので、"
+                                     "残りのアプリも一緒に起動する（[trio]。結果は logs/launcher.log）")
+                    except Exception as e:  # noqa: BLE001  見張りは止めない
+                        self.log(f"⚠ 一緒に起動の見張りでエラー {type(e).__name__}: {e}")
+                        follower = None
                 time.sleep(min(1.0, max(0.05, end - time.monotonic())))
 
 
