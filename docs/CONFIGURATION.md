@@ -75,6 +75,7 @@
 | `[monitor]` | enabled=true・events_max_kb=1024 |
 | `[appmonitor]` | 3アプリの見守りモニター（2026-12-14 追加）: enabled=true（false ならメニューから開けない・monitor.bat も開かない。--demo だけは開ける）・open_on_start=false（メイン画面と一緒に開く）・fps=8（4〜15）・poll_sec=2（1〜30）・topmost=false・demo=false・stall_sec=180（30〜3600）・error_hold_sec=600（30〜86400）・extractor_port=0（0＝抽出ロイド君の run/server.json から、無ければ 5000）。窓の下の段で変えると control.local.toml に入る |
 | `[links]` | enabled=true・interval_sec=30・erume_dir=""・extractor_dir=""（erume_dir が空なら、仲良し君・抽出ロイド君・T_N_E の隣から scripts/deliver.mjs か scripts/import_images.py のあるフォルダを erume として自動で探す。T_N_E があれば erume が見つからなくても out＝T_N_E/仲良し君out で「使う」になる。2026-12-13） |
+| `[trio]` | 3アプリを一緒に起動（2026-12-15 追加。stoppred/trio.py・「設定 → 一緒に起動」）: enabled=true・extractor=true・nakayoshi=true（抽出ロイド君・erume が起動したらメイン画面も開く）・erume=true・follow=true（自動読み込みが動いている間、抽出ロイド君・erume の起動を見て残りを起動）・check_sec=10（5〜300）・open_browser=true・wait_sec=120（30〜900）・stop_together=true（stop_all.bat で一緒に起動したものも止める）・erume_port=5152。フォルダは `[links]` と同じ決め方 |
 | `[tne]` | enabled=true（T_N_E のフォルダがあるときだけ使う。false なら読みも書きもしない）・root=""（空＝デスクトップの T_N_E。環境変数 STOPPRED_TNE_ROOT が次の候補）・read_raw=true・read_in=true・save_types=true・save_images=true |
 
 ### config/outputs.toml

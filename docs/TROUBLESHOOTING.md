@@ -53,4 +53,7 @@
 | T_N_E に画像・予想タイプのフォルダができない | `python -m stoppred tne` で場所と「使っているか」を見る。T_N_E のフォルダが無いと何もしない（「設定 → 保存先（T_N_E）」の「セット」で作る）。`[tne] enabled`・`save_images`・`save_types` が false でないか。書けないときは理由（OneDrive の同期中・ほかのアプリが使用中など）が出る |
 | 見守りモニターで抽出ロイド君が「止まっている」のに動いている | 抽出ロイド君の run/server.json（本体が起動時に書く）と、その PID が生きているかで見ている。古い版で run/server.json が無いなら `[appmonitor] extractor_port` にポート（既定 5000）を書く。フォルダの場所は「設定 → つながり」（右の欄の「見ている場所」に出る）。`python -m stoppred appmonitor --once` で1回だけ読んで原因を見る |
 | 見守りモニターで erume が「今日の配信はまだ」のまま | erume の logs/daily/<日付>_<種類>.log（daily.mjs が書く）を見ている。手で deliver.mjs だけを流したときはこのログが無いので出ない。18 時間より古いログは見ない |
+| 抽出ロイド君・erume を起動しても仲良し君が一緒に起動しない | 抽出ロイド君・erume から起動したときに合わせるのは、仲良し君の自動読み込み（ログオン時のタスク）が動いている間だけ。`health_check.bat` の「3アプリを一緒に起動」の行で、フォルダ・起動の入口・自動読み込みを確かめる。仲良し君から起動すれば3つとも起動する。結果は logs/launcher.log と logs/trio.out.log |
+| 一緒に起動で「erume のポート 5152 を別のソフトが使っている」 | 5152 で erume ではないソフトが動いている（erume の /api/status が答えない）。そのソフトを止めるか、`[trio] erume_port` と erume の `--port` を同じ別の番号にする。ここからは止めない |
+| 一緒に起動で「起動の入口が無い」「応答しない」 | 抽出ロイド君は start_all.bat か 起動.bat、erume は 起動セットアップ.bat を探す。無ければ「設定 → つながり」でフォルダを直す。応答しないときは相手の窓（erume はタスクバーで最小化）と、抽出ロイド君の logs/launcher.log・erume の logs/bootstrap_log.txt に原因が出ている |
 | 抽出ロイド君の日付フォルダを読まない | 「設定 → 抽出ロイド君」の日付フォルダのチェック（`[folders] enabled`）。見るのは data・output の下の、前営業日と当日の日付の名前のフォルダだけ（深さ4段まで） |

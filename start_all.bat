@@ -7,6 +7,9 @@ rem    - .venv（setup.bat が作る）の Python で動かす。無ければ se
 rem    - もう動いているものは起動しない（二重起動しない）
 rem    - 起動・失敗の記録は logs\launcher.log（落ちた理由は logs\watch.out.log・logs\gui.out.log）
 rem    - 1つだけ起動: start_all.bat --only watch（自動読み込みだけ）／ --only gui（メイン画面だけ）
+rem    - 3アプリを一緒に起動（config\control.toml の [trio]、既定オン）: 抽出ロイド君 → 自動読み込み → メイン画面 → erume の順。
+rem      抽出ロイド君・erume は相手自身の入口（start_all.bat・起動セットアップ.bat）で、自分の窓で起動する。
+rem      仲良し君だけ起動するときは start_all.bat --no-trio
 rem  中身は python -m stoppred.tools.launcher start。
 rem  このファイルは UTF-8・CRLF。1行目は ASCII のままにする（2行目の chcp 65001 から後を UTF-8 で読ませるため）。
 rem ============================================================================

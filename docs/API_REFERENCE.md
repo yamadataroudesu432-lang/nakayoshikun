@@ -115,3 +115,10 @@ URL は `url_env`（環境変数の名前）か git に入らない `config/outp
 | 抽出ロイド君（`http://127.0.0.1:<run/server.json の port>`） | 見守りモニターが開いて見えている間だけ（2 秒ごと。待機中の `/api/jobs` は 10 秒に1回） | GET `/api/jobs/active`・`/api/status/<id>?log_offset=n`・`/api/jobs` だけ（読むだけ。書き込み・停止の API は呼ばない）。プロキシを通さず 1 秒で諦める |
 
 見守りモニターが読むファイル（書かない）: `<抽出ロイド君>/run/server.json`・`settings.json`（決まった項目だけ）、`<erume>/config/config.json`（schedule だけ）・`logs/daily/<日付>_<種類>.log`、仲良し君の `out/monitor/*.json`。`python -m stoppred appmonitor --json` は3つの様子を `{"extractor"|"nakayoshi"|"erume": {state, label, pct, done, total, eta, elapsed, step, message, error, detail, settings, where}}` で出す。
+
+## 3アプリを一緒に起動（stoppred/trio.py、2026-12-15）
+
+- コマンド: `python -m stoppred trio start [--from extractor|erume|nakayoshi] [--no-wait]`（きっかけのアプリ以外を起動。0=うまくいった・1=起動できないものがあった）・`trio stop`（一緒に起動したものだけ止める）・`trio status`。`python -m stoppred.tools.launcher start|stop` に `--no-trio`（仲良し君だけ）。
+- 記録: `logs/run/trio.json`（`last_start`・`origin`・`started.{extractor|erume}` に `at`・`how`・`dir`・`pid`・`create_time`、抽出ロイド君は `server_pid`・`port`）・`logs/run/trio.lock`・`logs/trio.out.log`（別のプロセスで流したときの出力）・`logs/trio_<名前>.out.log`（Mac/Linux の相手の出力）。
+- 相手に使うもの: 抽出ロイド君 `run/server.json`（読むだけ）・GET `/api/jobs`（起動の確認）・`.venv` の python で `tools/launcher.py stop --port N`（止める。取得中なら相手が止めない）。erume 127.0.0.1:`erume_port` への接続・GET `/api/status`。プロキシは通さない。
+- 環境変数 `NAKAYOSHI_TRIO=1`: これが付いて開いたメイン画面は一緒に起動を流さない（start_all.bat・一緒に起動から開いたとき）。

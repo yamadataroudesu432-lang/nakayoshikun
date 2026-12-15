@@ -6,6 +6,8 @@ rem    - 止めるのは仲良し君のプロセスだけ（起動したとき�
 rem    - まず「閉じて」と頼み（各自が1秒以内に自分で閉じる）、15秒答えなければそのプロセスと子だけを止める
 rem    - 止めたあと、残っていないかを確かめる。記録は logs\launcher.log
 rem    - 1つだけ止める: stop_all.bat --only watch ／ --only gui
+rem    - [trio] stop_together = true（既定）なら、start_all.bat などで一緒に起動した抽出ロイド君・erume も止める
+rem      （自分で起動したものは止めない。抽出ロイド君は相手の stop を使い、取得中なら止めない）。仲良し君だけ: --no-trio
 rem  注意: ログオン時のタスク「仲良し君 自動読み込み」は消さない（次にログオンするとまた動く）。
 rem        ずっと止めたいなら config\watch.toml の enabled = false にして setup.bat をもう一度。
 rem  このファイルは UTF-8・CRLF。1行目は ASCII のままにする。

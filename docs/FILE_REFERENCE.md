@@ -38,8 +38,8 @@
 | `setup.bat` | Windows 初回セットアップ | Python3.11+ 探索（無ければ winget）→ .venv → 足りない時だけ pip → tkinterdnd2（任意）→ python -m stoppred setup | stoppred.tools.launcher deps・stoppred.tools.setup_env | UTF-8・CRLF、1行目 ASCII のまま | 実装済み |
 | `setup.command` | macOS ダブルクリック用 | setup.sh を呼ぶ | setup.sh | LF | 実装済み |
 | `setup.sh` | macOS/Linux 初回セットアップ | Python探索（tkinter のある物を先に）→.venv→足りないときだけ pip install -e .[dev]（pip も上げない）→ setup | setup_env.py・launcher.py（deps） | LF。setup.bat とふるまいをそろえた（2026-12-13、KI-03） | 実装済み |
-| `start_all.bat` | Windows 一括起動 | python -m stoppred.tools.launcher start（確認→watch→gui） | launcher.py・logs/ | UTF-8・CRLF | 実装済み |
-| `stop_all.bat` | Windows 一括終了 | python -m stoppred.tools.launcher stop（gui→watch の順に終了依頼→15秒後に本体と子だけ強制） | launcher.py・logs/run/*.json・out/monitor/ | UTF-8・CRLF | 実装済み |
+| `start_all.bat` | Windows 一括起動 | python -m stoppred.tools.launcher start（確認→抽出ロイド君→watch→gui→erume。[trio] がオンのとき） | launcher.py・logs/ | UTF-8・CRLF | 実装済み |
+| `stop_all.bat` | Windows 一括終了 | python -m stoppred.tools.launcher stop（gui→watch の順に終了依頼→15秒後に本体と子だけ強制→一緒に起動した erume・抽出ロイド君） | launcher.py・logs/run/*.json・out/monitor/ | UTF-8・CRLF | 実装済み |
 | `logs/run/gui.lock`（実行時にできる） | メイン画面の二重起動を防ぐロック（開いている間だけ画面が持つ。中身は空） | stoppred.gui.app の run → launcher.register_self | logs/run/gui.json | — | 2026-12-13 追加 |
 
 ## scripts/（毎日の自動実行）
@@ -191,6 +191,7 @@
 | `stoppred/gui/zoom.py` | 画面の表示倍率（メイン画面の「−」「100%」「＋」、Ctrl+＋ / Ctrl+− / Ctrl+0）。 | 211 行 | 外部: tkinter | モジュールの先頭で tkinter を import する（tests/test_zoom.py は tkinter の無い Python では飛ばす。2026-12-13 に KI-01 を直した） | 実装済み |
 | `stoppred/imaging.py` | 提供スペースの画像を PNG に書き出す（上昇・下落をまとめて1枚／別々の2枚／上昇だけ／下落だけ）。 | 624 行 | 内部: control・fonts・gui・sheet・tne<br>外部: PIL | 変えたら関係する資料（PROJECT_RULES.md の対応表）を確認する | 実装済み |
 | `stoppred/links.py` | 抽出ロイド君・erume とのつながり（いま動いていて、つながっているか・in と out のどちら向きか）。 | 474 行 | 内部: stoppred・collect・control・gui.state・tools.launcher・writers | 変えたら関係する資料（PROJECT_RULES.md の対応表）を確認する | 実装済み |
+| `stoppred/trio.py` | 3アプリを一緒に起動: 抽出ロイド君・erume を相手自身の入口で起動・応答の確認・一緒に起動したものだけ止める・自動読み込みの中の見張り（Follower）・`trio` コマンド。 | 627 行 | 内部: control・links・tools.launcher・watch | 相手のアプリの中身は変えない。ポート番号だけで止めない | 実装済み |
 | `stoppred/loaders/__init__.py` | ローダーの共通部分と一括読み込み（設計書 11.1）。無い・読めない入力は未使用のファイルの中身から代わりを探す（_auto）。 | 472 行 | 内部: contracts・core.autosub・core.calendar・core.discover・core.io_utils・core.layout・core.readiness・loaders.substitute<br>外部: odf・pandas | 入力の読み方が変わる。config/sources.toml・config/layouts/ と合わせ、tests/test_real_1207.py・test_layout.py で確かめる。SQLite の t_<表> の列も変わる（DATABASE.md） | 実装済み |
 | `stoppred/loaders/_pts.py` | Japannext PTS（夜間・日中）の共通処理。 | 60 行 | 内部: contracts<br>外部: numpy・pandas | 入力の読み方が変わる。config/sources.toml・config/layouts/ と合わせ、tests/test_real_1207.py・test_layout.py で確かめる。SQLite の t_<表> の列も変わる（DATABASE.md） | 実装済み |
 | `stoppred/loaders/disclosure.py` | 適時開示（JPX詳細_適時開示）。分類 2101〜2106（ETF）は捨てる。 | 39 行 | 内部: contracts・core.io_utils<br>外部: pandas | 入力の読み方が変わる。config/sources.toml・config/layouts/ と合わせ、tests/test_real_1207.py・test_layout.py で確かめる。SQLite の t_<表> の列も変わる（DATABASE.md） | 実装済み |
@@ -296,6 +297,7 @@
 | `tests/test_layout.py` | 工程2: レイアウト検証（設計書 14章）。崩れた見本で必ず止まること。 | 104 行 | 内部: contracts・core.discover・core.io_utils・core.layout<br>外部: pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_limit_master_choice.py` | 値幅マスターのデイ／ナイト選択（jpxquote の終値と基準値段の一致率で翌日用を選ぶ）。 | 74 行 | 内部: core.discover・core.price_limit・features<br>外部: pandas・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_links.py` | 抽出ロイド君（in）・erume（out）とのつながり（stoppred/links.py）。 | 181 行 | 内部: stoppred・__main__・gui.app・monitor<br>外部: pytest・tkinter | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
+| `tests/test_trio.py` | 3アプリを一緒に起動（stoppred/trio.py）: 設定・Windows の入口の選び方・見張りは動き出したときだけ・偽の抽出ロイド君と erume（node）で起動 → 二重起動しない → 一緒に起動したものだけ止める。 | 249 行 | 内部: trio・control・tools.launcher・__main__・gui.settings<br>外部: pytest・node（無ければ1件 skip） | テストを消す・飛ばして緑にしない | 実装済み |
 | `tests/test_appmonitor.py` | 3アプリの見守りモニター（appwatch.py・gui/monitor_window.py）: 偽の抽出ロイド君（HTTP）・erume のログ・out/monitor で状態の決まり方・秘密を出さない・設定・コマンド・画面・メニュー。 | 479 行 | 内部: appwatch・gui.monitor_window・gui.app・__main__<br>外部: pytest・tkinter | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_livelog.py` | 「実行中ログ」の画面（stoppred/gui/livelog.py）: 右の縦のボタンで切り替え・日本語の行・ファイルに残す。 | 87 行 | 内部: gui.app・gui.livelog<br>外部: pytest・tkinter | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_long_term.py` | 長期目線パターン（B）。実物の JSON（tests/fixtures/jpx_json）と合成の JSON・TDnet で確かめる。 | 216 行 | 内部: stoppred・contracts・features・strategies.base・strategies.long_term・strategies.registry<br>外部: numpy・pandas・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |

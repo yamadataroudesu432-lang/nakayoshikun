@@ -585,6 +585,7 @@ class App:
         c.add_command(label="画像の文字と色…", command=lambda: self.open_settings("画像の文字と色"))
         c.add_command(label="ファクトチェック…", command=lambda: self.open_settings("ファクトチェック"))
         c.add_command(label="つながり（抽出ロイド君・erume の表示）…", command=lambda: self.open_settings("つながり"))
+        c.add_command(label="一緒に起動（抽出ロイド君・仲良し君・erume）…", command=lambda: self.open_settings("一緒に起動"))
         m.add_cascade(label="設定", menu=c)
         t = tk.Menu(m, tearoff=False)
         t.add_command(label="セットアップ（自動実行の登録し直しなど）", command=lambda: self.run_job("setup"))
@@ -3201,6 +3202,14 @@ def run(root: str | Path | None = None, start_date: str | None = None) -> int:
         other = None
     if reg is None and other is not None:
         return _already_open(root_dir, other)
+    if reg is not None and not os.environ.get("NAKAYOSHI_TRIO"):
+        # main.bat・デスクトップの「仲良し君」から開いたときも、抽出ロイド君・erume を一緒に起動する（[trio]）。
+        # 別のプロセスで流すので画面は待たない。start_all.bat・一緒に起動から開いたときは、もう済んでいるので流さない
+        try:
+            from stoppred import trio
+            trio.spawn_background(root_dir, "nakayoshi")
+        except Exception:  # noqa: BLE001  一緒に起動できなくても画面は開く
+            pass
     if platform.system() == "Windows":
         _windows_dpi()
     try:

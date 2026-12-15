@@ -1,7 +1,8 @@
 """一括起動・一括終了・稼働チェック（start_all.bat / stop_all.bat / health_check.bat / setup.bat から呼ぶ）。
 
-  python -m stoppred.tools.launcher start  [--only watch|gui]   依存順（確認 → 自動読み込み → メイン画面）に起動
-  python -m stoppred.tools.launcher stop   [--only watch|gui]   自分が起動した／仲良し君のプロセスだけを安全に止める
+  python -m stoppred.tools.launcher start  [--only watch|gui] [--no-trio]   依存順（確認 → 抽出ロイド君 → 自動読み込み → メイン画面 → erume）に起動
+  python -m stoppred.tools.launcher stop   [--only watch|gui] [--no-trio]   自分が起動した／仲良し君のプロセスだけを安全に止める
+  （抽出ロイド君・erume も一緒に起動・終了するのは [trio] の設定でオンのとき。--only か --no-trio のときは仲良し君だけ。stoppred/trio.py）
   python -m stoppred.tools.launcher status                     動いているかだけ見る
   python -m stoppred.tools.launcher health [--full]            依存・設定・フォルダ・プロセス・ローカルAI の接続を調べる
   python -m stoppred.tools.launcher deps   [--quiet]           ライブラリがそろっているか（setup.bat が入れるか決める）
@@ -561,6 +562,23 @@ def check_appmonitor(root: Path, log: logging.Logger, c: Check) -> None:
             say(log, "・", text)                        # 相手のエラーは相手の画面・ログで直す（ここでは数えない）
 
 
+def check_trio(root: Path, log: logging.Logger, c: Check) -> None:
+    """3アプリを一緒に起動（[trio]）の設定と、抽出ロイド君・erume の起動の入口があるか。動いていないのは普通なので ⚠ にしない。"""
+    try:
+        from stoppred import trio as T
+        lines = T.status_lines(root)
+    except Exception as e:  # noqa: BLE001
+        c.warns += 1
+        say(log, "⚠", f"一緒に起動の設定を読めない（{type(e).__name__}）", "python -m stoppred trio status で原因を見る")
+        return
+    for mark, text in lines:
+        if mark == "⚠":
+            c.warns += 1
+            say(log, mark, text.strip(), "「設定 → つながり」でフォルダを直すか、「設定 → 一緒に起動」でそのアプリを外す")
+        else:
+            say(log, mark, text)
+
+
 # ---------------------------------------------------------------------------
 # 起動・終了
 # ---------------------------------------------------------------------------
@@ -728,6 +746,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--only", choices=TOOLS, default=None)
     ap.add_argument("--full", action="store_true", help="health のとき python -m stoppred doctor も流す")
     ap.add_argument("--quiet", action="store_true")
+    ap.add_argument("--no-trio", dest="no_trio", action="store_true", help="抽出ロイド君・erume は起動・終了しない")
     ap.add_argument("--root", default=None, help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
     root = Path(a.root).resolve() if a.root else ROOT
@@ -753,19 +772,32 @@ def main(argv: list[str] | None = None) -> int:
             say(log, "✗", f"確認で {c.errors} 件の問題があるので起動しない（上の → 対処 を見る）")
             log.info(f"==== start 終了 失敗（確認 ✗{c.errors}）")
             return 1
-        print(" [2/2] 起動（自動読み込み → メイン画面の順）")
-        ok = True
-        for t in tools:
-            if t == "watch" and not watch_enabled(root):
-                say(log, "・", "自動読み込みは起動しない（config/watch.toml の enabled = false）")
-                continue
-            ok = start_tool(root, t, log) and ok
+        def start_self() -> bool:
+            ok = True
+            for t in tools:
+                if t == "watch" and not watch_enabled(root):
+                    say(log, "・", "自動読み込みは起動しない（config/watch.toml の enabled = false）")
+                    continue
+                ok = start_tool(root, t, log) and ok
+            return ok
+
+        if a.only or a.no_trio:
+            os.environ["NAKAYOSHI_TRIO"] = "1"         # 開くメイン画面が抽出ロイド君・erume を起動しないように
+            print(" [2/2] 起動（自動読み込み → メイン画面の順）")
+            ok = start_self()
+        else:
+            from stoppred import trio as T
+            print(" [2/2] 起動（抽出ロイド君 → 自動読み込み → メイン画面 → erume の順。動いているものは起動しない）")
+            ok = T.start(root, "nakayoshi", say=lambda m, t, f="": say(log, m, t, f), start_self=start_self) != 1
         log.info(f"==== start 終了 {'成功' if ok else '失敗'}")
         return 0 if ok else 1
     if a.action == "stop":
         ok = True
         for t in reversed(tools):
             ok = stop_tool(root, t, log) and ok
+        if not (a.only or a.no_trio):
+            from stoppred import trio as T
+            ok = T.stop(root, say=lambda m, t, f="": say(log, m, t, f)) and ok
         log.info(f"==== stop 終了 {'成功' if ok else '失敗'}")
         return 0 if ok else 1
     if a.action == "status":
@@ -781,6 +813,7 @@ def main(argv: list[str] | None = None) -> int:
     check_local_ai(root, log, c)
     check_links(root, log, c)
     check_appmonitor(root, log, c)
+    check_trio(root, log, c)
     say(log, "・", "ポート: 仲良し君は Web サーバーを持たない（開くポートは無い）")
     if a.full:
         print(" [+] 運用チェック（python -m stoppred doctor）")

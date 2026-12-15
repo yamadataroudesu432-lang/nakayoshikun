@@ -23,6 +23,11 @@
   - メイン画面の上に抽出ロイド君（in）・erume（out）と今つながっているかを出す・出さない、何秒ごとに確かめるか
   - erume のフォルダ・抽出ロイド君のフォルダ（空なら自動で決める）・今すぐ確かめる
 
+タブ「一緒に起動」（config/control.local.toml の [trio]。stoppred/trio.py）:
+  - 抽出ロイド君・仲良し君・erume のどれかを起動したら残りも起動する・しない、どれを起動するか
+  - 抽出ロイド君・erume を先に起動したときも合わせるか（自動読み込みが見る間隔）・ブラウザ・待つ秒数・一緒に止めるか
+  - 今の様子を見る・今すぐ3つとも起動する
+
 ほかの設定を足すときは SettingsWindow.TABS にタブを作る関数を足す（Notebook のタブ1枚ずつ）。
 タブを作る関数は、読み込み（self.loaders）と保存（self.savers。False を返すと保存をやめる）を足す。
 """
@@ -818,6 +823,90 @@ class SettingsWindow:
             self.q.put(("links", text))
         threading.Thread(target=work, daemon=True).start()
 
+    # ---- タブ: 一緒に起動（抽出ロイド君・仲良し君・erume） ------------------------
+    def _tab_trio(self) -> None:
+        f = ttk.Frame(self.nb, padding=10)
+        self.nb.add(f, text="一緒に起動")
+        ttk.Label(f, text="抽出ロイド君・仲良し君・erumeのどれか1つを起動すると、残りも起動します（もう動いているものは"
+                          "起動しません）。相手のアプリは相手自身の起動の入口（抽出ロイド君のstart_all.bat・erumeの"
+                          "起動セットアップ.bat）で起動するので、相手のセットアップや二重起動防止もそのまま効きます。"
+                          "フォルダは「つながり」タブと同じ決め方です。",
+                  foreground=DIM, wraplength=820).grid(row=0, column=0, columnspan=4, sticky="w")
+        self.tr = {k: tk.BooleanVar() for k in ("enabled", "extractor", "nakayoshi", "erume", "follow",
+                                                "open_browser", "stop_together")}
+        self.tr_check = tk.StringVar()
+        self.tr_wait = tk.StringVar()
+        rows = (("enabled", "どれかを起動したら、3つとも起動する（外すとそれぞれ単独で起動）", 0),
+                ("extractor", "抽出ロイド君も起動する", 1),
+                ("nakayoshi", "抽出ロイド君・erume が起動したら、仲良し君のメイン画面も開く", 1),
+                ("erume", "erume も起動する（erume は最小化した窓で動きます。その窓を閉じると erume も止まります）", 1),
+                ("follow", "抽出ロイド君・erume を先に起動したときも合わせる（仲良し君の自動読み込みが動いている間だけ）", 0),
+                ("open_browser", "抽出ロイド君・erume のブラウザも開く", 0),
+                ("stop_together", "stop_all.bat で、一緒に起動した抽出ロイド君・erume も止める（自分で起動したものは止めない）", 0))
+        for i, (key, text, indent) in enumerate(rows, start=1):
+            ttk.Checkbutton(f, text=text, variable=self.tr[key]).grid(row=i, column=0, columnspan=4, sticky="w",
+                                                                    padx=(indent * 24, 0), pady=(6 if i == 1 else 2, 0))
+        r = len(rows) + 1
+        ttk.Label(f, text="起動を見る間隔（秒。5〜300）:").grid(row=r, column=0, sticky="w", pady=(8, 0))
+        ttk.Spinbox(f, from_=5, to=300, increment=5, width=8, textvariable=self.tr_check).grid(
+            row=r, column=1, sticky="w", pady=(8, 0), padx=4)
+        ttk.Label(f, text="応答を待つ秒数（30〜900）:").grid(row=r + 1, column=0, sticky="w", pady=(4, 0))
+        ttk.Spinbox(f, from_=30, to=900, increment=30, width=8, textvariable=self.tr_wait).grid(
+            row=r + 1, column=1, sticky="w", pady=(4, 0), padx=4)
+        bf = ttk.Frame(f)
+        bf.grid(row=r + 2, column=0, columnspan=4, sticky="w", pady=(12, 4))
+        self.tr_btn = ttk.Button(bf, text="今の様子を見る", command=lambda: self._tr_run("status"))
+        self.tr_btn.pack(side="left")
+        self.tr_go = ttk.Button(bf, text="今すぐ3つとも起動する（保存した設定で）", command=lambda: self._tr_run("start"))
+        self.tr_go.pack(side="left", padx=8)
+        self.tr_out = tk.Text(f, height=9, wrap="word", font=self.fonts.get("mono"))
+        self.tr_out.configure(state="disabled")
+        self.tr_out.grid(row=r + 3, column=0, columnspan=4, sticky="nsew")
+        f.columnconfigure(2, weight=1)
+        f.rowconfigure(r + 3, weight=1)
+        self.loaders.append(self._load_trio)
+        self.savers.append(self._save_trio)
+
+    def _load_trio(self) -> None:
+        from stoppred import trio as T
+        cfg = T.trio_config(self.root_dir)
+        for k, v in self.tr.items():
+            v.set(bool(cfg[k]))
+        self.tr_check.set(str(cfg["check_sec"]))
+        self.tr_wait.set(str(cfg["wait_sec"]))
+
+    def _save_trio(self) -> bool:
+        try:
+            chk = int(float(self.tr_check.get().strip() or 10))
+            wait = int(float(self.tr_wait.get().strip() or 120))
+        except ValueError:
+            messagebox.showerror("仲良し君", "間隔・待つ秒数は数字（秒）で書いてください。", parent=self.win)
+            return False
+        vals: dict[str, Any] = {k: bool(v.get()) for k, v in self.tr.items()}
+        vals.update(check_sec=min(300, max(5, chk)), wait_sec=min(900, max(30, wait)))
+        C.save_control(self.root_dir, {"trio": vals})
+        return True
+
+    def _tr_run(self, action: str) -> None:
+        from stoppred import trio as T
+        self.tr_btn.state(["disabled"])
+        self.tr_go.state(["disabled"])
+        if action == "start":
+            ok = T.spawn_background(self.root_dir, "nakayoshi")
+            text = ("3つのうち止まっているものを起動しています（別の処理で流しています。結果は logs/launcher.log）。"
+                    "少ししてから「今の様子を見る」を押してください。" if ok else
+                    "起動しませんでした（一緒に起動が「使わない」設定か、起動するアプリが選ばれていません）。")
+            self.q.put(("trio", text))
+            return
+
+        def work():
+            try:
+                text = "\n".join(f"{m} {t}" for m, t in T.status_lines(self.root_dir))
+            except Exception as e:  # noqa: BLE001
+                text = f"確かめられませんでした: {type(e).__name__}: {e}"
+            self.q.put(("trio", text))
+        threading.Thread(target=work, daemon=True).start()
+
     # ---- タブ: 保存先（T_N_E） ----------------------------------------------------
     def _tab_tne(self) -> None:
         f = ttk.Frame(self.nb, padding=10)
@@ -941,7 +1030,7 @@ class SettingsWindow:
 
     TABS: list[Callable[["SettingsWindow"], None]] = [_tab_extractor, _tab_trigger, _tab_options, _tab_count,
                                                        _tab_image,
-                                                       _tab_image_style, _tab_factcheck, _tab_links, _tab_tne]
+                                                       _tab_image_style, _tab_factcheck, _tab_links, _tab_trio, _tab_tne]
 
     # ---- 読み書き ----------------------------------------------------------
     def load(self) -> None:
@@ -1099,6 +1188,13 @@ class SettingsWindow:
                     self.lk_out.delete("1.0", "end")
                     self.lk_out.insert("1.0", msg[1])
                     self.lk_out.configure(state="disabled")
+                elif msg[0] == "trio":
+                    self.tr_btn.state(["!disabled"])
+                    self.tr_go.state(["!disabled"])
+                    self.tr_out.configure(state="normal")
+                    self.tr_out.delete("1.0", "end")
+                    self.tr_out.insert("1.0", msg[1])
+                    self.tr_out.configure(state="disabled")
                 elif msg[0] == "tne":
                     self.tn_btn.state(["!disabled"])
                     self._tn_text(msg[1])

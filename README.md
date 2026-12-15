@@ -56,6 +56,7 @@ setup がやること（結果は画面と `out/setup.log` に出る。✗ が�
 - 中身は `python -m stoppred.tools.launcher start|stop|status|health`（`stoppred/tools/launcher.py`。常駐しない）。
 - 止める相手は、起動したときの記録 `logs/run/<名前>.json`（PID と「プロセスの作られた時刻」）で確かめる。記録の無い自動読み込み（ログオン時のタスクが起動したもの）は `out/monitor/watch.json` の PID を、コマンドラインに `stoppred` と `watch` があるときだけ相手にする。ポート番号や名前だけでは止めない。
 - 記録は `logs/launcher.log`（1 MB で回し5世代まで。秘密は書かない）。Web サーバーは無いので使うポートは無い（ローカルAI は別アプリ。オンのときだけ接続を調べる）。
+- **3アプリを一緒に起動**（`[trio]`、`stoppred/trio.py`）: 抽出ロイド君・仲良し君・erume のどれかを起動すると、残りも起動する（動いているものは起動しない）。仲良し君は `start_all.bat`（抽出ロイド君 → 自動読み込み → メイン画面 → erume の順）・`main.bat`・デスクトップの「仲良し君」から。抽出ロイド君・erume を先に起動したときは、仲良し君の自動読み込み（ログオン時のタスク）が 10 秒ごとに「動き出した」を見て残りを起動する（自分で止めたものは起こし直さない）。相手は相手自身の入口（抽出ロイド君 `start_all.bat`／`起動.bat`、erume `起動セットアップ.bat`。erume の窓は最小化）で起動し、中身は変えない。`stop_all.bat` は一緒に起動した抽出ロイド君・erume だけを止める（抽出ロイド君は相手の stop。取得中なら止めない）。仲良し君だけなら `start_all.bat --no-trio`、ずっとなら「設定 → 一緒に起動」。`python -m stoppred trio status` で様子。
 - `stop_all.bat` はログオン時のタスク「仲良し君 自動読み込み」を消さない（次のログオンでまた動く）。ずっと止めるなら `config/watch.toml` の `enabled = false` にして `setup.bat` をもう一度。
 
 ### 休場日カレンダー（`python -m stoppred calendar`）
