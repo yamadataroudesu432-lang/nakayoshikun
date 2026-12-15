@@ -122,3 +122,9 @@ URL は `url_env`（環境変数の名前）か git に入らない `config/outp
 - 記録: `logs/run/trio.json`（`last_start`・`origin`・`started.{extractor|erume}` に `at`・`how`・`dir`・`pid`・`create_time`、抽出ロイド君は `server_pid`・`port`）・`logs/run/trio.lock`・`logs/trio.out.log`（別のプロセスで流したときの出力）・`logs/trio_<名前>.out.log`（Mac/Linux の相手の出力）。
 - 相手に使うもの: 抽出ロイド君 `run/server.json`（読むだけ）・GET `/api/jobs`（起動の確認）・`.venv` の python で `tools/launcher.py stop --port N`（止める。取得中なら相手が止めない）。erume 127.0.0.1:`erume_port` への接続・GET `/api/status`。プロキシは通さない。
 - 環境変数 `NAKAYOSHI_TRIO=1`: これが付いて開いたメイン画面は一緒に起動を流さない（start_all.bat・一緒に起動から開いたとき）。
+
+## erume に配信予約を頼む（stoppred/erume_deliver.py、2026-12-15）
+
+- コマンド: `python -m stoppred erume --kind morning|result --date <予想した日> [--mode register|draft|check] [--timing HH:MM|now]`。メイン画面の「予想を出す」「結果を出す」の最後の工程が使う。
+- 中身: erume のフォルダ（links.resolve_peers の erume）で `node scripts/deliver.mjs --kind K --date D` を1回流し、その終了コードを返す。`register` は `--register --approval-dir <erume の config の upload.screenshotDir。既定 logs>`（配信登録は erume の操作画面の「配信前の確認」で確認番号を承認したときだけ）、`draft` は `--draft`、`check` は何も足さない（確認一覧だけ）。`--timing` を省くと erume の config の sendTime。
+- erume の操作画面（127.0.0.1:`[trio] erume_port` の GET `/api/status`）が応答しないときは、承認できないので `register` を `draft` に下げる（そう出す）。erume のフォルダ・`scripts/deliver.mjs`・Node.js が無いときは原因と直し方を出して終了コード 2。erume の中身は変えない。

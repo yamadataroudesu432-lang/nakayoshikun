@@ -26,6 +26,7 @@
   python -m stoppred ai       [--check] [--enable | --disable]（ローカルAI の接続確認・オン／オフ。既定はオフ）
   python -m stoppred links    [--json]（抽出ロイド君・erume と今つながっているか。in / out の向きつき）
   python -m stoppred trio     start|stop|status（抽出ロイド君・仲良し君・erume を一緒に起動・一緒に止める。[trio]）
+  python -m stoppred erume    --kind morning|result --date D [--mode register|draft|check] [--timing 07:00]（erume に配信予約を頼む）
   共通: --strategy stop_next_day（予想パターン）
 
 終了コード: 0 正常 / 1 必須ファイル欠落・破損 / 2 日付照合失敗 / 3 休場日 / 4 候補不足（出力はされる）/
@@ -139,6 +140,15 @@ def parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("links", help="抽出ロイド君（in）・erume（out）と今つながっているか（動いているか）を1回だけ調べる")
     p.add_argument("--json", action="store_true", help="JSON で出す")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+
+    p = sub.add_parser("erume", help="erume に配信予約を頼む（erume の scripts/deliver.mjs を1回流す。"
+                                     "配信登録は erume の操作画面で承認したときだけ）")
+    p.add_argument("--kind", required=True, choices=["morning", "result"], help="morning=朝の配信（予想）／result=結果の配信")
+    p.add_argument("--date", required=True, help="配信する画像の日（予想した日 YYYY-MM-DD）")
+    p.add_argument("--mode", default="register", choices=["register", "draft", "check"],
+                   help="register=配信予約（erume の画面で承認）／draft=下書きまで／check=確認一覧だけ")
+    p.add_argument("--timing", default="", help="配信の時刻 HH:MM か now（空なら erume の設定どおり）")
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
     p = sub.add_parser("trio", help="抽出ロイド君・仲良し君・erume を一緒に起動する（動いているものは起動しない）・"
@@ -541,6 +551,11 @@ def cmd_links(args) -> int:
     return cli(args, _root(args))
 
 
+def cmd_erume(args) -> int:
+    from stoppred.erume_deliver import cli
+    return cli(args, _root(args))
+
+
 def cmd_trio(args) -> int:
     from stoppred.trio import cli
     return cli(args, _root(args))
@@ -895,7 +910,7 @@ COMMANDS = {"predict": cmd_predict, "readiness": cmd_readiness, "daycheck": cmd_
             "cleanup": cmd_cleanup, "urls": cmd_urls, "factcheck": cmd_factcheck,
             "image": cmd_image, "fonts": cmd_fonts, "scout": cmd_scout, "ai": cmd_ai,
             "types": cmd_types, "links": cmd_links, "tne": cmd_tne,
-            "appmonitor": cmd_appmonitor, "trio": cmd_trio}
+            "appmonitor": cmd_appmonitor, "trio": cmd_trio, "erume": cmd_erume}
 
 
 def _utf8_stdio() -> None:

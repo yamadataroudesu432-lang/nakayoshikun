@@ -569,6 +569,7 @@ def find_images(root: Path, d: date, extra_dirs: list[str] | None = None, limit:
 class Step:
     label: str
     args: tuple[str, ...]          # python -m stoppred の後ろ
+    ok_codes: tuple[int, ...] = ()  # 空でなければ、終了コードがこの中に無いときに残りの工程を流さない（一括ボタン）
 
 
 @dataclass
@@ -689,6 +690,176 @@ def build_job(kind: str, d: date, strategy: str, opts: Options, *, root: Path,
     raise ValueError(f"知らない操作: {kind}")
 
 
+# ---------------------------------------------------------------------------
+# 一括ボタン（メイン画面の「予想を出す」「結果を出す」のボックス）
+# 工程の選び方・予想の種類・結果画像の種類・erume の配信のしかたは config/gui.local.toml の bulk_* に残す。
+# ---------------------------------------------------------------------------
+# (キー, 画面の言葉, 最初の状態)。予想する・答え合わせ もはずせる（画像と配信だけやり直すときのため）
+BULK_STEPS = {
+    "predict": (("extract", "先に抽出ロイド君で抽出する", False),
+                ("collect", "予想に使うデータを取り込む", True),
+                ("run", "予想する", True),
+                ("image", "予想の画像を作る", True),
+                ("erume", "erume で配信予約", True)),
+    "result": (("extract", "先に抽出ロイド君で抽出する", False),
+               ("collect", "結果に使うデータを取り込む", True),
+               ("run", "答え合わせ", True),
+               ("image", "結果の画像を作る", True),
+               ("erume", "erume で配信予約", True)),
+}
+BULK_ALL = "all"                       # 予想の種類: 毎日の全パターン
+BULK_TYPE = "type:"                    # 予想の種類: 予想タイプ（config/predict_types.toml）。type:4 など
+ERUME_STRATEGY = "stop_next_day"       # erume が配るのはこのパターンの画像（T_N_E の <予想日>.png）
+ERUME_MODES = {"register": "配信予約まで（erume の画面で承認したときだけ登録）",
+               "draft": "下書きまで（配信はしない）", "check": "確認だけ（エルメに保存しない）"}
+TIMING_CHOICES = ("erumeの設定どおり", "すぐ")
+
+
+def predict_kinds(root: Path) -> list[tuple[str, str]]:
+    """予想の種類の選択肢（キー, 画面の言葉）。予想パターン（strategies/*.toml）と、オンの予想タイプ。
+    どちらもファイルから毎回作るので、パターンやタイプが増えればそのまま選択肢に出る。"""
+    out = [(s.name, f"{s.title}（{s.name}）") for s in strategies(root)]
+    daily = daily_strategies(root)
+    if len(daily) > 1:
+        out.append((BULK_ALL, "毎日の全パターン（" + "・".join(daily) + "）"))
+    try:
+        from stoppred.ptypes import enabled_map, load_catalog
+        cat = load_catalog(root)
+        on = enabled_map(root, cat)
+        for t in cat["types"]:
+            if on.get(t.id, True):
+                out.append((BULK_TYPE + t.id, f"予想タイプ {t.id}: {t.title}"))
+    except Exception:  # noqa: BLE001  一覧が読めなくても予想パターンは選べる
+        pass
+    return out
+
+
+def bulk_strategies(root: Path, kind: str) -> list[str]:
+    """予想の種類 → 流す予想パターン。予想タイプは本番の予想（stop_next_day）の入力で流す。"""
+    if kind == BULK_ALL:
+        return daily_strategies(root)
+    names = {s.name for s in strategies(root)}
+    if kind in names:
+        return [kind]
+    return [ERUME_STRATEGY if ERUME_STRATEGY in names else (sorted(names) or [ERUME_STRATEGY])[0]]
+
+
+def bulk_type_id(kind: str) -> str:
+    return kind[len(BULK_TYPE):] if kind.startswith(BULK_TYPE) else ""
+
+
+def bulk_can(root: Path, kind: str, step: str) -> tuple[bool, str]:
+    """この予想の種類でこの工程ができるか（できないときは画面に出すわけ）。"""
+    tid = bulk_type_id(kind)
+    if step in ("image", "erume") and tid and tid != "1":
+        return False, "予想タイプの画像はまだ無い（画像と配信は予想パターンのとき）"
+    if step == "erume" and ERUME_STRATEGY not in bulk_strategies(root, kind):
+        return False, f"erume が配るのは {ERUME_STRATEGY} の画像だけ"
+    return True, ""
+
+
+def bulk_settings(cfg: dict[str, Any]) -> dict[str, Any]:
+    """config/gui.local.toml の bulk_* を読む（無ければ最初の状態）。"""
+    out: dict[str, Any] = {"kind": str(cfg.get("bulk_kind") or ERUME_STRATEGY)}
+    for which, steps in BULK_STEPS.items():
+        saved = cfg.get(f"bulk_{which}_steps")
+        if isinstance(saved, list):
+            out[which] = {k for k, _t, _d in steps if k in saved}
+        else:
+            out[which] = {k for k, _t, d in steps if d}
+    split = str(cfg.get("bulk_result_image") or "both")
+    out["result_image"] = split if split in ("both", "separate", "up", "down") else "both"
+    mode = str(cfg.get("bulk_erume_mode") or "register")
+    out["erume_mode"] = mode if mode in ERUME_MODES else "register"
+    out["predict_time"] = str(cfg.get("bulk_predict_time") or TIMING_CHOICES[0])
+    out["result_time"] = str(cfg.get("bulk_result_time") or TIMING_CHOICES[0])
+    return out
+
+
+def extract_modes(root: Path) -> tuple[str, str]:
+    """抽出ロイド君のモード（予想用, 結果用）。config/collect.toml の [auto_extract] predict_mode / judge_mode。"""
+    try:
+        from stoppred.collect import load_collect_config
+        ae = load_collect_config(root).get("auto_extract") or {}
+    except Exception:  # noqa: BLE001
+        ae = {}
+    return str(ae.get("predict_mode") or "batch_stop_pre"), str(ae.get("judge_mode") or "batch_stop")
+
+
+def build_bulk(which: str, d: date, kind: str, chosen: set[str], opts: Options, *, root: Path,
+               cal: Calendar | None = None, result_image: str = "both", erume_mode: str = "register",
+               timing: str = "") -> list[Step]:
+    """一括ボタン1つ分の工程。which = predict（予想を出す）/ result（結果を出す）。
+    予想する・答え合わせ・画像・erume は、失敗したら後ろを流さない（ok_codes）。試し実行のときは画像と erume を流さない。"""
+    from stoppred.erume_deliver import norm_timing
+    root = Path(root)
+    strats = bulk_strategies(root, kind)
+    tid = bulk_type_id(kind)
+    infos = {s.name: s for s in strategies(root)}
+    pmode, jmode = extract_modes(root)
+    steps: list[Step] = []
+    t = norm_timing(timing)
+    tm = ("--timing", t) if t else ()
+    if which == "predict":
+        ds = d.isoformat()
+        base = build_job("collect", d, strats[0], opts, root=root, cal=cal)
+        if "extract" in chosen:
+            steps.append(Step("抽出ロイド君で抽出（予想用）", ("extractor", "run", "--mode", pmode, "--date", ds, "--no-collect")))
+        if "collect" in chosen:
+            steps += base
+        if "run" in chosen:
+            for st in strats:
+                p = build_job("predict", d, st, opts, root=root, cal=cal)[0]
+                steps.append(Step(p.label, p.args, ok_codes=(0, 4)))
+            if tid:
+                steps.append(Step(f"予想タイプ {tid} を流す", ("types", "run", "--date", ds, "--only", tid)))
+            elif not opts.dry_run and types_every_predict(root):
+                steps.append(Step("予想タイプを全部流す（一覧の全タイプ・低い優先度）", ("types", "run", "--date", ds)))
+        if opts.dry_run:
+            return steps
+        if "image" in chosen and bulk_can(root, kind, "image")[0]:
+            for st in strats:
+                steps.append(Step(f"予想の画像を作る（{st}）", ("image", "--date", ds, "--strategy", st, "--kind", "predict"),
+                                  ok_codes=(0,)))
+        if "erume" in chosen and bulk_can(root, kind, "erume")[0]:
+            steps.append(Step("erume で配信予約（朝の配信）", ("erume", "--kind", "morning", "--date", ds,
+                                                         "--mode", erume_mode, *tm), ok_codes=(0,)))
+        return steps
+    if which != "result":
+        raise ValueError(f"知らない一括ボタン: {which}")
+    jd = judge_date(cal, d)
+    js = jd.isoformat()
+    if "extract" in chosen:
+        steps.append(Step(f"抽出ロイド君で抽出（結果用・{js}）", ("extractor", "run", "--mode", jmode, "--date", js, "--no-collect")))
+    if "collect" in chosen:
+        steps += build_job("collect_judge", d, strats[0], opts, root=root, cal=cal)
+    if "run" in chosen:
+        if kind == BULK_ALL:
+            for s in build_job("evening", d, strats[0], opts, root=root, cal=cal)[1:]:
+                steps.append(Step(s.label, s.args, ok_codes=() if s.args[0] == "types" else (0, 4)))
+        else:
+            for st in strats:
+                j = build_job("judge", d, st, opts, root=root, cal=cal)[0]
+                steps.append(Step(j.label, j.args, ok_codes=(0, 4)))
+            if tid or (not opts.dry_run and types_every_predict(root)):
+                steps.append(Step("予想タイプの答え合わせ", ("types", "judge")))
+    if opts.dry_run:
+        return steps
+    from stoppred.imaging import SPLITS
+    split = result_image if result_image in SPLITS else "both"
+    if "image" in chosen and bulk_can(root, kind, "image")[0]:
+        for st in strats:
+            if infos.get(st, StrategyInfo(st, st, 1)).horizon_days > 1:
+                continue                                   # 1週間保有などは決済日まで結果が出ない
+            steps.append(Step(f"結果の画像を作る（{st}・{SPLITS[split]}）",
+                              ("image", "--date", js, "--strategy", st, "--kind", "judge", "--split", split),
+                              ok_codes=(0,)))
+    if "erume" in chosen and bulk_can(root, kind, "erume")[0]:
+        steps.append(Step("erume で配信予約（結果の配信）", ("erume", "--kind", "result", "--date", js,
+                                                        "--mode", erume_mode, *tm), ok_codes=(0,)))
+    return steps
+
+
 JOB_TITLES = {
     "collect": "予想用のデータを取り込む",
     "predict": "予想する",
@@ -718,6 +889,7 @@ JOB_TITLES = {
     "types_run_force": "予想タイプを全部流し直す（長期も）",
     "types_judge": "予想タイプの答え合わせ",
 }
+BULK_TITLES = {"predict": "予想を出す（一括）", "result": "結果を出す（一括）"}
 
 # ボタンのトリガー（config/control.toml の [trigger] on_button）で止める操作
 BUTTON_TRIGGER_KINDS = {"predict", "morning", "force_predict"}
@@ -1019,6 +1191,31 @@ HELP: dict[str, str] = {
     "opt.image_split": "画像の出し方。見本もこの出し方で描く。「画像を書き出す」はこの出し方で PNG を書く。",
     "btn.factcheck": "結果配信のファクトチェック: 答え合わせの ◎☆〇×・騰落率・100株損益・集計を数字から計算し直し、"
                      "予想と銘柄が合っているか・入力の4本値と同じかを確かめる。食い違いは実行ログと factcheck.json。",
+    "bulk.predict": "予想を出す: チェックした工程を上から順に流す（データの取り込み → 予想 → 予想の画像 → erume で配信予約）。"
+                    "予想・画像・erume のどこかが失敗したら、その先は流さない（実行ログに理由）。チェックと選んだものは次に開いたときも同じ。",
+    "bulk.result": "結果を出す: チェックした工程を上から順に流す（結果用のデータの取り込み → 答え合わせ → 結果の画像 → erume で配信予約）。"
+                   "15:30 より前は直前の営業日の分。答え合わせ・画像・erume のどこかが失敗したら、その先は流さない。",
+    "bulk.kind": "予想の種類。予想パターン（strategies フォルダ）と、オンの予想タイプ（「表示」→「予想タイプの一覧」）が並ぶ。"
+                 "パターンやタイプが増えれば、ここに自動で出る。画像と erume の配信は予想パターンのときだけ"
+                 "（erume が配るのは stop_next_day の画像）。",
+    "bulk.kind_result": "結果を出すときも、左の「予想の種類」と同じものを答え合わせする。",
+    "bulk.predict.extract": "先に抽出ロイド君に予想用のモード（collect.toml の [auto_extract] predict_mode）を1回流させる。"
+                            "数分〜数十分かかる。ふだんは抽出ロイド君が自分で取っているので、切のままでよい。",
+    "bulk.predict.collect": "抽出ロイド君が取ったファイル（T_N_E・output）から、この日の予想に使うデータを data/raw に取り込む（① と同じ）。",
+    "bulk.predict.run": "取り込んだデータで予想する（② と同じ）。予想タイプを選んだときは、本番の予想のあとにそのタイプだけ流す。",
+    "bulk.predict.image": "予想の提供スペースの画像を PNG で書く（出し方は「設定」→「画像の列」）。T_N_E があれば erume が読む場所にも置く。",
+    "bulk.predict.erume": "erume に朝の配信の配信予約を頼む（erume の deliver.mjs）。配信登録は erume の操作画面の「配信前の確認」で"
+                          "確認番号を承認したときだけ（erume の決まり）。erume の画面が開いていなければ下書きまで。"
+                          "しかたは「設定」→「erume での配信予約のしかた」。",
+    "bulk.result.extract": "先に抽出ロイド君に結果用のモード（collect.toml の [auto_extract] judge_mode）を1回流させる。15:30 以降に使う。",
+    "bulk.result.collect": "答え合わせに使う当日の4本値などを取り込む（③ と同じ）。",
+    "bulk.result.run": "予想と当日の値動きを照らして ◎☆〇× を付ける（④ と同じ）。",
+    "bulk.result.image": "結果（的中記録）の画像を PNG で書く。右で種類（1枚に・別々の2枚・上昇だけ・下落だけ）を選ぶ。"
+                         "T_N_E があれば erume 用の9列の画像も書く。",
+    "bulk.result.erume": "erume に結果の配信の配信予約を頼む。承認は erume の操作画面で（承認しなければ下書きのまま）。",
+    "bulk.result_image": "結果画像の種類。選んだものは次に開いたときも同じ。",
+    "bulk.timing": "配信の時刻。「erume の設定どおり」なら erume の config の sendTime、「すぐ」は登録後すぐに配信、"
+                   "07:00 のように書けばその時刻に予約する（erume は配信まで10分以上あること・今日の画像だけ、などを確かめる）。",
     "btn.open_out": "この日の予想の出力フォルダ（out/日付/パターン/）を開く。",
     "btn.open_raw": "この日の入力フォルダ（data/raw/日付/）を開く。",
     "btn.export": "この日の予想で使ったデータ（予想結果・特徴量・入力の表・使ったファイルなど）を Excel / CSV で書き出す。"

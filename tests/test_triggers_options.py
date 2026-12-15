@@ -404,8 +404,9 @@ def test_settings_tabs_save_and_option_buttons(world, synth_raw):
     from stoppred.gui.app import App
     a = App(world, "2026-12-08")
     try:
-        texts = [b.cget("text") for b in a.opt_buttons]
+        texts = a.opt_menu_labels                                      # オプション機能はメニュー「ツール」に移した
         assert "強制的に予想を出す" in texts and "結果配信のファクトチェック" in texts
+        assert [b.cget("text") for b in a.opt_buttons] == ["抽出ロイド君で抽出"]   # 画面に残すのはこれだけ
         a.open_settings("トリガー")
         w = a.settings_win
         assert w.nb.tab(w.nb.select(), "text") == "トリガー"
@@ -419,7 +420,7 @@ def test_settings_tabs_save_and_option_buttons(world, synth_raw):
         c = C.load_control(world)
         assert c["trigger"]["times"] == ["07:45", "08:10"] and not c["trigger"]["on_button"]
         assert c["image"]["predict_columns"] == ["name", "stop", "r"] and not c["options"]["cleanup"]
-        assert "いらないデータの削除" not in [b.cget("text") for b in a.opt_buttons]
+        assert not any(t.startswith("いらないデータの削除") for t in a.opt_menu_labels)
         assert a._preview_values({"code": "1", "name": "A", "stop": 600, "r": 0.95}, False)[2:] == \
             [("A", "black"), ("600", "black"), ("0.950", "black")]
         a.stop_analysis()
