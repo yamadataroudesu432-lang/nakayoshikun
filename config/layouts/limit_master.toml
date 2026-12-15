@@ -1,4 +1,6 @@
 # jax_全銘柄_デイ.csv（UTF-8、4,190行×9列、円の生値）
+# 値幅上限・値幅下限は JAX_銘柄一覧API_デイ/ナイト（取得一覧 2026-12-15 で増えたシート）の列名。全銘柄が無い日に
+# 中身を調べる代用（core/autosub.py）で当たるように足した。上限＞基準＞下限の検査に通らなければ使わない
 name = "limit_master"
 min_rows = 3000
 
@@ -18,11 +20,11 @@ aliases = ["base_px", "基準値段"]
 type = "price"
 required = true
 [columns.max_px]
-aliases = ["max_px", "上限値段", "制限値幅上限"]
+aliases = ["max_px", "上限値段", "制限値幅上限", "値幅上限"]
 type = "price"
 required = true
 [columns.min_px]
-aliases = ["min_px", "下限値段", "制限値幅下限"]
+aliases = ["min_px", "下限値段", "制限値幅下限", "値幅下限"]
 type = "price"
 required = true
 

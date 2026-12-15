@@ -333,7 +333,7 @@ def _auto(ctx: LoadContext, logical: str, why: str) -> pd.DataFrame | None:
             notes[f.name] = autosub.classify(f.name, sheets, specs)
         lg, sheet, sc, memo = notes[f.name]
         if lg == logical:
-            bad = _auto_wrong_day(ctx, f)
+            bad = _auto_wrong_day(ctx, f, sheet)
             if bad:
                 ctx.warnings.append(f"[{logical}] {f.name} は代わりに使わない: {bad}")
                 continue
@@ -388,9 +388,9 @@ def _auto(ctx: LoadContext, logical: str, why: str) -> pd.DataFrame | None:
     return None
 
 
-def _auto_wrong_day(ctx: LoadContext, fi: FileInfo) -> str:
+def _auto_wrong_day(ctx: LoadContext, fi: FileInfo, sheet: str | None = None) -> str:
     from stoppred.core.autosub import wrong_day
-    return wrong_day(fi.name, fi.mtime, ctx.trade_date, ctx.target_date)
+    return wrong_day(fi.name, fi.mtime, ctx.trade_date, ctx.target_date, sheet)
 
 
 def _label(ctx: LoadContext, logical: str) -> str:
