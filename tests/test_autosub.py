@@ -203,3 +203,53 @@ def test_readiness_counts_found_file_so_auto_predict_starts(app, raw):
     save_control(app, {"substitute": {"auto_files": False}})
     r = assess(raw, date(2026, 12, 8), app, cal=cal)
     assert next(x for x in r.rows if x.logical == "pts_night").status == "missing" and not r.can_predict
+
+
+# ---------------------------------------------------------------------------
+# 抽出ロイド君1号 取得一覧（2026-12-15 台帳）と照らし合わせて、日付・似た名前の取り違えを潰す
+# ---------------------------------------------------------------------------
+def test_wrong_day_tells_fetch_stamp_from_data_date():
+    from datetime import date
+    trade, target = date(2026, 12, 12), date(2026, 12, 15)          # 金曜の相場で月曜を予想
+    late = datetime(2026, 12, 13, 10, 0).timestamp()
+    # 出力ファイル名の <日時> は取得した日。土曜に取ったものは使ってよい（前はデータの日と見なして使わなかった）
+    assert autosub.wrong_day("抽出roid君1号_jax_20261213_101500.xlsx", late, trade, target) == ""
+    assert autosub.wrong_day("抽出roid君1号_jpxquote_分割01_20261213_101500.xlsx", late, trade, target) == ""
+    # 相場日より前に取ったもの・予想日より後に取ったもの（答えが混ざる）は使わない
+    assert "より前" in autosub.wrong_day("抽出roid君1号_jax_20261211_201500.xlsx", late, trade, target)
+    assert "より後" in autosub.wrong_day("抽出roid君1号_jax_20261216_090000.xlsx", late, trade, target)
+    # 原本の名前・シート名の日付はデータの日。相場日・予想日のどちらでもなければ使わない
+    assert autosub.wrong_day("jax_JAX_株式相場表_2026-12-12.csv", late, trade, target) == ""
+    assert "名前の日付 2026-12-11" in autosub.wrong_day("pts_Japannext_2026-12-11_FSA四本値_夜.csv", late, trade, target)
+    assert "名前の日付" in autosub.wrong_day("JN20261210_FSA四本値_夜.csv", late, trade, target)
+    # 取得日は合っていても、中のシートが別の日のデータなら使わない（2026-12-15 に取った ODX日報 は 12-14 の分）
+    assert "シート名の日付 2026-12-11" in autosub.wrong_day(
+        "抽出roid君1号_jax_20261213_101500.xlsx", late, trade, target, "JAX_株式相場表_2026-12-11")
+    assert autosub.wrong_day("抽出roid君1号_jax_20261213_101500.xlsx", late, trade, target,
+                             "JAX_株式相場表_2026-12-12") == ""
+    assert autosub.wrong_day("抽出roid君1号_jpxquote_20261213_101500.xlsx", late, trade, target, "2026年") == ""
+
+
+def test_night_named_file_is_not_used_as_day_limit_master(app):
+    from stoppred.core.discover import load_sources
+    sources, _ = load_sources(app / "config" / "sources.toml")
+    specs = autosub.light_specs(app / "config", sources, autosub.DEFAULTS["skip"])
+    head = [autosub.norm(x) for x in ["銘柄コード", "銘柄名", "銘柄名_英語", "信用区分", "売買単位",
+                                       "基準値段", "値幅上限", "値幅下限", "セッション"]]
+    lg, _sh, _sc, _m = autosub.classify("jax_JAX_銘柄一覧API_デイ.csv", {"": [head]}, specs)
+    assert lg == "limit_master"                                    # 2026-12-15 に増えた JAX_銘柄一覧API の列で当たる
+    lg, _sh, _sc, memo = autosub.classify("jax_JAX_銘柄一覧API_ナイト.csv", {"": [head]}, specs)
+    assert lg is None and "limit_master_night" in memo             # ナイトをデイの値幅表に取り違えない
+
+
+def test_tidied_copies_are_ignored(tmp_path):
+    from stoppred.core.discover import discover
+    raw = tmp_path / "raw"
+    shutil.copytree(ROOT / "tests" / "fixtures" / "2026-12-07", raw)
+    shutil.copy(raw / "jpx_売買停止情報.csv", raw / "jpx_売買停止情報_整形.csv")
+    shutil.copy(raw / "jpx_新規上場銘柄一覧.csv", raw / "jpx_新規上場銘柄一覧_整形.csv")
+    (raw / "jpx_新規上場銘柄一覧_整形.csv").write_text("x\n1\n", encoding="utf-8")
+    inv = discover(raw, ROOT / "config" / "sources.toml", require_ready=False)
+    assert [f.name for f in inv.get("halt")] == ["jpx_売買停止情報.csv"]          # 二重に足さない
+    assert [f.name for f in inv.get("listing")] == ["jpx_新規上場銘柄一覧.csv"]   # 列名の違う方を取らない
+    assert {f.name for f in inv.ignored} >= {"jpx_売買停止情報_整形.csv", "jpx_新規上場銘柄一覧_整形.csv"}

@@ -55,6 +55,11 @@ HINTS: dict[str, list[str]] = {
     "limit_master": ["デイ", "day", "昼"],
     "limit_master_night": ["ナイト", "night", "夜"],
 }
+# 対になる入力。片方しか比べる相手が無い（もう片方が skip・そろっている）ときでも、名前が相手の方を指していれば使わない
+# （例: limit_master が無い日に JAX_銘柄一覧API_ナイト をデイの値幅表として使わない。取得一覧 2026-12-15）
+PAIRS = {"pts_night": "pts_day", "pts_day": "pts_night",
+         "short_sale_jax_night": "short_sale_jax_day", "short_sale_jax_day": "short_sale_jax_night",
+         "limit_master": "limit_master_night", "limit_master_night": "limit_master"}
 
 
 def settings(root: str | Path | None) -> dict[str, Any]:
@@ -283,7 +288,11 @@ def classify(name: str, sheets: dict[str, list[list[str]]], specs: dict[str, Any
     top = max(s for s, _, _ in scored)
     tied = [(lg, sh) for s, lg, sh in scored if abs(s - top) < 1e-9]
     if len(tied) == 1:
-        return tied[0][0], tied[0][1], top, ""
+        lg = tied[0][0]
+        other = PAIRS.get(lg)
+        if other and _hint_ok(name, other, [lg, other]):
+            return None, None, top, f"見出しは {lg} に当たるが、名前が {other} の方を指している"
+        return lg, tied[0][1], top, ""
     rivals = [lg for lg, _ in tied]
     pick = [(lg, sh) for lg, sh in tied if _hint_ok(name, lg, rivals)]
     if len(pick) == 1:
@@ -291,18 +300,43 @@ def classify(name: str, sheets: dict[str, list[list[str]]], specs: dict[str, Any
     return None, None, top, f"見出しが {'・'.join(rivals)} のどれにも当たり、名前でも見分けられない"
 
 
-def wrong_day(name: str, mtime: float, trade, target) -> str:
-    """名前に相場日・予想日と違う日付がある、または相場日より前に作られたファイルなら、そのわけ（無ければ ""）。
-    中身に日付の無い入力（PTS など）は、ふつう名前の日付で照合しているので、別の日のものを取り違えないため。"""
+# 抽出ロイド君の出力ファイル名の <日時>（20261214_153000）。これは「書き出した日時＝取得した日」で、データの日ではない
+# （抽出ロイド君1号 取得一覧 2026-12-15「日付の見分け方」）。シート名・原本の名前の日付（2026-12-14・JN20261214・
+# TDnet_20261211）はデータの日（売買日・公表日）
+_STAMP = r"(?<!\d)(20\d{2})(\d{2})(\d{2})_[0-2]\d[0-5]\d[0-5]\d(?!\d)"
+_DAY = r"(?<!\d)(20\d{2})[-_/年]?(\d{2})[-_/月]?(\d{2})(?!\d)"
+
+
+def _dates(text: str, pattern: str):
     import re
     from datetime import date
-    for m in re.finditer(r"(20\d{2})[-_/年]?(\d{2})[-_/月]?(\d{2})", name):
+    for m in re.finditer(pattern, unicodedata.normalize("NFKC", text or "")):
         try:
-            d = date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+            yield m, date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
         except ValueError:
             continue
-        if d not in (trade, target):
-            return f"名前の日付 {d} が相場日 {trade}・予想日 {target} と違う"
+
+
+def wrong_day(name: str, mtime: float, trade, target, sheet: str | None = None) -> str:
+    """別の日のデータを取り違えないための照合。使えないなら、そのわけ（使えるなら ""）。
+
+    - 名前の <日時>（YYYYMMDD_HHMMSS、抽出ロイド君の出力ファイル）は取得した日: 相場日より前・予想日より後なら使わない
+      （週末・祝日をはさむと、相場日と予想日の間の日に取ることがあるので、その間は使う）
+    - それ以外の名前の日付・シート名の日付はデータの日: 相場日か予想日でなければ使わない
+    - 相場日より前に作られたファイル（更新時刻）は使わない
+    中身に日付の無い入力（PTS など）は、ふつう名前の日付で照合しているので、別の日のものを取り違えないため。"""
+    import re
+    base = unicodedata.normalize("NFKC", name or "")
+    for m, d in _dates(base, _STAMP):
+        if trade is not None and d < trade:
+            return f"名前の取得日 {d} が相場日 {trade} より前"
+        if target is not None and d > target:
+            return f"名前の取得日 {d} が予想日 {target} より後（答えが混ざる）"
+    rest = re.sub(_STAMP, "_", base)
+    for where, text in (("名前", rest), ("シート名", sheet or "")):
+        for _m, d in _dates(text, _DAY):
+            if d not in (trade, target):
+                return f"{where}の日付 {d} が相場日 {trade}・予想日 {target} と違う"
     if trade is not None and datetime.fromtimestamp(mtime).date() < trade:
         return f"相場日 {trade} より前に作られたファイル"
     return ""
@@ -351,7 +385,7 @@ def suggest(inv, root: str | Path, missing: list[str], trade, target) -> dict[st
         if not sheets:
             continue
         lg, sheet, _sc, _memo = classify(f.name, sheets, specs)
-        if lg in want and lg not in out and not wrong_day(f.name, f.mtime, trade, target):
+        if lg in want and lg not in out and not wrong_day(f.name, f.mtime, trade, target, sheet):
             out[lg] = (f.name, sheet)
     return out
 
@@ -429,6 +463,6 @@ def append_record(out_root: str | Path, target: str, trade: str, entries: list[d
         return None
 
 
-__all__ = ["CACHE", "DAY_FILE", "DEFAULTS", "HINTS", "RECORD_FILE", "append_record", "cached", "classify",
+__all__ = ["CACHE", "DAY_FILE", "DEFAULTS", "HINTS", "PAIRS", "RECORD_FILE", "append_record", "cached", "classify",
            "content_hit", "light_specs", "norm", "suggest", "wrong_day", "peek_file", "read_day", "scan", "score_layout",
            "settings", "write_day"]
