@@ -1,5 +1,10 @@
 @echo off
+if defined NAKAYOSHI_UTF8 goto begin
+set "NAKAYOSHI_UTF8=1"
 chcp 65001 >nul
+"%COMSPEC%" /d /c ""%~f0" %*"
+set "NAKAYOSHI_RC=%ERRORLEVEL%"
+set "NAKAYOSHI_UTF8=" & set "NAKAYOSHI_RC=" & exit /b %NAKAYOSHI_RC%
 rem ============================================================================
 rem  仲良し君 一括セットアップ（Windows）。このファイルをダブルクリックするだけで初期設定が全部終わる。
 rem    1. Python 3.11 以上を探す（無ければ winget で Python 3.12 を入れる）
@@ -11,7 +16,10 @@ rem  抽出ロイド君のフォルダをこのファイルの上にドラッグ
 rem  何度実行してもよい（足りない分だけ足し、タスクは登録し直す）。入っているライブラリはアップグレードしない。
 rem  次からは start_all.bat（一括起動）・stop_all.bat（一括終了）・health_check.bat（稼働チェック）。時刻は config\setup.toml。
 rem  このファイルは UTF-8・CRLF。1行目は ASCII のままにする（2行目の chcp 65001 から後を UTF-8 で読ませるため）。
+rem  1〜6行目: ふつうの日本語の Windows はコード ページ 932 で始まる。途中で chcp 65001 に切り替えると、cmd がこの先の日本語の行を読み違えて「コマンドとして認識されていません」を出す（2026-12-15 実機）。そこで 65001 にしてから、このファイルを新しい cmd で最初から読み直させる。
 rem ============================================================================
+:begin
+set "NAKAYOSHI_UTF8="
 setlocal EnableExtensions
 cd /d "%~dp0"
 title 仲良し君 一括セットアップ

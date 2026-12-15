@@ -1,5 +1,10 @@
 @echo off
+if defined NAKAYOSHI_UTF8 goto begin
+set "NAKAYOSHI_UTF8=1"
 chcp 65001 >nul
+"%COMSPEC%" /d /c ""%~f0" %*"
+set "NAKAYOSHI_RC=%ERRORLEVEL%"
+set "NAKAYOSHI_UTF8=" & set "NAKAYOSHI_RC=" & exit /b %NAKAYOSHI_RC%
 rem ============================================================================
 rem  仲良し君 一括起動（Windows）。ダブルクリックすると、確認 → 自動読み込み → メイン画面 の順に起動する。
 rem    - このファイルの場所を基準に動く（どこから開いてもよい）
@@ -12,7 +17,10 @@ rem      抽出ロイド君・erume は相手自身の入口（start_all.bat・�
 rem      仲良し君だけ起動するときは start_all.bat --no-trio
 rem  中身は python -m stoppred.tools.launcher start。
 rem  このファイルは UTF-8・CRLF。1行目は ASCII のままにする（2行目の chcp 65001 から後を UTF-8 で読ませるため）。
+rem  1〜6行目: ふつうの日本語の Windows はコード ページ 932 で始まる。途中で chcp 65001 に切り替えると、cmd がこの先の日本語の行を読み違えて「コマンドとして認識されていません」を出す（2026-12-15 実機）。そこで 65001 にしてから、このファイルを新しい cmd で最初から読み直させる。
 rem ============================================================================
+:begin
+set "NAKAYOSHI_UTF8="
 setlocal EnableExtensions
 cd /d "%~dp0"
 title 仲良し君 一括起動

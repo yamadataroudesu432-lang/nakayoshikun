@@ -111,7 +111,7 @@ Windows では `.venv\Scripts\python -m stoppred …`。
 
 - 書く CSV は UTF-8（BOM 付き）。書き出しは `core/io_utils.py` の `write_csv` の1か所（tests/test_encoding.py）。
 - ログは UTF-8。`__main__.py` は標準出力を UTF-8 にする（タスク スケジューラからのリダイレクト対策）。
-- `.bat` は UTF-8・CRLF、1行目は ASCII、2行目で `chcp 65001`。`.sh`・`.command` は LF（.gitattributes）。
+- `.bat` は UTF-8・CRLF、1行目は ASCII。1〜7行目で `chcp 65001` にしてから同じファイルを新しい cmd で読み直す（日本語の Windows はコード ページ 932 で始まり、途中で切り替えると cmd が日本語の行を読み違えて「コマンドとして認識されていません」を出すため。終了コードはそのまま返す。tests/test_encoding.py）。`.sh`・`.command` は LF（.gitattributes）。
 - 入力は文字コードを自動判定（cp932・UTF-8・UTF-16）。証券コードは文字列（285A のような英字入り）。
 
 ## 6. 軽さのための決まり（コードで確かめたもの）

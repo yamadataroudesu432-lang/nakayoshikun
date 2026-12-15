@@ -1,5 +1,10 @@
 @echo off
+if defined NAKAYOSHI_UTF8 goto begin
+set "NAKAYOSHI_UTF8=1"
 chcp 65001 >nul
+"%COMSPEC%" /d /c ""%~f0" %*"
+set "NAKAYOSHI_RC=%ERRORLEVEL%"
+set "NAKAYOSHI_UTF8=" & set "NAKAYOSHI_RC=" & exit /b %NAKAYOSHI_RC%
 rem 毎朝の予想（Windows のタスク スケジューラから平日 6:00 に呼ぶ。setup.bat が登録する）。引数で日付を渡すこともできる。
 rem このファイルは UTF-8・CRLF。2行目の chcp 65001 で日本語を UTF-8 として読ませ、PYTHONUTF8=1 で
 rem Python の出力も UTF-8 にそろえる（out\daily.log が文字化けしないように）。
@@ -7,6 +12,9 @@ rem まず collect で抽出ロイド君の取得記録（output\manifest\）か
 rem 「ストップ予想 予想直前」が終わっていなければ最大 30 分待つ（WAIT_MIN で変えられる）。
 rem 手でファイルを置く運用は COLLECT=0（collect を飛ばして、_READY か書き終わるのを待つ。_READY は無くてよい）。終了コードは stoppred のもの。
 rem ALLOW_MISSING=1 なら、必須データが足りなくても代用して予想する（predict --allow-missing。信用度が下がる）。
+rem  1〜6行目: ふつうの日本語の Windows はコード ページ 932 で始まる。途中で chcp 65001 に切り替えると、cmd がこの先の日本語の行を読み違えて「コマンドとして認識されていません」を出す（2026-12-15 実機）。そこで 65001 にしてから、このファイルを新しい cmd で最初から読み直させる。
+:begin
+set "NAKAYOSHI_UTF8="
 setlocal
 cd /d "%~dp0.."
 set PYTHONUTF8=1

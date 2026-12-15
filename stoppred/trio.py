@@ -226,9 +226,11 @@ def launch_command(app: str, d: Path, cfg: dict[str, Any]) -> tuple[list[str], s
 
 
 def _spawn_peer(root: Path, app: str, cmd: list[str], d: Path) -> subprocess.Popen:
-    kw: dict[str, Any] = {"cwd": str(d), "env": _child_env(), "stdin": subprocess.DEVNULL}
+    kw: dict[str, Any] = {"cwd": str(d), "env": _child_env()}
     if IS_WIN:
-        # 相手は自分の窓で動く（エラーはその窓に出て、相手の bat が閉じずに止まる）。erume は最小化
+        # 相手は自分の窓で動く（エラーはその窓に出て、相手の bat が閉じずに止まる）。erume は最小化。
+        # 標準入出力は渡さない（stdin などを1つでも渡すと、仲良し君の出力先＝start_all.bat の窓・trio.out.log・
+        # パイプを相手が引き継ぎ、相手の窓には何も出ず、pause も待たずに閉じ、呼んだ側もパイプが閉じるまで待たされる）
         si = subprocess.STARTUPINFO()
         si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
         si.wShowWindow = 7 if app == "erume" else 1         # SW_SHOWMINNOACTIVE / SW_SHOWNORMAL
@@ -237,7 +239,7 @@ def _spawn_peer(root: Path, app: str, cmd: list[str], d: Path) -> subprocess.Pop
         out = open(root / "logs" / f"trio_{app}.out.log", "ab")
         out.write(f"\n===== {time.strftime('%Y-%m-%d %H:%M:%S')} 起動 =====\n".encode())
         out.flush()
-        kw.update(start_new_session=True, stdout=out, stderr=subprocess.STDOUT)
+        kw.update(start_new_session=True, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
     return subprocess.Popen(cmd, **kw)
 
 
