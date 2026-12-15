@@ -25,6 +25,7 @@
   python -m stoppred scout    --date 2026-12-08 [--ai | --no-ai]（新しい銘柄を探す。AI の解説は設定で有効なときだけ）
   python -m stoppred ai       [--check] [--enable | --disable]（ローカルAI の接続確認・オン／オフ。既定はオフ）
   python -m stoppred links    [--json]（抽出ロイド君・erume と今つながっているか。in / out の向きつき）
+  python -m stoppred trio     start|stop|status（抽出ロイド君・仲良し君・erume を一緒に起動・一緒に止める。[trio]）
   共通: --strategy stop_next_day（予想パターン）
 
 終了コード: 0 正常 / 1 必須ファイル欠落・破損 / 2 日付照合失敗 / 3 休場日 / 4 候補不足（出力はされる）/
@@ -138,6 +139,13 @@ def parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("links", help="抽出ロイド君（in）・erume（out）と今つながっているか（動いているか）を1回だけ調べる")
     p.add_argument("--json", action="store_true", help="JSON で出す")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+
+    p = sub.add_parser("trio", help="抽出ロイド君・仲良し君・erume を一緒に起動する（動いているものは起動しない）・"
+                                    "一緒に起動したものを止める・状態を出す（設定は control.toml の [trio]）")
+    p.add_argument("action", nargs="?", choices=["start", "stop", "status"], default="status")
+    p.add_argument("--from", dest="origin", default="cli", help="起動のきっかけになったアプリ（extractor / erume / nakayoshi）")
+    p.add_argument("--no-wait", dest="no_wait", action="store_true", help="start: 応答を待たない")
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
     p = sub.add_parser("appmonitor", help="3アプリ（抽出ロイド君・仲良し君・erume）の見守りモニターを開く（ロボットのアニメで進み具合・"
@@ -533,6 +541,11 @@ def cmd_links(args) -> int:
     return cli(args, _root(args))
 
 
+def cmd_trio(args) -> int:
+    from stoppred.trio import cli
+    return cli(args, _root(args))
+
+
 def cmd_appmonitor(args) -> int:
     from stoppred.appwatch import cli
     return cli(args, _root(args))
@@ -882,7 +895,7 @@ COMMANDS = {"predict": cmd_predict, "readiness": cmd_readiness, "daycheck": cmd_
             "cleanup": cmd_cleanup, "urls": cmd_urls, "factcheck": cmd_factcheck,
             "image": cmd_image, "fonts": cmd_fonts, "scout": cmd_scout, "ai": cmd_ai,
             "types": cmd_types, "links": cmd_links, "tne": cmd_tne,
-            "appmonitor": cmd_appmonitor}
+            "appmonitor": cmd_appmonitor, "trio": cmd_trio}
 
 
 def _utf8_stdio() -> None:
