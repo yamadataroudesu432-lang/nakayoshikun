@@ -1,5 +1,10 @@
 @echo off
+if defined NAKAYOSHI_UTF8 goto begin
+set "NAKAYOSHI_UTF8=1"
 chcp 65001 >nul
+"%COMSPEC%" /d /c ""%~f0" %*"
+set "NAKAYOSHI_RC=%ERRORLEVEL%"
+set "NAKAYOSHI_UTF8=" & set "NAKAYOSHI_RC=" & exit /b %NAKAYOSHI_RC%
 rem ============================================================================
 rem  仲良し君 一括終了（Windows）。start_all.bat で起動したもの（と、ログオン時に起動した自動読み込み）を安全に止める。
 rem    - 止めるのは仲良し君のプロセスだけ（起動したときの記録・PID と作られた時刻で確かめる）。ポート番号や名前だけでは止めない
@@ -11,7 +16,10 @@ rem      （自分で起動したものは止めない。抽出ロイド君は�
 rem  注意: ログオン時のタスク「仲良し君 自動読み込み」は消さない（次にログオンするとまた動く）。
 rem        ずっと止めたいなら config\watch.toml の enabled = false にして setup.bat をもう一度。
 rem  このファイルは UTF-8・CRLF。1行目は ASCII のままにする。
+rem  1〜6行目: ふつうの日本語の Windows はコード ページ 932 で始まる。途中で chcp 65001 に切り替えると、cmd がこの先の日本語の行を読み違えて「コマンドとして認識されていません」を出す（2026-12-15 実機）。そこで 65001 にしてから、このファイルを新しい cmd で最初から読み直させる。
 rem ============================================================================
+:begin
+set "NAKAYOSHI_UTF8="
 setlocal EnableExtensions
 cd /d "%~dp0"
 title 仲良し君 一括終了

@@ -76,6 +76,28 @@ def test_windows_entry_points(world, monkeypatch):
     assert how == "起動セットアップ.bat" and cmd[2:] == [str(er / "起動セットアップ.bat"), "--no-open", "--port", "6001"]
 
 
+@pytest.mark.skipif(os.name != "nt", reason="Windows の新しい窓での起動")
+def test_windows_peer_gets_its_own_console(world, tmp_path):
+    """相手（抽出ロイド君・erume）の bat は自分の窓に出す。仲良し君の出力先（start_all.bat の窓・trio.out.log・
+    パイプ）を引き継ぐと、相手の窓は空のまま・pause も待たずに閉じ、呼んだ側もパイプが閉じるまで待たされる
+    （2026-12-15 実機: start_all.bat の出力をパイプで受けると erume が止まるまで戻らなかった）。"""
+    root, ex, er = world
+    probe = tmp_path / "probe.py"
+    probe.write_text(textwrap.dedent(f"""
+        import os, sys
+        sys.path.insert(0, {str(ROOT)!r})
+        from pathlib import Path
+        from stoppred import trio as T
+        p = T._spawn_peer(Path({str(root)!r}), "erume",
+                          [os.environ.get("COMSPEC", "cmd.exe"), "/c", "echo PEER-OUTPUT"], Path({str(er)!r}))
+        p.wait(timeout=30)
+        print("PARENT-DONE")
+    """), encoding="utf-8")
+    r = subprocess.run([sys.executable, str(probe)], capture_output=True, text=True, timeout=60)
+    assert "PARENT-DONE" in r.stdout, r.stderr
+    assert "PEER-OUTPUT" not in r.stdout + r.stderr
+
+
 def test_follower_only_on_rise(world, monkeypatch):
     root, _, _ = world
     up = {"extractor": False, "erume": False}

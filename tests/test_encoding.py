@@ -37,6 +37,17 @@ def test_config_csvs_with_kanji_have_bom():
             assert b.startswith(BOM), f"{p.name} が BOM なし（Excel で漢字が化ける）"
 
 
+UTF8_PRELUDE = [
+    "@echo off",
+    "if defined NAKAYOSHI_UTF8 goto begin",
+    'set "NAKAYOSHI_UTF8=1"',
+    "chcp 65001 >nul",
+    '"%COMSPEC%" /d /c ""%~f0" %*"',
+    'set "NAKAYOSHI_RC=%ERRORLEVEL%"',
+    'set "NAKAYOSHI_UTF8=" & set "NAKAYOSHI_RC=" & exit /b %NAKAYOSHI_RC%',
+]
+
+
 def test_bat_files_are_utf8_crlf_with_chcp():
     bats = [ROOT / "setup.bat", ROOT / "main.bat", ROOT / "monitor.bat", *sorted((ROOT / "scripts").glob("*.bat"))]
     assert len(bats) >= 5
@@ -45,12 +56,26 @@ def test_bat_files_are_utf8_crlf_with_chcp():
         assert not b.startswith(BOM), p.name                     # BOM があると1行目の @echo off が壊れる
         assert b"\n" not in b.replace(b"\r\n", b""), f"{p.name} に LF だけの改行がある"
         lines = b.decode("utf-8").split("\r\n")
-        assert lines[0] == "@echo off" and lines[1] == "chcp 65001 >nul", p.name
+        assert lines[0] == "@echo off" and lines[:7] == UTF8_PRELUDE, p.name
         text = b.decode("utf-8")
         assert "timeout /t" not in text, p.name                   # タスク スケジューラ（画面なし）では待たない
         if p.parent.name == "scripts":
             assert "set PYTHONUTF8=1" in text, p.name
             assert '"%PYTHON%" -m stoppred' in text and not re.search(r'(?<!")%PYTHON% -m', text), p.name
+
+
+def test_bat_files_rerun_under_utf8_codepage():
+    """日本語の Windows はコード ページ 932 で始まる。途中で chcp 65001 に切り替えると cmd がこの先の日本語の行を
+    読み違えて「コマンドとして認識されていません」を出す（2026-12-15 実機: 見出しの rem と start_all.bat の最後の echo）。
+    65001 にしてから新しい cmd で読み直させ、終了コードは呼んだ側へそのまま返す。見出しは :begin まで rem だけ。"""
+    bats = [*ROOT.glob("*.bat"), *(ROOT / "scripts").glob("*.bat")]
+    assert len(bats) >= 9
+    for p in bats:
+        lines = p.read_bytes().decode("utf-8").split("\r\n")
+        assert lines[:7] == UTF8_PRELUDE, p.name
+        i = lines.index(":begin")
+        assert all(ln.startswith("rem") for ln in lines[7:i]), p.name
+        assert lines[i + 1] == 'set "NAKAYOSHI_UTF8="', p.name           # 子の bat は自分でまた読み直せるように
 
 
 def test_shell_scripts_are_lf():

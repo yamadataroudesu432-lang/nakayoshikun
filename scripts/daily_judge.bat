@@ -1,10 +1,18 @@
 @echo off
+if defined NAKAYOSHI_UTF8 goto begin
+set "NAKAYOSHI_UTF8=1"
 chcp 65001 >nul
+"%COMSPEC%" /d /c ""%~f0" %*"
+set "NAKAYOSHI_RC=%ERRORLEVEL%"
+set "NAKAYOSHI_UTF8=" & set "NAKAYOSHI_RC=" & exit /b %NAKAYOSHI_RC%
 rem 大引け後の答え合わせ（Windows のタスク スケジューラから平日 19:00 に呼ぶ。setup.bat が登録する）。予想が無いパターンは飛ばす。
 rem このファイルは UTF-8・CRLF（daily_predict.bat と同じ。chcp 65001 と PYTHONUTF8=1 で文字化けを防ぐ）。
 rem まず collect --for judge で、抽出ロイド君の「ストップ予想 大引け後」が取った当日の jpxquote・日報を足す。
 rem 終わっていなければ最大 200 分（22:20 まで。erume の夜の配信が _JUDGED を 22:30 まで待つのに間に合う最後）待つ（JUDGE_WAIT_MIN）。
 rem 手で置く運用は COLLECT=0。
+rem  1〜6行目: ふつうの日本語の Windows はコード ページ 932 で始まる。途中で chcp 65001 に切り替えると、cmd がこの先の日本語の行を読み違えて「コマンドとして認識されていません」を出す（2026-12-15 実機）。そこで 65001 にしてから、このファイルを新しい cmd で最初から読み直させる。
+:begin
+set "NAKAYOSHI_UTF8="
 setlocal
 cd /d "%~dp0.."
 set PYTHONUTF8=1

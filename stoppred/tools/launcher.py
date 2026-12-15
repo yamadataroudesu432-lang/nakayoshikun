@@ -184,13 +184,25 @@ def process_table() -> dict[int, tuple[int, str]]:
     return table
 
 
-def descendants(pid: int, table: dict[int, tuple[int, str]] | None = None) -> list[int]:
+def _born_after(child: int, parent: int, born=None) -> bool:
+    """child が parent より後に作られたか。Windows は親が終わっても子の「親の PID」が残り、その PID が別の
+    プロセスに使い回されると、無関係な古いプロセスが子に見える（2026-12-15 実機: erume の子の PID が使い回され、
+    朝から動いている別のアプリを「erume のプロセスが残っている」と出した）。時刻が取れなければ子として扱う。"""
+    born = born or create_time
+    c, p = born(child), born(parent)
+    try:
+        return c is None or p is None or int(c) >= int(p)
+    except ValueError:
+        return True
+
+
+def descendants(pid: int, table: dict[int, tuple[int, str]] | None = None, *, born=None) -> list[int]:
     table = process_table() if table is None else table
     out, todo = [], [pid]
     while todo:
         p = todo.pop()
         for c, (pp, _name) in table.items():
-            if pp == p and c not in out and c != pid:
+            if pp == p and c not in out and c != pid and (not IS_WIN or _born_after(c, p, born)):
                 out.append(c)
                 todo.append(c)
     return out

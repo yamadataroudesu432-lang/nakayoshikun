@@ -154,3 +154,13 @@ def test_gui_refuses_when_older_screen_without_lock_is_recorded(root):
     finally:
         p.kill()
         p.wait()
+
+
+def test_descendants_ignore_reused_parent_pid(monkeypatch):
+    """Windows: 親が終わったあと、その PID が新しいプロセス（ここでは erume の子 200）に使い回されると、
+    昔からある無関係なプロセス（300: 親の PID が 200 のまま）が子に見える。作られた時刻が親より前なら子にしない。"""
+    monkeypatch.setattr(L, "IS_WIN", True)
+    table = {100: (1, "cmd.exe"), 200: (100, "py.exe"), 201: (200, "python.exe"), 300: (200, "NhNotifSys.exe")}
+    born = {100: "1000", 200: "1001", 201: "1002", 300: "5"}.get
+    assert sorted(L.descendants(100, table, born=born)) == [200, 201]
+    assert sorted(L.descendants(100, table, born=lambda p: None)) == [200, 201, 300]   # 時刻が取れなければ従来どおり
