@@ -202,15 +202,24 @@ class DataProbe:
         kind = need.get("kind", "file")
         if kind == "file":
             pats = [str(x).lower() for x in need.get("patterns") or []]
+            # not: 名前は似ているが中身が別の表（取得一覧 2026-12-16 版。Japannext の「歩み値」は売買停止の記録など）
+            nots = [str(x).lower() for x in need.get("not") or []]
+            nots = [p if "*" in p else f"*{p}*" for p in nots]
             for name in self.names():
                 low = name.lower()
+                if nots and any(fnmatch.fnmatch(low, p) for p in nots):
+                    continue
                 for pat in pats:
                     if fnmatch.fnmatch(low, pat if "*" in pat else f"*{pat}*"):
                         return True, name
             if self.content:
                 from stoppred.core.autosub import content_hit
                 for name, sheets in sorted(self.content.items()):
+                    if nots and any(fnmatch.fnmatch(name.lower(), p) for p in nots):
+                        continue
                     hit = content_hit(sheets, list(need.get("patterns") or []))
+                    if hit and nots and any(fnmatch.fnmatch(hit.lower(), p) for p in nots):
+                        hit = None
                     if hit:
                         return True, f"{SUB_MARK}{name} の中身（見出し・シート名「{hit}」）"
             return False, "入力フォルダ・データベースに見当たらない"

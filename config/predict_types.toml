@@ -19,6 +19,7 @@
 #   kind = "days"  … 貯めたデータが min 日分ある（source = bars 日足 / metrics PER・PBR など / margin 信用残 / tdnet 開示の台帳）
 #   kind = "table" … その日の読み込んだ表（store の t_<table>）に行がある
 # patterns はファイル名の一部（* が使える）。まだ見たことのないデータは名前の見当なので、届いたら合わせて直す。
+# not は patterns に当たっても数えない名前（取得一覧 2026-12-16 版で、名前は似ているが中身が別の表だったもの）。
 
 [run]
 every_predict = true   # 予想（メイン画面・自動読み込み・毎朝の自動実行）のあとに全部流す。false なら手で流すときだけ
@@ -333,7 +334,7 @@ horizon = 40
 hit = "ret_pos"
 report = "long"
 how = "指数の構成・浮動株のデータが届いたら作る（いまはデータ不足で飛ばす）"
-needs = [{ kind = "file", patterns = ["*TOPIX*ウエイト*", "*topix*weight*", "*プライム150*", "*日経400*", "*JPX400*"], label = "TOPIX ウエイト・JPXプライム150・JPX日経400の構成" },
+needs = [{ kind = "file", patterns = ["*TOPIX*ウエイト*", "*topix*weight*", "*topixwei*", "*プライム150*", "*日経400*", "*JPX400*"], not = ["jpx_指数_*", "*SQ履歴*", "*月報*"], label = "TOPIX ウエイト・JPXプライム150・JPX日経400の構成" },
          { kind = "file", patterns = ["*浮動株*"], label = "浮動株数" },
          { kind = "file", patterns = ["*入替*", "*定期入れ替え*"], label = "過去の入替の記録", optional = true }]
 
@@ -456,7 +457,7 @@ title = "板・注文フロー"
 data = "板（気配の厚み）、特別気配、寄り前の気配"
 analysis = "寄り前の買い/売りの偏り、ストップ気配の張り付き具合、寄らずの予想"
 stocks = "寄り前から買い気配でストップ値に並ぶ銘柄（S高寄り・寄らず）"
-needs = [{ kind = "file", patterns = ["*板*", "*気配*", "*orderbook*", "*board*"], label = "板・気配" }]
+needs = [{ kind = "file", patterns = ["*板*", "*気配*", "*orderbook*", "*board*"], not = ["regional_*", "*札証*", "*福証*", "*名証*", "*最終気配*", "offexch_*", "*立会外*"], label = "板・気配" }]
 
 [[genres]]
 id = "G2"
@@ -464,7 +465,7 @@ title = "約定・歩み値"
 data = "東証の歩み値、夜間PTSの歩み値"
 analysis = "大口の約定の検出、引け間際の駆け込み、夜間PTSで値段が付いた時刻"
 stocks = "引け直前に大口買いが入った銘柄、夜間PTSで遅い時刻に買われた銘柄"
-needs = [{ kind = "file", patterns = ["*歩み値*", "*tick*", "*約定履歴*"], label = "歩み値" }]
+needs = [{ kind = "file", patterns = ["*歩み値*", "*tick*", "*約定履歴*"], not = ["pts_*歩み値*", "*japannext*歩み値*", "*jn20*歩み値*"], label = "歩み値" }]
 
 [[genres]]
 id = "G3"
@@ -474,8 +475,8 @@ analysis = "踏み上げ、逆日歩による買い戻し、規制強化後の�
 stocks = "逆日歩が付いて売り方が苦しい銘柄、増担保の翌日に崩れる過熱株"
 needs = [{ kind = "table", table = "margin", label = "信用残（いまの個別銘柄信用取引残高表）" },
          { kind = "file", patterns = ["*日々公表*"], label = "信用の日々公表" },
-         { kind = "file", patterns = ["*貸借残*", "*日証金*"], label = "日証金の貸借残" },
-         { kind = "file", patterns = ["*品貸料*", "*逆日歩*"], label = "品貸料（逆日歩）" },
+         { kind = "file", patterns = ["*貸借残*", "*日証金*残高*", "taisyaku_銘柄別残高*", "*銘柄別残高一覧*"], label = "日証金の貸借残" },
+         { kind = "file", patterns = ["*品貸料*", "*逆日歩*"], not = ["regional_*"], label = "品貸料（逆日歩）" },
          { kind = "file", patterns = ["*増担保*", "*信用規制*"], label = "増担保・規制" }]
 
 [[genres]]
@@ -493,9 +494,9 @@ title = "海外・マクロ"
 data = "NYダウ・ナスダック・SOX、為替、米国債利回り、原油"
 analysis = "翌朝の地合い、業種への波及（半導体・輸出・資源）"
 stocks = "米半導体高の翌朝の半導体関連、円安での輸出株"
-needs = [{ kind = "file", patterns = ["*NYダウ*", "*ダウ*", "*ナスダック*", "*NASDAQ*", "*SOX*", "*dow*"], label = "米国株の指数" },
+needs = [{ kind = "file", patterns = ["*NYダウ*", "*ダウ平均*", "*ダウ工業*", "*ナスダック*", "*NASDAQ*", "*SOX*", "*djia*", "dow_ダウ*"], not = ["*SQ履歴*", "*ダウンロード*", "*download*"], label = "米国株の指数" },
          { kind = "file", patterns = ["*為替*", "*USDJPY*", "*ドル円*"], label = "為替" },
-         { kind = "file", patterns = ["*米国債*", "*US10Y*", "*金利*"], label = "米国債利回り" },
+         { kind = "file", patterns = ["*米国債*", "*US10Y*", "*米*金利*", "*treasury*"], label = "米国債利回り" },
          { kind = "file", patterns = ["*原油*", "*WTI*"], label = "原油" }]
 
 [[genres]]
@@ -504,7 +505,7 @@ title = "デリバティブ"
 data = "日経225先物の夜間、オプション、VIX・日経VI"
 analysis = "地合いの強弱、恐怖が強い日の全体の下げ"
 stocks = "先物夜間が大きく下げた朝のS安候補の増加"
-needs = [{ kind = "file", patterns = ["*先物*", "*225*夜間*", "*futures*"], label = "日経225先物の夜間" },
+needs = [{ kind = "file", patterns = ["*先物*ナイト*", "*先物*夜間*", "*225*先物*", "*日経*先物*", "*225*夜間*", "*futures*"], not = ["*商品先物*", "*電力先物*", "*国債先物*", "*SQ履歴*", "*取引最終日*", "*取引開始日*"], label = "日経225先物の夜間" },
          { kind = "file", patterns = ["*VIX*", "*日経VI*", "*オプション*"], label = "VIX・日経VI・オプション" }]
 
 [[genres]]
@@ -534,8 +535,8 @@ title = "ニュース・SNS"
 data = "日経・株探などの記事見出し、X（旧Twitter）・掲示板の言及数"
 analysis = "話題の急増、テーマ株の連想買い"
 stocks = "掲示板の言及が急に増えた小型テーマ株"
-needs = [{ kind = "file", patterns = ["*ニュース*", "*見出し*", "*kabutan*", "*株探*", "*nikkei*"], label = "記事見出し" },
-         { kind = "file", patterns = ["*掲示板*", "*言及*", "*twitter*", "*X_*"], label = "X・掲示板の言及数" }]
+needs = [{ kind = "file", patterns = ["*ニュース*", "*見出し*", "*決算速報*", "kabutan_info_決算速報*", "*株探*ニュース*", "*nikkei*"], not = ["*_整形.*"], label = "記事見出し" },
+         { kind = "file", patterns = ["*掲示板*", "*言及*", "*twitter*", "*ツイート*"], label = "X・掲示板の言及数" }]
 
 [[genres]]
 id = "G10"
