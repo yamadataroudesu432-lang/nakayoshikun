@@ -259,6 +259,8 @@
 | `docs/トリガーとオプション機能.md` | トリガー・オプション・画像の列・ファクトチェック・状況モニターの仕様 | — | config/control.toml・stoppred/control.py・monitor.py |  | 既存資料 |
 | `docs/抽出ロイド君1号_取得一覧_2026-12-15.md` | 抽出ロイド君1号の取得一覧（ファイル名・シート名・列）2026-12-15 版。利用者が渡したもの。正とする | — | config/sources.toml・layouts・tests/test_extractor_list_1215.py | 新しい版が来たら別の名前で足す | 既存資料 |
 | `docs/取得一覧の差分_2026-12-15.md` | 12/14 版との差分と、仲良し君の読み方・直したこと | — | 同上 |  | 既存資料 |
+| `docs/抽出ロイド君1号_取得一覧_2026-12-16.md` | 抽出ロイド君1号の取得一覧 2026-12-16 版（main 56a382b）。利用者が渡したファイルの「取得一覧（最新）」の部分。正とする | — | config/sources.toml・layouts・predict_types.toml・tests/test_extractor_list_1216.py |  | 既存資料 |
+| `docs/取得一覧の差分_2026-12-16.md` | 12/15 版との差分、仲良し君の読み方、代用と予想タイプの取り違えを直したこと | — | 同上 |  | 既存資料 |
 | `docs/予想タイプ一覧.md` | 予想タイプ（短期1〜16・L1〜L11・G1〜G11）の説明 | — | config/predict_types.toml・stoppred/ptypes/ |  | 既存資料 |
 | `docs/提供スペース画像の仕様.md` | 提供スペース画像の寸法・フォント・色の仕様 | — | stoppred/imaging.py・config/control.toml [image]/[image_style] |  | 既存資料 |
 | `docs/設計書.md` | 設計書（目的・仕様・規格・ルール・想定エラー E01〜E21・工程・担当） | — | README の元（第10章） | 既存の正本。今回は変更していない | 既存資料 |
@@ -295,6 +297,7 @@
 | `tests/test_jp_calendar.py` | 休場日カレンダーを Python で作る（core/jp_calendar.py・python -m stoppred calendar）。 | 193 行 | 内部: __main__・core.calendar・core.jp_calendar<br>外部: pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_jpx_json.py` | JPX株価_<コード>.json（12/09 から raw に入る1銘柄1ファイル）を jpxquote の表にまとめる。 | 64 行 | 内部: core.discover・loaders.jpx_json<br>外部: pandas | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_extractor_list_1215.py` | 抽出ロイド君1号の取得一覧 2026-12-15 版と sources.toml の突き合わせ（原本の名前が1つの入力にだけ当たる・整えた版は読まない）。 | 97 行 | 内部: core.discover | 台帳を差し替えたら EXPECTED を見直す | 実装済み |
+| `tests/test_extractor_list_1216.py` | 抽出ロイド君1号の取得一覧 2026-12-16 版との突き合わせ（原本の名前・必須の列・代用で別の表を取り違えない・予想タイプの要るデータを似た名前の別の表で満たさない）。 | 227 行 | 内部: core.autosub・core.discover・core.layout・ptypes | 台帳を差し替えたら EXPECTED と当たってよい代用を見直す |
 | `tests/test_jpxquote_split.py` | 抽出ロイド君の「分割保存」で届く jpxquote（抽出roid君1号_jpxquote_分割01_<日時>.xlsx …＋最後の残り）。 | 101 行 | 内部: core.diagnose・core.discover・（tests の）test_quote_substitute<br>外部: pandas | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_judge.py` | 答え合わせ（B）。設計書 3.6・工程5。 | 109 行 | 内部: stoppred・core.price_limit・evaluate.judge・strategies.registry<br>外部: pandas・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_launcher.py` | 一括起動・一括終了（stoppred/tools/launcher.py）と「閉じて」の頼み（control.quit_*）。 | 106 行 | 内部: stoppred・tools・watch<br>外部: pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |

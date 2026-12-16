@@ -61,6 +61,35 @@ PAIRS = {"pts_night": "pts_day", "pts_day": "pts_night",
          "short_sale_jax_night": "short_sale_jax_day", "short_sale_jax_day": "short_sale_jax_night",
          "limit_master": "limit_master_night", "limit_master_night": "limit_master"}
 
+# 代わりに使うときだけ、見出しに当たっていなければならない列（ふつうの読み込みより厳しくする）。
+# 取得一覧 2026-12-16 版で確かめると、コード・市場区分だけの一覧（JPX上場銘柄一覧・fibo の全銘柄一覧など）が
+# 市場区分の変更に、コード・備考だけの表（空売り残高・品貸料率一覧など）が権利落に当たってしまう。
+# 出来事の表は「いつの出来事か」の日付の列があるものだけを代わりにする
+NEED: dict[str, list[str]] = {
+    "market_change": ["date"], "listing": ["date"], "delisting": ["date"], "ex_rights": ["date"],
+    "alert": ["date"], "buyback": ["date"], "distribution": ["date"], "halt": ["date"], "limit_hits": ["date"],
+}
+# 名前がはっきり別の表を指しているファイルは、見出しが似ていても代わりにしない（NFKC・小文字で比べる）。
+# 取得一覧 2026-12-16 版の Japannext・JAX のシートで、同じ列（symbol・reason、四本値）を持つ別の表
+NOT_FROM: dict[str, list[str]] = {
+    # Uマーケット（DAYU、値幅2倍）・昼X は使わない（設計書 3.1）。ランキング・歩み値などは一部の銘柄だけの表
+    "pts_day": ["uマーケット", "dayu", "昼x", "ランキング", "ムーバー", "歩み値", "ディレクトリ", "売買単位調整", "空売り規制cb"],
+    "pts_night": ["uマーケット", "dayu", "昼x", "ランキング", "ムーバー", "歩み値", "ディレクトリ", "売買単位調整", "空売り規制cb"],
+    # JAX_売買停止銘柄・Japannext の歩み値（Status・Reason）は信用取引禁止ではない
+    "lending_restriction": ["売買停止", "歩み値", "日々公表", "空売り規制", "トリガー", "信用残高", "信用取引残高"],
+    # ETF の制限値幅・PTS の信用残高は、株の制限値幅・東証の信用残ではない
+    "limit_hits": ["etf"],
+    "margin_balance": ["jax", "japannext", "pts_", "日々公表"],
+}
+
+
+def _name_denied(name: str, logical: str) -> str:
+    low = unicodedata.normalize("NFKC", name).lower()
+    for w in NOT_FROM.get(logical, []):
+        if unicodedata.normalize("NFKC", w).lower() in low:
+            return w
+    return ""
+
 
 def settings(root: str | Path | None) -> dict[str, Any]:
     """config/control.toml（＋ control.local.toml）の [substitute]。読めなければ既定値。"""
@@ -279,11 +308,21 @@ def classify(name: str, sheets: dict[str, list[list[str]]], specs: dict[str, Any
     """ファイル1本が、どの入力（論理名）の代わりになるか。specs は {論理名: LayoutSpec}。
     戻り値 (論理名, シート名, 当たった割合, メモ)。決められなければ論理名は None でメモにわけ。"""
     scored = []
+    denied = []
     for logical, spec in specs.items():
-        sc, sheet, _found = score_layout(sheets, spec)
-        if sc >= min_score:
-            scored.append((sc, logical, sheet))
+        sc, sheet, found = score_layout(sheets, spec)
+        if sc < min_score:
+            continue
+        if not set(NEED.get(logical, [])) <= set(found):
+            continue
+        w = _name_denied(name, logical)
+        if w:
+            denied.append(f"{logical}（名前の「{w}」が別の表を指している）")
+            continue
+        scored.append((sc, logical, sheet))
     if not scored:
+        if denied:
+            return None, None, 0.0, "見出しは " + "・".join(denied) + " に似ているが使わない"
         return None, None, 0.0, "どの入力の見出しにも当たらない"
     top = max(s for s, _, _ in scored)
     tied = [(lg, sh) for s, lg, sh in scored if abs(s - top) < 1e-9]
@@ -463,6 +502,6 @@ def append_record(out_root: str | Path, target: str, trade: str, entries: list[d
         return None
 
 
-__all__ = ["CACHE", "DAY_FILE", "DEFAULTS", "HINTS", "PAIRS", "RECORD_FILE", "append_record", "cached", "classify",
+__all__ = ["CACHE", "DAY_FILE", "DEFAULTS", "HINTS", "NEED", "NOT_FROM", "PAIRS", "RECORD_FILE", "append_record", "cached", "classify",
            "content_hit", "light_specs", "norm", "suggest", "wrong_day", "peek_file", "read_day", "scan", "score_layout",
            "settings", "write_day"]
