@@ -25,6 +25,7 @@
 | パス | 役割 | 主な処理・中身 | 関係・依存 | 変更時の注意 | 状態 |
 |---|---|---|---|---|---|
 | `.gitattributes` | Git の改行規則 | *.bat は CRLF のまま（-text）、*.sh/*.command は LF | BAT の goto/call が壊れないため | 変えると BAT が動かなくなることがある | 実装済み |
+| `.github/pull_request_template.md` | PR の本文の雛形（2026-12-19 追加） | ユーザーの「03 改修指示書」の報告の形（変更前・変更後・変更理由・変更ファイル・影響範囲・テスト結果・未確認・版の判定・資料）。GitHub が PR を作るときに本文に入れる | docs/PROJECT_RULES.md 5章・6章 | 欄を消すと tests/test_change_rules.py が落ちる。欄を変えるときは PROJECT_RULES 6章も直す | 実装済み |
 | `.github/workflows/test.yml` | CI（GitHub Actions） | main への push と全 PR で Python 3.11・3.13 の pytest | pyproject.toml の [dev] | Windows のジョブは無い（Linux だけ） | 実装済み |
 | `.gitignore` | Git の管理外の指定 | out/・data/raw/・data/history/・data/store/・.venv/・*.local.toml・logs/*・assets/fonts/ を除外 | 秘密・PC ごとの設定・生成物を入れないため | *.local.toml を外すと秘密がコミットされる恐れ | 実装済み |
 | `README.md` | 取扱説明書（利用者向けの本体） | 導入・毎日の操作・出力・設定・自動実行・テスト | docs/manual/index.html と内容を合わせる決まり（README 冒頭） | コマンド・設定を変えたら直す | 実装済み |
@@ -290,6 +291,7 @@
 | `tests/test_extractor_link.py` | 抽出ロイド君とのつながり（stoppred/extractor.py）: 探す・調べる・設定の保存・collect の使わない設定・足りない分の自動抽出。 | 260 行 | 内部: stoppred・__main__・collect・gui.settings・tools.setup_env<br>外部: pytest・tkinter | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_gates.py` | 照合ゲート（E01 別日混入・E02 2倍帯・E05 コード破損・E20 同日測定）。 | 77 行 | 内部: contracts・core.gates・core.price_limit・features<br>外部: pandas・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_gui.py` | メイン画面（stoppred/gui）。中身を集める state.py は tkinter なしで確かめる。 | 526 行 | 内部: stoppred・__main__・core.readiness・gui・gui.app・tools.setup_env<br>外部: pytest・tkinter | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
+| `tests/test_change_rules.py` | 改修の決まり（PROJECT_RULES 5章・6章）と PR の雛形がそろっていること（指示書03の全項目・報告の6欄・未確認の欄）。 | 61 行 | 外部: 標準ライブラリだけ | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_guide.py` | 操作ガイド（docs/guide/index.html）がメニューから開けて、章の形がそろっていること。 | 22 行 | 標準ライブラリのみ | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_hold_1week.py` | 1週間保有パターン（B）。設計書 13章。見本の特徴量（b_sample）と合成データで確かめる。 | 117 行 | 内部: stoppred・strategies.base・strategies.hold_1week・strategies.registry<br>外部: pandas・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_image_style.py` | 画像の文字と色（[image_style]・「設定」→「画像の文字と色」）。 | 170 行 | 内部: stoppred・gui.settings<br>外部: PIL・pytest・tkinter | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
