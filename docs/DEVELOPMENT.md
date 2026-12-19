@@ -43,8 +43,8 @@ python -m venv .venv                      # Python 3.11 以上
 1. main から作業用のブランチを切る（今までの PR は `claude/project-thread-…` などのブランチから出ている）。
 2. コードと設定を変える。数字は toml へ。
 3. テストを足す・流す（`python -m pytest -q`。画面に関わるなら xvfb で）。
-4. [CHANGE_IMPACT.md](CHANGE_IMPACT.md) で影響する所を確かめ、[PROJECT_RULES.md](PROJECT_RULES.md) の表どおりに資料を直す。
-5. PR を出す。CI（GitHub Actions、Linux の 3.11・3.13）が緑になるのを待つ。
+4. [CHANGE_IMPACT.md](CHANGE_IMPACT.md) で影響する所を確かめ、[PROJECT_RULES.md](PROJECT_RULES.md) の表どおりに資料を直す。作業前・実装時・実装後にやることは PROJECT_RULES 5章（ユーザーの「03 既存機能保護・機能追加・改修指示書」）。
+5. PR を出す。本文は雛形 `.github/pull_request_template.md`（変更前・変更後・変更理由・変更ファイル・影響範囲・テスト結果・未確認・版の判定）を埋める（PROJECT_RULES 6章）。CI（GitHub Actions、Linux の 3.11・3.13）が緑になるのを待つ。
 6. マージは人が決める。
 7. 配布するときは [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md)。
 
