@@ -25,3 +25,4 @@
 | TD-19 | 見守りモニター（monitor.bat・表示メニュー）を Windows 実機で、本物の抽出ロイド君の取得中・erume の毎日の配信中に開いて、進み具合・残り時間・エラーの吹き出しが合うか確かめる（Linux では release 20261213_2100 の抽出ロイド君を起動して待機・終わったを、erume の daily.mjs の実ログでエラーを確かめた） | KI-08 | ユーザー（実機が要る） | 未 |
 | TD-20 | 中身を調べて代用する機能（core/autosub.py）を Windows 実機・本物の「名前の違うファイル」で確かめ、信用度の掛け率 auto_keep（0.9、未計測）を measure_confidence で測る | — | ユーザー（実機・実データが要る） | 未 |
 | TD-21 | 3アプリを一緒に起動（[trio]）を Windows 実機で確かめる: start_all.bat・main.bat から3つ起動・抽出ロイド君の 起動.bat／start_all.bat や erume の 起動セットアップ.bat から起動して残りが起動・stop_all.bat で一緒に起動したものだけ止まる・erume の窓が最小化で開く（Linux では release 20261213_2100 の本物で確認済み） | TEST-TRIO | ユーザー（実機が要る） | 未 |
+| TD-22 | GitHub の CI がアカウントの支払い・使用上限の問題で始まらない（2026-12-15 の main 64b5389 から）。直したら main と、手元のテストだけでマージした PR（#85 ほか）の分を CI で流し直し、TEST_REPORT に結果を足す | — | ユーザー（GitHub の Billing & plans） | 未 |
