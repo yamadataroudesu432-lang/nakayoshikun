@@ -26,7 +26,7 @@
 |---|---|---|---|---|---|
 | `.gitattributes` | Git の改行規則 | *.bat は CRLF のまま（-text）、*.sh/*.command は LF | BAT の goto/call が壊れないため | 変えると BAT が動かなくなることがある | 実装済み |
 | `.github/pull_request_template.md` | PR の本文の雛形（2026-12-19 追加） | ユーザーの「03 改修指示書」の報告の形（変更前・変更後・変更理由・変更ファイル・影響範囲・テスト結果・未確認・版の判定・資料）。GitHub が PR を作るときに本文に入れる | docs/PROJECT_RULES.md 5章・6章 | 欄を消すと tests/test_change_rules.py が落ちる。欄を変えるときは PROJECT_RULES 6章も直す | 実装済み |
-| `.github/workflows/test.yml` | CI（GitHub Actions） | main への push と全 PR で Python 3.11・3.13 の pytest | pyproject.toml の [dev] | Windows のジョブは無い（Linux だけ） | 実装済み |
+| `.github/workflows/test.yml` | CI（GitHub Actions） | main への push と全 PR で pytest（Linux 3.11・3.13、Windows 3.12） | pyproject.toml の [dev] | 2026-12-20 から Actions の設定で無効（D-29）。ファイルは残してあり、設定で戻せば動く | 止めてある |
 | `.gitignore` | Git の管理外の指定 | out/・data/raw/・data/history/・data/store/・.venv/・*.local.toml・logs/*・assets/fonts/ を除外 | 秘密・PC ごとの設定・生成物を入れないため | *.local.toml を外すと秘密がコミットされる恐れ | 実装済み |
 | `README.md` | 取扱説明書（利用者向けの本体） | 導入・毎日の操作・出力・設定・自動実行・テスト | docs/manual/index.html と内容を合わせる決まり（README 冒頭） | コマンド・設定を変えたら直す | 実装済み |
 | `health_check.bat` | Windows 稼働チェック | python -m stoppred.tools.launcher health [--full] | launcher.py（--full で doctor） | UTF-8・CRLF | 実装済み |

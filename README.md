@@ -513,4 +513,4 @@ schtasks /Create /TN "仲良し君 答え合わせ" /TR "C:\path\to\nakayoshikun
 組み合わせ別到達率を、A の合成データ（`tests/synth.py`）で predict → judge の通しを確かめている。
 12/07 の実データ（`tests/fixtures/2026-12-07/`）で提供スペース20行の答え合わせを、12/09 の実ファイル（`tests/fixtures/jpx_json/`）で
 `JPX株価_<コード>.json` の読み込みを確かめている。xlrd が入っていないと 12/07 のテストの一部が落ちる（`pip install -e ".[dev]"` で入る）。
-GitHub では main への push とすべての PR で、Python 3.11 と 3.13 の両方でテストが自動で回る（`.github/workflows/test.yml`）。
+GitHub の自動テスト（`.github/workflows/test.yml`）は 2026-12-20 から止めてある（Actions の設定で無効。docs/DECISIONS.md D-29）。PR を出す前に手元で Python 3.11 と 3.13 の全テストを流す（docs/DEVELOPMENT.md 1章）。

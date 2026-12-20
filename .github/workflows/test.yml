@@ -1,4 +1,8 @@
 # テストを自動で回す（main への push と、すべての PR）。
+# ★ 2026-12-20 から、このワークフローは GitHub の Actions の設定で無効（disabled_manually）。
+#   アカウントの支払いの問題でジョブが始まらなくなり、利用者が「支払いも無料枠も使わない」と決めたため（docs/DECISIONS.md D-29）。
+#   テストは手元で流して PR と docs/TEST_REPORT.md に書く（docs/DEVELOPMENT.md 1章）。
+#   戻すときは GitHub のリポジトリの Actions → test → Enable workflow（このファイルは変えなくてよい）。
 # actions/checkout@v6・actions/setup-python@v6 は Node.js 24 で動く（v4・v5 は Node.js 20 で、非推奨の警告が出ていた）。
 # 依存は pyproject.toml の [dev]（pandas・openpyxl・xlrd・Pillow・pytest）。xlrd が無いと 12/07 実データのテストが落ちる。
 name: test
