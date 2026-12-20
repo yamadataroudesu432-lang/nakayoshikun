@@ -416,6 +416,7 @@ class App:
         self.force_var = tk.BooleanVar(value=False)
         self.wait_var = tk.StringVar(value="0")
         self.erume_mode_var = tk.StringVar(value=S.bulk_settings(self.cfg)["erume_mode"])
+        self.erume_test_var = tk.BooleanVar(value=S.bulk_settings(self.cfg)["erume_test"])
         self.job_title = ""
         self.job_started: datetime | None = None
         self.job_kinds: set[str] = set()
@@ -602,6 +603,8 @@ class App:
         c.add_command(label="ファクトチェック…", command=lambda: self.open_settings("ファクトチェック"))
         c.add_command(label="つながり（抽出ロイド君・erume の表示）…", command=lambda: self.open_settings("つながり"))
         c.add_command(label="一緒に起動（抽出ロイド君・仲良し君・erume）…", command=lambda: self.open_settings("一緒に起動"))
+        c.add_command(label="erume の配信（時刻・予約のしかた・配信先のタグ）…",
+                      command=lambda: self.open_settings("erume の配信"))
         c.add_separator()
         # 実行のしかた（前はメイン画面の操作の欄にあったチェック。起動のたびに触るものではないのでここへ）
         c.add_checkbutton(label="足りなくても代用して予想する（信用度が下がる）", variable=self.allow_var,
@@ -616,6 +619,9 @@ class App:
         em = tk.Menu(c, tearoff=False)
         for k, text in S.ERUME_MODES.items():
             em.add_radiobutton(label=text, value=k, variable=self.erume_mode_var, command=self._erume_mode_changed)
+        em.add_separator()
+        em.add_checkbutton(label="テスト用のタグに送る（本番の友だちには送らない）", variable=self.erume_test_var,
+                           command=self._erume_mode_changed)
         c.add_cascade(label="erume での配信予約のしかた", menu=em)
         m.add_cascade(label="設定", menu=c)
         t = tk.Menu(m, tearoff=False)
@@ -965,6 +971,7 @@ class App:
                      bulk_predict_steps=sorted(k for k, v in self.bulk_vars["predict"].items() if v.get()),
                      bulk_result_steps=sorted(k for k, v in self.bulk_vars["result"].items() if v.get()),
                      bulk_result_image=split, bulk_erume_mode=self.erume_mode_var.get(),
+                     bulk_erume_test=bool(self.erume_test_var.get()),
                      bulk_predict_time=self.bulk_time_vars["predict"].get().strip(),
                      bulk_result_time=self.bulk_time_vars["result"].get().strip())
 
@@ -1004,7 +1011,7 @@ class App:
         try:
             steps = S.build_bulk(which, self.day, kind, chosen, self.options(), root=self.root_dir, cal=self.cal,
                                  result_image=split, erume_mode=self.erume_mode_var.get(),
-                                 timing=self.bulk_time_vars[which].get())
+                                 timing=self.bulk_time_vars[which].get(), erume_test=bool(self.erume_test_var.get()))
         except Exception as e:  # noqa: BLE001
             messagebox.showerror("仲良し君", str(e), parent=self.tk)
             return
@@ -1065,8 +1072,19 @@ class App:
     def export_image(self) -> None:
         self.run_job(f"image_{self.split_key()}")
 
+    def _erume_reload(self) -> None:
+        """「設定」→「erume の配信」で変えた予約のしかた・時刻・テスト送信を、メイン画面の選択にも合わせる（gui.local.toml を読むだけ）。"""
+        try:
+            bs = S.bulk_settings(S.gui_config(self.root_dir))
+        except Exception:  # noqa: BLE001
+            return
+        self.erume_mode_var.set(bs["erume_mode"])
+        self.erume_test_var.set(bs["erume_test"])
+        for which in ("predict", "result"):
+            self.bulk_time_vars[which].set(bs[f"{which}_time"])
+
     def _erume_mode_changed(self) -> None:
-        T.save_local(self.root_dir, bulk_erume_mode=self.erume_mode_var.get())
+        T.save_local(self.root_dir, bulk_erume_mode=self.erume_mode_var.get(), bulk_erume_test=bool(self.erume_test_var.get()))
 
     def _sync_button_trigger(self) -> None:
         """② メイン画面のボタンのトリガーが切なら、「予想を出す」を押せなくする（メニューの予想は run_job が止める）。"""
@@ -3147,6 +3165,7 @@ class App:
         self.monitor.enabled = bool(self.ctl["monitor"].get("enabled", True))
         self._option_buttons()
         self._bulk_kinds_reload()
+        self._erume_reload()
         self._links_reload()
         if self.runner.running:
             for b in self.opt_buttons:

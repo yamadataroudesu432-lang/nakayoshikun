@@ -117,7 +117,9 @@
 
 image_dirs=[]・allow_missing=true・show_stats=true・tab_detach=true・remember_layout=true・drop_enabled=true・drop_store=false・zoom=100・live_button=true（右に「実行中ログ」の切り替えボタンを出す。表示メニューで変えると gui.local.toml）・scrollbar=true（画面に収まらないときだけ右に縦スクロールバーを出す。表示メニューで変えると gui.local.toml）
 
-画面から変えると config/gui.local.toml にだけ入るもの（一括ボックス、2026-12-15）: `bulk_kind`（予想の種類。stop_next_day・all・type:<id>）・`bulk_predict_steps`／`bulk_result_steps`（チェックした工程 extract・collect・run・image・erume。無ければ extract 以外）・`bulk_result_image`（both/separate/up/down）・`bulk_erume_mode`（register/draft/check。既定 register）・`bulk_predict_time`／`bulk_result_time`（「erumeの設定どおり」・「すぐ」・HH:MM）
+画面から変えると config/gui.local.toml にだけ入るもの（一括ボックス、2026-12-15）: `bulk_kind`（予想の種類。stop_next_day・all・type:<id>）・`bulk_predict_steps`／`bulk_result_steps`（チェックした工程 extract・collect・run・image・erume。無ければ extract 以外）・`bulk_result_image`（both/separate/up/down）・`bulk_erume_mode`（register/draft/check。既定 register）・`bulk_predict_time`／`bulk_result_time`（「erumeの設定どおり」・「すぐ」・「前回と同じ」・HH:MM）・`bulk_erume_test`（erume のテスト用のタグに送る。既定 false。2026-12-20）
+
+erume 自身の配信設定（朝／結果の配信の時刻 sendTime・管理用タイトル nameFormat・配信先のタグ）は仲良し君の設定ファイルには持たない。「設定 → erume の配信」や `erume-settings set` が erume の scripts/setup.py に頼み、erume の config/config.json（broadcast.deliveries）と config/tags.json に書く（erume の config/config.local.json に broadcast があれば、そちらが優先されると画面に出す）
 
 ### config/store.toml `[store]`
 
