@@ -16,7 +16,7 @@ python -m venv .venv                      # Python 3.11 以上
 - フォントを使う画像のテストは `python -m stoppred fonts` のあとに流すと skip されない。
 - テストは SQLite に書かず、本物のデスクトップの T_N_E にも触らない（conftest.py が `NAKAYOSHI_STORE=0`・`NAKAYOSHI_TNE=0`・`STOPPRED_TNE_ROOT` を一時フォルダに）。
 - 画面のコードで別スレッドを使うときは、別スレッドから tkinter（`after`・`configure`・`messagebox` など）を呼ばない。結果は queue か入れ物に置き、画面のスレッドの定期の見回りで受け取る（呼ぶとまれにプロセスごと落ちた。KI-18）。
-- CI は Linux（3.11・3.13）と Windows（3.12）で流す（`.github/workflows/test.yml`）。
+- GitHub の CI（`.github/workflows/test.yml`、Linux 3.11・3.13 と Windows 3.12）は 2026-12-20 から止めてある（Actions の設定で無効。D-29）。PR を出す前に手元で全テストを流す: Linux の Python 3.11 と 3.13（CI と同じ形）、画面に関わるなら tkinter のある Python で Xvfb。結果は PR の本文と [TEST_REPORT.md](TEST_REPORT.md) に書く。Windows は実機で流すまで NOT TESTED。
 
 ## 2. 決まり（コードとコメント・資料から読み取ったもの）
 
@@ -44,7 +44,7 @@ python -m venv .venv                      # Python 3.11 以上
 2. コードと設定を変える。数字は toml へ。
 3. テストを足す・流す（`python -m pytest -q`。画面に関わるなら xvfb で）。
 4. [CHANGE_IMPACT.md](CHANGE_IMPACT.md) で影響する所を確かめ、[PROJECT_RULES.md](PROJECT_RULES.md) の表どおりに資料を直す。作業前・実装時・実装後にやることは PROJECT_RULES 5章（ユーザーの「03 既存機能保護・機能追加・改修指示書」）。
-5. PR を出す。本文は雛形 `.github/pull_request_template.md`（変更前・変更後・変更理由・変更ファイル・影響範囲・テスト結果・未確認・版の判定）を埋める（PROJECT_RULES 6章）。CI（GitHub Actions、Linux の 3.11・3.13）が緑になるのを待つ。
+5. PR を出す。本文は雛形 `.github/pull_request_template.md`（変更前・変更後・変更理由・変更ファイル・影響範囲・テスト結果・未確認・版の判定）を埋める（PROJECT_RULES 6章）。CI は止めてある（1章・D-29）ので、手元の全テストの結果を本文の「テスト結果」に書く。
 6. マージは人が決める。
 7. 配布するときは [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md)。
 

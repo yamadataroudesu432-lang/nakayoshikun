@@ -9,7 +9,7 @@
 | 求める版 | 3.11 以上（pyproject.toml `requires-python = ">=3.11"`。`tomllib` を使うため） |
 | setup.bat が探す順 | py -3.13 → py -3.12 → py -3.11 → py -3 → python → %LOCALAPPDATA%\Programs\Python\Python3* |
 | 無いとき | winget で Python 3.12（`Python.Python.3.12`、ユーザー単位）を入れる |
-| CI | 3.11・3.13（ubuntu） |
+| CI | 3.11・3.13（ubuntu）と Windows 3.12。2026-12-20 から止めてある（D-29）。代わりに手元で 3.11・3.13 を流す |
 | 今回の検証 | 3.13.18（tkinter なし）・3.12.13（Tk 9.0） |
 | 仮想環境 | `.venv`（このフォルダ専用。setup が作る） |
 

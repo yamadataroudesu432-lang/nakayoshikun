@@ -12,6 +12,8 @@
 | 仕様を変えた | [SPECIFICATION.md](SPECIFICATION.md) | CONFIGURATION・DECISIONS・docs/設計書.md |
 | 操作を変えた（ボタン・メニュー・BAT・手順） | [USER_MANUAL.md](USER_MANUAL.md) | SCREEN_REFERENCE・TROUBLESHOOTING・FAQ・README.md・docs/guide |
 | ファイルを足した・消した・動かした | [FILE_REFERENCE.md](FILE_REFERENCE.md) と [ARCHITECTURE.md](ARCHITECTURE.md) | CHANGE_IMPACT |
+| 動いたときに作る・書き換えるファイル（out/・data/・logs/・config/*.local.toml・T_N_E）の名前・場所・中身を足した・変えた | [GENERATED_FILES.md](GENERATED_FILES.md) | API_REFERENCE（ほかのアプリが読むもの）・BACKUP_RESTORE・cleanup の対象 |
+| 抽出ロイド君の取得一覧の新しい版が来た | docs/抽出ロイド君1号_取得一覧_<日付>.md・取得一覧の差分_<日付>.md・tests/test_extractor_list_<月日>.py | GENERATED_FILES 4章 |
 | 不具合を直した | [CHANGELOG.md](CHANGELOG.md) と [TEST_REPORT.md](TEST_REPORT.md) | KNOWN_ISSUES（状態を「解決」に） |
 | DB（SQLite の表・列、records.csv の列）を変えた | [DATABASE.md](DATABASE.md) と [MIGRATIONS.md](MIGRATIONS.md) | BACKUP_RESTORE |
 | API（Python の関数・predict.json・_DONE・out/monitor・[notify]・コマンドの引数）を変えた | [API_REFERENCE.md](API_REFERENCE.md) | TECHNICAL_REFERENCE・CHANGE_IMPACT |
@@ -97,7 +99,7 @@
 |---|---|
 | 追加機能をテストする | 足したテストを流す。画面なら Xvfb で実際に開いて確かめる |
 | 関連する既存機能を再テストする | CHANGE_IMPACT 1章の「一緒に確かめるテスト」を流す |
-| 回帰テストを実施する | 全テスト `python -m pytest -q`（CI: Linux 3.11・3.13、Windows 3.12）。落ちたら、この変更の前の main でも落ちるかを確かめて書き分ける |
+| 回帰テストを実施する | 全テスト `python -m pytest -q`（GitHub の CI は止めてある（D-29）ので手元で Linux 3.11・3.13。Windows は実機で流すまで NOT TESTED）。落ちたら、この変更の前の main でも落ちるかを確かめて書き分ける |
 | ドキュメントを更新する | 1章の表どおり。直さない資料は理由を書く（2章） |
 | バージョン番号を判定する | 3章の決まりで「修正／副／主」を判定し、PR の本文と CHANGELOG に書く |
 | CHANGELOG.mdを更新する | 「未リリース」の表に1行（いつも） |
