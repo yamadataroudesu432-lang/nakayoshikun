@@ -12,6 +12,8 @@
 | 仕様を変えた | [SPECIFICATION.md](SPECIFICATION.md) | CONFIGURATION・DECISIONS・docs/設計書.md |
 | 操作を変えた（ボタン・メニュー・BAT・手順） | [USER_MANUAL.md](USER_MANUAL.md) | SCREEN_REFERENCE・TROUBLESHOOTING・FAQ・README.md・docs/guide |
 | ファイルを足した・消した・動かした | [FILE_REFERENCE.md](FILE_REFERENCE.md) と [ARCHITECTURE.md](ARCHITECTURE.md) | CHANGE_IMPACT |
+| 動いたときに作る・書き換えるファイル（out/・data/・logs/・config/*.local.toml・T_N_E）の名前・場所・中身を足した・変えた | [GENERATED_FILES.md](GENERATED_FILES.md) | API_REFERENCE（ほかのアプリが読むもの）・BACKUP_RESTORE・cleanup の対象 |
+| 抽出ロイド君の取得一覧の新しい版が来た | docs/抽出ロイド君1号_取得一覧_<日付>.md・取得一覧の差分_<日付>.md・tests/test_extractor_list_<月日>.py | GENERATED_FILES 4章 |
 | 不具合を直した | [CHANGELOG.md](CHANGELOG.md) と [TEST_REPORT.md](TEST_REPORT.md) | KNOWN_ISSUES（状態を「解決」に） |
 | DB（SQLite の表・列、records.csv の列）を変えた | [DATABASE.md](DATABASE.md) と [MIGRATIONS.md](MIGRATIONS.md) | BACKUP_RESTORE |
 | API（Python の関数・predict.json・_DONE・out/monitor・[notify]・コマンドの引数）を変えた | [API_REFERENCE.md](API_REFERENCE.md) | TECHNICAL_REFERENCE・CHANGE_IMPACT |

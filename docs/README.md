@@ -47,6 +47,7 @@ macOS は `setup.command` / `main.command`、Linux は `bash setup.sh` / `bash m
 | 技術 | [CONFIGURATION.md](CONFIGURATION.md) | 設定ファイルと項目 |
 | 技術 | [DEPENDENCIES.md](DEPENDENCIES.md) | 依存ライブラリ・外部サービス |
 | 技術 | [FILE_REFERENCE.md](FILE_REFERENCE.md) | 全ファイルの役割一覧 |
+| 技術 | [GENERATED_FILES.md](GENERATED_FILES.md) | 動いたときに作る・書き換えるファイルの定義（名前の決まり・場所・中身・いつ・切り替え。抽出ロイド君・erume の分も） |
 | 技術 | [DEVELOPMENT.md](DEVELOPMENT.md) | 開発・保守手順 |
 | 品質・安全 | [TEST_REPORT.md](TEST_REPORT.md) | 今回の動作検証結果（PASS / FAIL / NOT TESTED / BLOCKED） |
 | 品質・安全 | [KNOWN_ISSUES.md](KNOWN_ISSUES.md) | 既知の問題（今回は直していない） |
