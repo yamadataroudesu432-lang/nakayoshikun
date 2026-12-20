@@ -125,6 +125,12 @@ URL は `url_env`（環境変数の名前）か git に入らない `config/outp
 
 ## erume に配信予約を頼む（stoppred/erume_deliver.py、2026-12-15）
 
-- コマンド: `python -m stoppred erume --kind morning|result --date <予想した日> [--mode register|draft|check] [--timing HH:MM|now]`。メイン画面の「予想を出す」「結果を出す」の最後の工程が使う。
+- コマンド: `python -m stoppred erume --kind morning|result --date <予想した日> [--mode register|draft|check] [--timing HH:MM|now|same] [--test]`（`same` は前回と同じ時刻、`--test` は erume のテスト用のタグに送る。2026-12-20）。メイン画面の「予想を出す」「結果を出す」の最後の工程が使う。
 - 中身: erume のフォルダ（links.resolve_peers の erume）で `node scripts/deliver.mjs --kind K --date D` を1回流し、その終了コードを返す。`register` は `--register --approval-dir <erume の config の upload.screenshotDir。既定 logs>`（配信登録は erume の操作画面の「配信前の確認」で確認番号を承認したときだけ）、`draft` は `--draft`、`check` は何も足さない（確認一覧だけ）。`--timing` を省くと erume の config の sendTime。
 - erume の操作画面（127.0.0.1:`[trio] erume_port` の GET `/api/status`）が応答しないときは、承認できないので `register` を `draft` に下げる（そう出す）。erume のフォルダ・`scripts/deliver.mjs`・Node.js が無いときは原因と直し方を出して終了コード 2。erume の中身は変えない。
+
+## erume の配信設定を読む・変える（stoppred/erume_deliver.py、2026-12-20）
+
+- コマンド: `python -m stoppred erume-settings show [--json]`・`erume-settings set [--morning-time|--result-time HH:MM|now|same] [--morning-title|--result-title 書式] [--morning-tags|--result-tags|--test-tags "a,b"] [--dry-run]`。終了コード 0=読めた・保存できた（変わる項目が無ければ何もしない）、2=erume が無い・入力の誤り・erume が断った。
+- 関数: `read_settings(root)` → `{"ok","dir","how","settings","warning","error"}`（settings は erume の書き出しの deliveries・tags など）。`apply_settings(root, new, dry_run=False, current=None)` → `{"ok","changed","bundle","output","error"}`。`make_bundle(cur, new)` は変わった項目だけにし、タグが空・タイトルが空・読めない時刻なら ValueError。
+- 中身: erume のフォルダ（配信予約と同じ決め方）で、仲良し君の Python で `scripts/setup.py --export <一時ファイル>` / `--apply <一時ファイル> [--dry-run]` を1回流す（erume の一括セットアップと同じ確かめ方・.bak）。erume の中身は変えない。押したときだけ流し、常駐しない。`scripts/setup.py` が無い古い erume なら理由を返す。

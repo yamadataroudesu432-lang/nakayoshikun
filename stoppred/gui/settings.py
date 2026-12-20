@@ -28,6 +28,11 @@
   - 抽出ロイド君・erume を先に起動したときも合わせるか（自動読み込みが見る間隔）・ブラウザ・待つ秒数・一緒に止めるか
   - 今の様子を見る・今すぐ3つとも起動する
 
+タブ「erume の配信」（stoppred/erume_deliver.py）:
+  - 仲良し君から頼むとき: 予約のしかた（配信予約まで・下書きまで・確認だけ）・朝／結果の時刻・テスト用のタグに送る（gui.local.toml の bulk_*）
+  - erume の設定: 朝／結果の配信の時刻・管理用タイトル・配信先のタグ（朝・結果・テスト用）を選ぶ。erume の scripts/setup.py で保存
+    （erume の検証と .bak がそのまま効く）。erume はこのタブを初めて開いたときだけ読む
+
 ほかの設定を足すときは SettingsWindow.TABS にタブを作る関数を足す（Notebook のタブ1枚ずつ）。
 タブを作る関数は、読み込み（self.loaders）と保存（self.savers。False を返すと保存をやめる）を足す。
 """
@@ -1028,9 +1033,220 @@ class SettingsWindow:
             self.q.put(("tne", text))
         threading.Thread(target=work, daemon=True).start()
 
+    # ---- タブ: erume の配信（配信の時刻・予約のしかた・配信先のタグ） ----------------
+    ER_TIMES = {"now": "すぐ", "same": "前回と同じ"}
+
+    def _tab_erume(self) -> None:
+        from stoppred.gui import state as S
+        f = ttk.Frame(self.nb, padding=10)
+        self.nb.add(f, text="erume の配信")
+        self.er_tab = f
+        ttk.Label(f, text="エルメへの配信のしかたを仲良し君から決めます。上は「予想を出す」「結果を出す」の erume の工程で"
+                          "毎回渡すもの（この PC の config/gui.local.toml）。下は erume 自身の設定（erume の config/config.json と"
+                          " config/tags.json）で、erume の一括セットアップと同じ確かめ方で保存し、erume が .bak を残します。"
+                          "配信登録は今までどおり erume の操作画面の「配信前の確認」で承認したときだけです。",
+                  foreground=DIM, wraplength=900).grid(row=0, column=0, sticky="w")
+        top = ttk.LabelFrame(f, text="仲良し君から頼むとき（予想を出す・結果を出す）", padding=6)
+        top.grid(row=1, column=0, sticky="ew", pady=(8, 0))
+        self.er_mode = tk.StringVar()
+        self.er_test = tk.BooleanVar()
+        self.er_when = {"predict": tk.StringVar(), "result": tk.StringVar()}
+        ttk.Label(top, text="予約のしかた:").grid(row=0, column=0, sticky="nw")
+        modes = ttk.Frame(top)
+        modes.grid(row=0, column=1, columnspan=3, sticky="w")
+        for k, text in S.ERUME_MODES.items():
+            ttk.Radiobutton(modes, text=text, value=k, variable=self.er_mode).pack(anchor="w", padx=4)
+        for r, (which, label, ex) in enumerate((("predict", "朝の配信の時刻:", "07:00"),
+                                                ("result", "結果の配信の時刻:", "22:00")), start=1):
+            ttk.Label(top, text=label).grid(row=r, column=0, sticky="w", pady=(4, 0))
+            ttk.Combobox(top, textvariable=self.er_when[which], width=18, values=[*S.TIMING_CHOICES, ex]).grid(
+                row=r, column=1, sticky="w", padx=4, pady=(4, 0))
+        ttk.Label(top, text="「erumeの設定どおり」は下の erume の時刻。07:00 のように書けば\nその時刻に予約（配信まで10分以上あること）",
+                  foreground=DIM).grid(row=1, column=2, rowspan=2, columnspan=2, sticky="w", padx=(8, 0))
+        ttk.Checkbutton(top, text="テスト用のタグに送る（本番の友だちには送らない。下の「テスト用」のタグの人だけ）",
+                        variable=self.er_test).grid(row=3, column=0, columnspan=4, sticky="w", pady=(4, 0))
+
+        low = ttk.LabelFrame(f, text="erume の設定（erume に保存）", padding=6)
+        low.grid(row=2, column=0, sticky="nsew", pady=(8, 0))
+        self.er_info = ttk.Label(low, text="このタブを開くと erume から読み込みます", foreground=DIM, wraplength=880)
+        self.er_info.grid(row=0, column=0, columnspan=6, sticky="w")
+        self.er_send = {"morning": tk.StringVar(), "result": tk.StringVar()}
+        self.er_title = {"morning": tk.StringVar(), "result": tk.StringVar()}
+        for r, (kind, label, ex) in enumerate((("morning", "朝の配信", "07:00"), ("result", "結果の配信", "22:00")), start=1):
+            ttk.Label(low, text=f"{label}  時刻:").grid(row=r, column=0, sticky="w", pady=(4, 0))
+            ttk.Combobox(low, textvariable=self.er_send[kind], width=12, values=[*self.ER_TIMES.values(), ex]).grid(
+                row=r, column=1, sticky="w", padx=4, pady=(4, 0))
+            ttk.Label(low, text="管理用タイトル:").grid(row=r, column=2, sticky="e", pady=(4, 0))
+            ttk.Entry(low, textvariable=self.er_title[kind], width=22).grid(row=r, column=3, sticky="w", padx=4, pady=(4, 0))
+        ttk.Label(low, text="{md} は 12月10日、{date} は 2026/12/10", foreground=DIM).grid(row=1, column=4, rowspan=2,
+                                                                                      columnspan=2, sticky="w")
+        ttk.Label(low, text="配信先のタグ（クリックで選ぶ・外す。どれか1つでも付いている人に送る。エルメのタグ名と一字一句同じに）:").grid(
+            row=3, column=0, columnspan=6, sticky="w", pady=(8, 2))
+        self.er_lb: dict[str, tk.Listbox] = {}
+        from stoppred.erume_deliver import TAG_KINDS
+        for i, (kind, label) in enumerate(TAG_KINDS.items()):
+            box = ttk.Frame(low)
+            box.grid(row=4, column=i * 2, columnspan=2, sticky="nsew", padx=(0, 8))
+            ttk.Label(box, text=label).pack(anchor="w")
+            lb = tk.Listbox(box, selectmode="multiple", exportselection=False, height=6, activestyle="none")
+            sb = ttk.Scrollbar(box, orient="vertical", command=lb.yview)
+            lb.configure(yscrollcommand=sb.set)
+            sb.pack(side="right", fill="y")
+            lb.pack(side="left", fill="both", expand=True)
+            self.er_lb[kind] = lb
+        add = ttk.Frame(low)
+        add.grid(row=5, column=0, columnspan=6, sticky="w", pady=(4, 0))
+        self.er_new = tk.StringVar()
+        ttk.Label(add, text="タグを足す:").pack(side="left")
+        e = ttk.Entry(add, textvariable=self.er_new, width=20)
+        e.pack(side="left", padx=4)
+        e.bind("<Return>", lambda _e: self._er_add_tag())
+        ttk.Button(add, text="一覧に足す", command=self._er_add_tag).pack(side="left")
+        self.er_reload_btn = ttk.Button(add, text="erume から読み直す", command=self._er_read)
+        self.er_reload_btn.pack(side="left", padx=(16, 4))
+        self.er_dry_btn = ttk.Button(add, text="変わる項目を見る（保存しない）", command=self._er_dry)
+        self.er_dry_btn.pack(side="left")
+        self.er_out = tk.Text(low, height=4, wrap="word", font=self.fonts.get("mono"))
+        self.er_out.configure(state="disabled")
+        self.er_out.grid(row=6, column=0, columnspan=6, sticky="nsew", pady=(6, 0))
+        for c in range(6):
+            low.columnconfigure(c, weight=1)
+        low.rowconfigure(6, weight=1)
+        f.columnconfigure(0, weight=1)
+        f.rowconfigure(2, weight=1)
+        self.er_cur: dict[str, Any] | None = None       # erume から読んだ設定（読めていなければ None。保存しない）
+        self.er_busy = False
+        self.nb.bind("<<NotebookTabChanged>>", self._er_tab_changed, add="+")
+        self.loaders.append(self._load_erume)
+        self.savers.append(self._save_erume)
+
+    def _er_tab_changed(self, _e: Any = None) -> None:
+        """erume の設定は、このタブを初めて開いたときだけ読む（設定ウィンドウを開くたびに erume を流さない）。"""
+        try:
+            if self.nb.select() == str(self.er_tab) and self.er_cur is None and not self.er_busy:
+                self._er_read()
+        except tk.TclError:
+            pass
+
+    def _er_text(self, text: str) -> None:
+        self.er_out.configure(state="normal")
+        self.er_out.delete("1.0", "end")
+        self.er_out.insert("1.0", text)
+        self.er_out.configure(state="disabled")
+
+    def _er_buttons(self, on: bool) -> None:
+        for b in (self.er_reload_btn, self.er_dry_btn):
+            b.state(["!disabled"] if on else ["disabled"])
+
+    def _er_read(self) -> None:
+        from stoppred import erume_deliver as E
+        self.er_busy = True
+        self._er_buttons(False)
+        self.er_info.configure(text="erume から読み込んでいます…")
+
+        def work():
+            try:
+                res = E.read_settings(self.root_dir)
+            except Exception as e:  # noqa: BLE001
+                res = {"ok": False, "error": f"{type(e).__name__}: {e}"}
+            self.q.put(("erume_read", res))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _er_show(self, res: dict[str, Any]) -> None:
+        self.er_busy = False
+        self._er_buttons(True)
+        if not res.get("ok"):
+            self.er_cur = None
+            self.er_info.configure(text=f"✗ erume の設定を読めませんでした: {res.get('error', '')}\n"
+                                        "直し方: 「つながり」タブで erume のフォルダを決めてから「erume から読み直す」。"
+                                        "読めていないあいだは erume の設定は保存しません（上の欄は保存します）。")
+            return
+        s = res["settings"]
+        self.er_cur = s
+        self.er_info.configure(text=f"erume: {res['dir']}（{res['how']}）" + (f"\n⚠ {res['warning']}" if res.get("warning") else ""))
+        for kind in ("morning", "result"):
+            d = (s.get("deliveries") or {}).get(kind) or {}
+            v = str(d.get("sendTime", "now"))
+            self.er_send[kind].set(self.ER_TIMES.get(v, v))
+            self.er_title[kind].set(str(d.get("nameFormat", "")))
+        tags = s.get("tags") or {}
+        known: list[str] = []
+        for kind in self.er_lb:
+            for t in tags.get(kind) or []:
+                if t not in known:
+                    known.append(t)
+        for kind, lb in self.er_lb.items():
+            lb.delete(0, "end")
+            for i, t in enumerate(known):
+                lb.insert("end", t)
+                if t in (tags.get(kind) or []):
+                    lb.selection_set(i)
+        self._er_text("")
+
+    def _er_add_tag(self) -> None:
+        from stoppred.erume_deliver import clean_tags
+        for t in clean_tags(self.er_new.get()):
+            for lb in self.er_lb.values():
+                if t not in lb.get(0, "end"):
+                    lb.insert("end", t)
+        self.er_new.set("")
+
+    def _er_values(self) -> dict[str, Any]:
+        new: dict[str, Any] = {"deliveries": {}, "tags": {}}
+        for kind in ("morning", "result"):
+            new["deliveries"][kind] = {"sendTime": self.er_send[kind].get().strip(),
+                                       "nameFormat": self.er_title[kind].get().strip()}
+        for kind, lb in self.er_lb.items():
+            new["tags"][kind] = [lb.get(i) for i in lb.curselection()]
+        return new
+
+    def _er_dry(self) -> None:
+        from stoppred import erume_deliver as E
+        if self.er_cur is None:
+            self._er_text("erume の設定をまだ読めていません。「erume から読み直す」を押してください。")
+            return
+        r = E.apply_settings(self.root_dir, self._er_values(), dry_run=True, current=self.er_cur)
+        self._er_text(r["output"] if r["ok"] else f"✗ {r['error']}\n{r['output']}")
+
+    def _load_erume(self) -> None:
+        from stoppred.gui import state as S
+        bs = S.bulk_settings(S.gui_config(self.root_dir))
+        self.er_mode.set(bs["erume_mode"])
+        self.er_test.set(bs["erume_test"])
+        for which in ("predict", "result"):
+            self.er_when[which].set(bs[f"{which}_time"])
+
+    def _save_erume(self) -> bool:
+        from stoppred import erume_deliver as E
+        from stoppred.gui import stats as T
+        when = {}
+        for which, label in (("predict", "朝の配信"), ("result", "結果の配信")):
+            v = self.er_when[which].get().strip()
+            try:
+                E.norm_timing(v)
+            except ValueError as e:
+                messagebox.showerror("仲良し君", f"{label}の時刻: {e}", parent=self.win)
+                return False
+            when[f"bulk_{which}_time"] = v
+        T.save_local(self.root_dir, bulk_erume_mode=self.er_mode.get() or "register",
+                     bulk_erume_test=bool(self.er_test.get()), **when)
+        if self.er_cur is None:                         # erume を読めていなければ erume には書かない
+            return True
+        r = E.apply_settings(self.root_dir, self._er_values(), current=self.er_cur)
+        if not r["ok"]:
+            self._er_text(f"✗ {r['error']}\n{r['output']}")
+            messagebox.showerror("仲良し君", f"erume の設定を保存できませんでした:\n{r['error']}\n{r['output'][-600:]}",
+                                 parent=self.win)
+            return False
+        self._er_text(r["output"])
+        if r["changed"]:
+            self._er_read()                              # erume が書いた値を読み直して表示を合わせる
+        return True
+
     TABS: list[Callable[["SettingsWindow"], None]] = [_tab_extractor, _tab_trigger, _tab_options, _tab_count,
                                                        _tab_image,
-                                                       _tab_image_style, _tab_factcheck, _tab_links, _tab_trio, _tab_tne]
+                                                       _tab_image_style, _tab_factcheck, _tab_links, _tab_trio, _tab_tne,
+                                                       _tab_erume]
 
     # ---- 読み書き ----------------------------------------------------------
     def load(self) -> None:
@@ -1195,6 +1411,8 @@ class SettingsWindow:
                     self.tr_out.delete("1.0", "end")
                     self.tr_out.insert("1.0", msg[1])
                     self.tr_out.configure(state="disabled")
+                elif msg[0] == "erume_read":
+                    self._er_show(msg[1])
                 elif msg[0] == "tne":
                     self.tn_btn.state(["!disabled"])
                     self._tn_text(msg[1])

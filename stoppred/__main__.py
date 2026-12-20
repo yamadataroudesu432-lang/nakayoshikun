@@ -26,7 +26,8 @@
   python -m stoppred ai       [--check] [--enable | --disable]（ローカルAI の接続確認・オン／オフ。既定はオフ）
   python -m stoppred links    [--json]（抽出ロイド君・erume と今つながっているか。in / out の向きつき）
   python -m stoppred trio     start|stop|status（抽出ロイド君・仲良し君・erume を一緒に起動・一緒に止める。[trio]）
-  python -m stoppred erume    --kind morning|result --date D [--mode register|draft|check] [--timing 07:00]（erume に配信予約を頼む）
+  python -m stoppred erume    --kind morning|result --date D [--mode register|draft|check] [--timing 07:00] [--test]（erume に配信予約を頼む）
+  python -m stoppred erume-settings show|set [--morning-time 07:00] [--result-tags "a,b"] …（erume の配信の時刻・タイトル・配信先のタグ）
   共通: --strategy stop_next_day（予想パターン）
 
 終了コード: 0 正常 / 1 必須ファイル欠落・破損 / 2 日付照合失敗 / 3 休場日 / 4 候補不足（出力はされる）/
@@ -148,7 +149,23 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--date", required=True, help="配信する画像の日（予想した日 YYYY-MM-DD）")
     p.add_argument("--mode", default="register", choices=["register", "draft", "check"],
                    help="register=配信予約（erume の画面で承認）／draft=下書きまで／check=確認一覧だけ")
-    p.add_argument("--timing", default="", help="配信の時刻 HH:MM か now（空なら erume の設定どおり）")
+    p.add_argument("--timing", default="", help="配信の時刻 HH:MM・now（すぐ）・same（前回と同じ）。空なら erume の設定どおり")
+    p.add_argument("--test", action="store_true", help="erume の「テスト用のタグ」に送る（本番の友だちには送らない）")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+
+    p = sub.add_parser("erume-settings", help="erume の配信設定（配信の時刻・管理用タイトル・配信先のタグ）を見る・変える"
+                                              "（erume の scripts/setup.py に頼む。書く前に erume が .bak を残す）")
+    p.add_argument("action", nargs="?", choices=["show", "set"], default="show")
+    p.add_argument("--json", action="store_true", help="show: JSON で出す")
+    for kind, label in (("morning", "朝の配信"), ("result", "結果の配信")):
+        p.add_argument(f"--{kind}-time", dest=f"{kind}_time", default=None,
+                       help=f"set: {label}の時刻（HH:MM・now すぐ・same 前回と同じ）")
+        p.add_argument(f"--{kind}-title", dest=f"{kind}_title", default=None,
+                       help=f"set: {label}の管理用タイトル（{{md}}=12月10日・{{date}}=2026/12/10）")
+    for kind, label in (("morning", "朝の配信"), ("result", "結果の配信"), ("test", "テスト用")):
+        p.add_argument(f"--{kind}-tags", dest=f"{kind}_tags", default=None,
+                       help=f"set: {label}の配信先のタグ（カンマ区切り。どれか1つでも付いている人に送る）")
+    p.add_argument("--dry-run", action="store_true", help="set: 何が変わるかだけ出す（保存しない）")
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
     p = sub.add_parser("trio", help="抽出ロイド君・仲良し君・erume を一緒に起動する（動いているものは起動しない）・"
@@ -556,6 +573,11 @@ def cmd_erume(args) -> int:
     return cli(args, _root(args))
 
 
+def cmd_erume_settings(args) -> int:
+    from stoppred.erume_deliver import settings_cli
+    return settings_cli(args, _root(args))
+
+
 def cmd_trio(args) -> int:
     from stoppred.trio import cli
     return cli(args, _root(args))
@@ -910,7 +932,8 @@ COMMANDS = {"predict": cmd_predict, "readiness": cmd_readiness, "daycheck": cmd_
             "cleanup": cmd_cleanup, "urls": cmd_urls, "factcheck": cmd_factcheck,
             "image": cmd_image, "fonts": cmd_fonts, "scout": cmd_scout, "ai": cmd_ai,
             "types": cmd_types, "links": cmd_links, "tne": cmd_tne,
-            "appmonitor": cmd_appmonitor, "trio": cmd_trio, "erume": cmd_erume}
+            "appmonitor": cmd_appmonitor, "trio": cmd_trio, "erume": cmd_erume,
+            "erume-settings": cmd_erume_settings}
 
 
 def _utf8_stdio() -> None:

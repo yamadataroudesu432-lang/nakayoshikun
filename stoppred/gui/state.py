@@ -712,7 +712,7 @@ BULK_TYPE = "type:"                    # 予想の種類: 予想タイプ（conf
 ERUME_STRATEGY = "stop_next_day"       # erume が配るのはこのパターンの画像（T_N_E の <予想日>.png）
 ERUME_MODES = {"register": "配信予約まで（erume の画面で承認したときだけ登録）",
                "draft": "下書きまで（配信はしない）", "check": "確認だけ（エルメに保存しない）"}
-TIMING_CHOICES = ("erumeの設定どおり", "すぐ")
+TIMING_CHOICES = ("erumeの設定どおり", "すぐ", "前回と同じ")
 
 
 def predict_kinds(root: Path) -> list[tuple[str, str]]:
@@ -773,6 +773,7 @@ def bulk_settings(cfg: dict[str, Any]) -> dict[str, Any]:
     out["erume_mode"] = mode if mode in ERUME_MODES else "register"
     out["predict_time"] = str(cfg.get("bulk_predict_time") or TIMING_CHOICES[0])
     out["result_time"] = str(cfg.get("bulk_result_time") or TIMING_CHOICES[0])
+    out["erume_test"] = bool(cfg.get("bulk_erume_test", False))   # erume のテスト用のタグに送る（本番には送らない）
     return out
 
 
@@ -788,7 +789,7 @@ def extract_modes(root: Path) -> tuple[str, str]:
 
 def build_bulk(which: str, d: date, kind: str, chosen: set[str], opts: Options, *, root: Path,
                cal: Calendar | None = None, result_image: str = "both", erume_mode: str = "register",
-               timing: str = "") -> list[Step]:
+               timing: str = "", erume_test: bool = False) -> list[Step]:
     """一括ボタン1つ分の工程。which = predict（予想を出す）/ result（結果を出す）。
     予想する・答え合わせ・画像・erume は、失敗したら後ろを流さない（ok_codes）。試し実行のときは画像と erume を流さない。"""
     from stoppred.erume_deliver import norm_timing
@@ -799,7 +800,7 @@ def build_bulk(which: str, d: date, kind: str, chosen: set[str], opts: Options, 
     pmode, jmode = extract_modes(root)
     steps: list[Step] = []
     t = norm_timing(timing)
-    tm = ("--timing", t) if t else ()
+    tm = (("--timing", t) if t else ()) + (("--test",) if erume_test else ())
     if which == "predict":
         ds = d.isoformat()
         base = build_job("collect", d, strats[0], opts, root=root, cal=cal)
@@ -1206,7 +1207,7 @@ HELP: dict[str, str] = {
     "bulk.predict.image": "予想の提供スペースの画像を PNG で書く（出し方は「設定」→「画像の列」）。T_N_E があれば erume が読む場所にも置く。",
     "bulk.predict.erume": "erume に朝の配信の配信予約を頼む（erume の deliver.mjs）。配信登録は erume の操作画面の「配信前の確認」で"
                           "確認番号を承認したときだけ（erume の決まり）。erume の画面が開いていなければ下書きまで。"
-                          "しかたは「設定」→「erume での配信予約のしかた」。",
+                          "しかた・テスト用のタグに送るか・erume の時刻やタグは「設定」→「erume の配信」。",
     "bulk.result.extract": "先に抽出ロイド君に結果用のモード（collect.toml の [auto_extract] judge_mode）を1回流させる。15:30 以降に使う。",
     "bulk.result.collect": "答え合わせに使う当日の4本値などを取り込む（③ と同じ）。",
     "bulk.result.run": "予想と当日の値動きを照らして ◎☆〇× を付ける（④ と同じ）。",
@@ -1215,7 +1216,9 @@ HELP: dict[str, str] = {
     "bulk.result.erume": "erume に結果の配信の配信予約を頼む。承認は erume の操作画面で（承認しなければ下書きのまま）。",
     "bulk.result_image": "結果画像の種類。選んだものは次に開いたときも同じ。",
     "bulk.timing": "配信の時刻。「erume の設定どおり」なら erume の config の sendTime、「すぐ」は登録後すぐに配信、"
-                   "07:00 のように書けばその時刻に予約する（erume は配信まで10分以上あること・今日の画像だけ、などを確かめる）。",
+                   "「前回と同じ」はコピー元の配信の時刻のまま、07:00 のように書けばその時刻に予約する"
+                   "（erume は配信まで10分以上あること・今日の画像だけ、などを確かめる）。"
+                   "erume の設定そのもの（時刻・タイトル・配信先のタグ）は「設定」→「erume の配信」。",
     "btn.open_out": "この日の予想の出力フォルダ（out/日付/パターン/）を開く。",
     "btn.open_raw": "この日の入力フォルダ（data/raw/日付/）を開く。",
     "btn.export": "この日の予想で使ったデータ（予想結果・特徴量・入力の表・使ったファイルなど）を Excel / CSV で書き出す。"

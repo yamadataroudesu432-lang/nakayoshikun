@@ -97,6 +97,7 @@
 |---|---|---|---|
 | メイン画面（日付・カード・操作ボタン・下の欄のタブ） | 実装済み | gui/app.py・gui/state.py | R-02（起動と終了）・自動テスト（xvfb） |
 | 操作の一括ボックス「予想を出す」（予想の種類を選ぶ → 抽出 → 取り込み → 予想 → 予想の画像 → erume で配信予約）・「結果を出す」（抽出 → 取り込み → 答え合わせ → 結果画像の種類を選んで作る → erume で配信予約）。工程はチェックで選び、失敗したらその先を流さない。前のボタンはメニューへ | 実装済み（2026-12-15） | gui/app.py（_ops・run_bulk）・gui/state.py（predict_kinds・build_bulk）・erume_deliver.py（`erume`） | 自動テスト（test_bulk_boxes 12件）・合成データで予想→画像→偽の erume と答え合わせ→結果画像→偽の erume を流して確認。本物の erume への配信予約・Windows 実機は未確認 |
+| erume の配信設定を仲良し君から変える（仲良し君から頼むときの予約のしかた・時刻・テスト用のタグに送る、erume の朝／結果の配信の時刻・管理用タイトル・配信先のタグを選ぶ） | 実装済み（2026-12-20） | 設定 → erume の配信・`erume-settings show/set`・`erume --test` | erume_deliver.py（read_settings・apply_settings・make_bundle）・gui/settings.py（_tab_erume）・gui/state.py（bulk_erume_test） | 自動テスト（test_erume_settings 11件）・本物の erume（rxo-1-2-3/erume `61730a1` の写し）で読む・保存・.bak・erume の Node 側が読む値を確認。エルメへの実際の配信・Windows 実機は未確認 |
 | カーソルの説明（ツールチップ） | 実装済み | gui/state.py の HELP | 自動テスト |
 | 下の欄の大きさ・タブの切り離し・配置を次回も | 実装済み | gui/dock.py | 自動テスト |
 | 表示倍率（50〜200%） | 実装済み | gui/zoom.py | 自動テスト（Tk 8.6・9.0 とも PASS。2026-12-13 に KI-02 を直した。U-06） |
