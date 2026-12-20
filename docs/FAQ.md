@@ -42,7 +42,7 @@ A. 画面で保存したものは `config/*.local.toml`（この PC だけ・git
 A. 配布 zip には `data/`・`out/`・`logs/`・`config/*.local.toml` が入っていないので、上書きしても消えません。入れ替える前のバックアップは [BACKUP_RESTORE.md](BACKUP_RESTORE.md)。
 
 **Q. 今のバージョンは。**
-A. 0.1.0（[VERSION](VERSION)）。2026-12-13 を初期管理ベースラインにしました。
+A. 0.2.0（[VERSION](VERSION)、2026-12-20 配布）。2026-12-13 の初期管理ベースラインが 0.1.0 です。
 
 **Q. Excel で開いた CSV が文字化けします。**
 A. 仲良し君が書く CSV は UTF-8（BOM 付き）で化けません。`tdnet_*.csv` と一部の `pts_*.csv` は抽出ロイド君が置いたままの BOM なし UTF-8 なので、メモ帳か VS Code で開いてください（読み込みには影響しません）。
