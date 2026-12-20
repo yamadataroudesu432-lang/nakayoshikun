@@ -49,6 +49,7 @@ class LinkSettings:
     use_extractor: bool = True
     extractor_out: str = ""          # 空なら config/collect.toml の既定（../extractor-droid-no1/output）
     auto_extract: bool = False       # 集めても必須が足りないとき、抽出ロイド君に足りない分を取らせる
+    gapfill: bool = True             # 予想・答え合わせに足りないデータだけを取らせる（一括を丸ごとにしない。stoppred/gapfill.py）
 
 
 def _local_path(root: Path) -> Path:
@@ -75,7 +76,8 @@ def load_settings(root: Path) -> LinkSettings:
         cfg = {}
     return LinkSettings(use_extractor=bool(cfg.get("use_extractor", True)),
                         extractor_out=str(cfg.get("extractor_out", "") or ""),
-                        auto_extract=bool((cfg.get("auto_extract") or {}).get("enabled", False)))
+                        auto_extract=bool((cfg.get("auto_extract") or {}).get("enabled", False)),
+                        gapfill=bool((cfg.get("gapfill") or {}).get("enabled", True)))
 
 
 def _toml_value(v: Any) -> str:
@@ -90,7 +92,8 @@ def _toml_value(v: Any) -> str:
 
 
 def save_settings(root: Path, *, use_extractor: bool | None = None, extractor_out: str | Path | None = None,
-                  auto_extract: bool | None = None, folders: dict[str, Any] | None = None) -> Path:
+                  auto_extract: bool | None = None, folders: dict[str, Any] | None = None,
+                  gapfill: bool | None = None) -> Path:
     """config/collect.local.toml に書く。渡した項目だけ変え、ほかの項目（手で足した上書きなど）は残す。"""
     data = _read_local(root)
     if use_extractor is not None:
@@ -104,6 +107,9 @@ def save_settings(root: Path, *, use_extractor: bool | None = None, extractor_ou
     if auto_extract is not None:
         sec = data.get("auto_extract") if isinstance(data.get("auto_extract"), dict) else {}
         data["auto_extract"] = {**sec, "enabled": bool(auto_extract)}
+    if gapfill is not None:
+        sec = data.get("gapfill") if isinstance(data.get("gapfill"), dict) else {}
+        data["gapfill"] = {**sec, "enabled": bool(gapfill)}
     if folders:
         sec = data.get("folders") if isinstance(data.get("folders"), dict) else {}
         data["folders"] = {**sec, **folders}
@@ -112,6 +118,7 @@ def save_settings(root: Path, *, use_extractor: bool | None = None, extractor_ou
             "#   use_extractor … 抽出ロイド君のデータを使うか（false なら collect は何もしない＝手でファイルを置く運用）",
             "#   extractor_out … 抽出ロイド君の output フォルダ",
             "#   [auto_extract] enabled … 集めても必須が足りないとき、抽出ロイド君に足りない分を自動で取らせるか",
+            "#   [gapfill] enabled … 予想・答え合わせに足りないデータだけを抽出ロイド君に取らせるか（一括を丸ごと流さない）",
             "#   [folders] enabled … data・output の日付フォルダ（前日・当日）からも読むか / daycheck … 予想の前に前日・当日のファイルを確かめるか",
             ""]
     body: list[str] = []
@@ -597,6 +604,7 @@ def cli(args, root: Path) -> int:
             where = f"決まっていない（{e}）"
         print(f"抽出ロイド君のデータを使う: {'はい' if st.use_extractor else 'いいえ（collect は何もしない）'}")
         print(f"足りない分を自動で抽出させる: {'はい' if st.auto_extract else 'いいえ'}")
+        print(f"足りないデータだけを取らせる: {'はい' if st.gapfill else 'いいえ'}")
         print(f"output フォルダ: {where}")
         print(f"設定ファイル: {_local_path(root)}")
         return 0
@@ -607,6 +615,11 @@ def cli(args, root: Path) -> int:
     if action in ("auto-on", "auto-off"):
         p = save_settings(root, auto_extract=(action == "auto-on"))
         print(f"足りない分の自動抽出を{'する' if action == 'auto-on' else 'しない'}ように保存しました → {p}")
+        return 0
+    if action in ("gap-on", "gap-off"):
+        p = save_settings(root, gapfill=(action == "gap-on"))
+        print(f"予想・答え合わせに足りないデータだけを抽出ロイド君に取らせるのを"
+              f"{'する' if action == 'gap-on' else 'しない'}ように保存しました → {p}")
         return 0
     if action == "set":
         if not args.path:

@@ -250,8 +250,17 @@ def run_collect(target_date: date | str, *, purpose: str = "predict", root: str 
     kw = dict(purpose=purpose, root=root, extractor_out=extractor_out, raw_dir=raw_dir, now=now, wait_min=wait_min,
               write=write, force=force, poll_sec=poll_sec, sleep=sleep)
     res = _collect_once(target_date, **kw)
+    from stoppred import gapfill as G
+    gap = G.is_enabled(cfg)
     auto = bool((cfg.get("auto_extract") or {}).get("enabled", False)) if auto_extract is None else auto_extract
-    if not auto or not write or (res.ready and not res.missing and not res.lacking_modes):
+    if not write or (res.ready and not res.missing and not res.lacking_modes):
+        return res
+    if not auto:
+        if gap and (res.missing or res.lacking_modes):
+            # 取りに行かない。何が足りないか・何を取ればよいかだけを残す（軽い。表を引くだけ）
+            _gap_note(res, list(res.missing), purpose, cfg,
+                      "抽出ロイド君の自動抽出が切なので取りに行かない"
+                      "（取りに行くならメイン画面の「設定」→「抽出ロイド君」か python -m stoppred extractor auto-on）")
         return res
     short = list(res.missing)
     if purpose == "judge" and not res.copied:
@@ -271,14 +280,74 @@ def run_collect(target_date: date | str, *, purpose: str = "predict", root: str 
         res.warnings.append("足りない分の自動抽出はしない（答え合わせの取得は当日の大引け後から）")
         return res
     out_dir = extractor_out_dir(cfg, root, extractor_out)
-    modes = X.modes_for(short, res.lacking_modes, purpose, cfg)
-    runs = X.run_extraction(out_dir, modes, cfg=cfg, root=root, runner=extract_runner)
-    lines = [f"足りない（{'・'.join(short + res.lacking_modes)}）ので抽出ロイド君に取らせた:"] + \
-            ["  " + r.line() for r in runs]
+    if not gap:
+        modes = X.modes_for(short, res.lacking_modes, purpose, cfg)
+        runs = X.run_extraction(out_dir, modes, cfg=cfg, root=root, runner=extract_runner)
+        lines = [f"足りない（{'・'.join(short + res.lacking_modes)}）ので抽出ロイド君に取らせた:"] + \
+                ["  " + r.line() for r in runs]
+        if not any(r.exit_code == 0 for r in runs):
+            res.extract_runs = lines
+            return res
+        again = _collect_once(target_date, **kw)
+        again.extract_runs = lines
+        return again
+    return _gapfill(res, target_date, short, purpose, cfg, root, out_dir, extract_runner, sleep, kw)
+
+
+def _gap_note(res: CollectResult, short: list[str], purpose: str, cfg: dict[str, Any], why: str) -> None:
+    """取りに行かないときに、何が足りないか・何を取ればよいかだけを表示と .gapfill.json に残す。"""
+    from stoppred import gapfill as G
+
+    if any("手で置いたフォルダ" in w for w in res.warnings):
+        return
+    parts = G.plan(short, res.lacking_modes, purpose, cfg)
+    if not parts:
+        return
+    res.warnings.append(f"足りない: {'・'.join(short + res.lacking_modes)}。取ればよいのは "
+                        f"{'、'.join(p.label() for p in parts)}。{why}")
+    G.record(res.raw_dir, purpose, parts, [], note=why)
+
+
+def _gapfill(res: CollectResult, target_date, short: list[str], purpose: str, cfg: dict[str, Any], root: Path,
+             out_dir: Path, extract_runner, sleep, kw: dict[str, Any]) -> CollectResult:
+    """足りないデータだけを抽出ロイド君に取らせて集め直す（stoppred/gapfill.py、[gapfill]）。"""
+    from stoppred import extractor as X
+    from stoppred import gapfill as G
+
+    st = G.settings(cfg)
+    app = X.extractor_app_dir(out_dir, cfg, root)
+    lines: list[str] = []
+    waited = ""
+    if extract_runner is None and not (app / "cli.py").is_file():
+        _gap_note(res, short, purpose, cfg, f"抽出ロイド君の本体 cli.py が無いので取りに行かない: {app}"
+                                            "（[auto_extract].app_dir で場所を指定できる）")
+        return res
+    if st["wait_running"] and extract_runner is None:
+        # 抽出ロイド君がいま取得中なら、終わってから集め直す（同じものを2回取らせない）
+        did, waited = G.wait_idle(app, max_sec=st["wait_max_min"] * 60, sleep=sleep)
+        if did:
+            lines.append(f"抽出ロイド君が {waited} を取得中だったので、終わるのを待って集め直した")
+            res = _collect_once(target_date, **kw)
+            short = list(res.missing)
+            if purpose == "judge" and not res.copied:
+                short = list((cfg.get("judge") or {}).get("logicals", ["quote_today", "labels_daily"]))
+            if not short and not res.lacking_modes:
+                res.extract_runs = lines
+                return res
+    parts = G.plan(short, res.lacking_modes, purpose, cfg)
+    if not parts:
+        res.extract_runs = lines
+        return res
+    runs = G.run_parts(out_dir, parts, cfg=cfg, root=root, runner=extract_runner)
+    lines += [f"足りないデータだけを抽出ロイド君に取らせた（足りない: {'・'.join(short + res.lacking_modes)}）:"] + \
+             [f"  → {p.label()}" for p in parts] + ["  " + r.line() for r in runs]
+    G.record(res.raw_dir, purpose, parts, runs, waited)
     if not any(r.exit_code == 0 for r in runs):
         res.extract_runs = lines
         return res
     again = _collect_once(target_date, **kw)
+    if again.missing:
+        lines.append(f"  まだ足りない: {'・'.join(again.missing)}（代用できるものは予想のときに代用する）")
     again.extract_runs = lines
     return again
 

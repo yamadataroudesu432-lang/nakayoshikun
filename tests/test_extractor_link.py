@@ -144,7 +144,8 @@ def test_collect_does_nothing_when_turned_off(repo, droid):
 
 
 def test_auto_extract_runs_missing_modes_then_collects_again(repo, droid):
-    X.save_settings(repo, extractor_out=droid, auto_extract=True)
+    # 一括を丸ごと流すこれまでの動き（足りないデータだけ＝[gapfill] を切ったとき）
+    X.save_settings(repo, extractor_out=droid, auto_extract=True, gapfill=False)
     calls = []
 
     def fake_run(cmd, cwd, timeout):
@@ -175,7 +176,10 @@ def test_auto_extract_is_off_by_default_and_never_after_the_window(repo, droid):
         calls.append(cmd)
         raise AssertionError("流してはいけない")
 
+    # 自動抽出は既定で切（足りないデータだけ＝[gapfill] は既定で入だが、自動抽出が切なら取りに行かない）
     X.save_settings(repo, extractor_out=droid)
+    st = X.load_settings(repo)
+    assert st.auto_extract is False and st.gapfill is True
     run_collect("2026-12-08", root=repo, now=datetime(2026, 12, 8, 6, 0), extract_runner=fake_run)
     assert not calls
     # 有効でも、予想の範囲（08:30）を過ぎたら答えが混ざるので流さない

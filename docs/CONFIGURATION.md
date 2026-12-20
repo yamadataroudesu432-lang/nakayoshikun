@@ -99,6 +99,8 @@
 | `[judge]` from / require_modes / logicals | 15:30 / [batch_stop] / [quote_today, labels_daily] | 答え合わせ用 |
 | `[limit_master]` night_from / night_until | 16:30 / 16:00 | ナイトを値幅表に固定する時間 |
 | `[auto_extract]` enabled ほか | false・command=[{python}, cli.py, run, --mode, {mode}]・timeout_min=90 | 足りない分の自動抽出 |
+| `[gapfill]` enabled / wait_running / wait_max_min | true / true / 30 | 自動抽出で取りに行くとき、足りないデータだけにする（一括を丸ごと流さない）。抽出ロイド君が取得中なら終わるまで待つ（最大30分）。自動抽出が切・抽出ロイド君の本体が無いときは取りに行かず、何を取ればよいかだけを collect の表示と data/raw/<予想日>/.gapfill.json に残す。画面は 設定 → 抽出ロイド君、`extractor gap-on` / `gap-off` |
+| `[gapfill.parts]`・`[gapfill.judge_parts]` | 論理名 → "<一括>:<取得>"（例 pts_night = "batch_stop_pre:jpts"） | 足りない入力ごとに、抽出ロイド君のどの一括のどの取得で取れるか。表に無い入力は [auto_extract.modes] の一括を丸ごと |
 | `[folders]` enabled | true | 抽出ロイド君のフォルダの中の日付フォルダからも読む（前営業日 D と当日 T だけ） |
 | `[folders]` dirs | ["data", "output"] | 抽出ロイド君のフォルダ（[auto_extract].app_dir、空なら output の1つ上）の中で見るフォルダ |
 | `[folders]` max_depth | 4 | 日付フォルダを探す深さ（output/raw/2026/12/13 は4段） |

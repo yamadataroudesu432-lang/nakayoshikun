@@ -50,6 +50,7 @@
 | 予想の前の前日/当日確認（足りないデータのファイル名を出す。予想は止めない） | 実装済み | `daycheck`・predict の前に自動（標準エラー） | core/dayfolders.py | R-31 |
 | T_N_E から取りに行く（抽出ロイド君out/manifest・抽出ロイド君out/Raw/<日付>原本・加工・仲良し君in） | 実装済み（T_N_E のフォルダがあるときだけ） | 自動（control.toml `[tne]` read_raw・read_in） | tne.py・collect.py・core/dayfolders.py | 自動テストのみ |
 | 抽出ロイド君を PC から探す・使う／使わない・足りない分の自動抽出 | 実装済み（自動抽出は既定オフ） | 設定 → 抽出ロイド君・`extractor` | extractor.py | R-22（show のみ） |
+| 予想に足りないデータだけを抽出ロイド君に取らせる（足りない入力ごとに、一括のうちその取得だけ。取得中なら終わるのを待つ。jpxquote は抽出ロイド君の「続きから」） | 実装済み（2026-12-20、[gapfill] は既定で入。取りに行くのは自動抽出が入のときだけ。切のときは何を取ればよいかだけ記録） | 設定 → 抽出ロイド君・`extractor gap-on` / `gap-off`・collect.toml `[gapfill]` | gapfill.py・tools/extract_only.py・collect.py | 自動テスト（test_gapfill 15件）・本物の抽出ロイド君（rxo-1-2-3/extractor-droid-no1 `efe8d04` の写し）で選んだ取得だけ流れることを確認。取得そのもの（通信）・Windows 実機・設定の画面は未確認 |
 | 当日の4本値が無いとき別のデータで代わりを作る（途中までの JPX株価 → JPX株価の日足 → JPXクオート。--allow-missing のときは JAX・PTS も） | 実装済み（設定で切れる） | 自動（control.toml `[substitute]`）・設定 → オプション機能 | loaders/substitute.py | 自動テストのみ（test_quote_substitute） |
 | 足りない・読めない入力を、取り込んだほかのファイルの中身（見出し・シート名）から自動で探して代用し、何を何で代用したかを記録する（out/substitute/代用の記録.csv ほか）。代用したデータで出せた予想タイプ・新しい予想タイプの候補も記録 | 実装済み（設定で切れる） | 自動（control.toml `[substitute] auto_files`・`auto_types`）・設定 → オプション機能 | core/autosub.py・loaders/__init__.py・ptypes/runner.py | 自動テストのみ（test_autosub） |
 | どんな書き方の日付フォルダも読む（全角・和暦・12月12日など） | 実装済み | 自動 | core/datefmt.py | 自動テストのみ |
