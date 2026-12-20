@@ -18,7 +18,7 @@
 | TD-12 | KI-03（setup.sh が毎回 pip を上げる）・KI-06（health_check がフォルダを作る）・KI-15（main.bat で開いた画面を start_all/stop_all が見つけない）が直ったら、USER_MANUAL 3章・TROUBLESHOOTING・SPECIFICATION 9章・ARCHITECTURE 2章・BACKUP_RESTORE 2章の注意書きと TEST_REPORT の R-27・R-28 を直す | KI-03・KI-06・KI-15 | 修正する人 | 済（2026-12-13・PR #67。USER_MANUAL 3章・TROUBLESHOOTING・SPECIFICATION 9章・ARCHITECTURE 2章・BACKUP_RESTORE 2章・TEST_REPORT 9章 U-03・U-04） |
 | TD-13 | KI-18（別スレッドから tkinter を呼ぶ）が直ったら、TEST_REPORT の T-04 を流し直した結果と FILE_REFERENCE の gui/app.py の注意書きを直す | KI-18 | 修正する人 | 済（2026-12-13・PR #67。TEST_REPORT 9章 U-08・FILE_REFERENCE） |
 | TD-14 | KI-04・KI-05・KI-07・KI-13・KI-16・KI-17（依存・説明の食い違い、SQLite の古い日）が直ったら、DEPENDENCIES（odfpy・Pillow）・FILE_REFERENCE（errorcodes.py）・CONFIGURATION・DATABASE・BACKUP_RESTORE・TEST_REPORT の C-01 を直す | KI-04・05・07・13・16・17 | 修正する人 | 一部済（2026-12-13・PR #67。KI-04・05・07・16 を直し、DEPENDENCIES・FILE_REFERENCE・CONFIGURATION・DATABASE・BACKUP_RESTORE を直した。KI-17 は元の画像が要るのでユーザーの判断待ち） |
-| TD-15 | KI-09（版を上げていない）・KI-10（古い zip）を片づけたら、VERSION・CHANGELOG（未リリースを版の節へ）・RELEASE_NOTES・RELEASE_CHECKLIST を直す | KI-09・KI-10 | 開発・ユーザー | 未 |
+| TD-15 | KI-09（版を上げていない）・KI-10（古い zip）を片づけたら、VERSION・CHANGELOG（未リリースを版の節へ）・RELEASE_NOTES・RELEASE_CHECKLIST を直す | KI-09・KI-10 | 開発・ユーザー | 一部済み（2026-12-20・PR #88: KI-09 の分＝VERSION・CHANGELOG・RELEASE_NOTES を 0.2.0 にした。KI-10 の古い zip はユーザーの判断待ち） |
 | TD-16 | KI-08（Windows 実機の検証）をしたら、TEST_REPORT 4章の BLOCKED（R-37 の T_N_E を含む）を結果に置き換える | KI-08 | ユーザー（実機が要る） | 未 |
 | TD-17 | KI-17: 資料「提供スペース画像の仕様」の見本の画像（利用者が渡した元の画像）を docs/ に置くか、リンクを外すか決める | KI-17 | ユーザー | 未 |
 | TD-18 | PR #67 の修正（画面は1つだけ・stop_all で閉じる・setup.bat）を Windows 実機で確かめる | KI-08・KI-15 | ユーザー（実機が要る） | 未 |

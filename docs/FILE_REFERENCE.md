@@ -35,7 +35,7 @@
 | `monitor.bat` | Windows 3アプリの見守りモニターを開く（`--demo` でデモ） | pythonw -m stoppred appmonitor（無ければ python）。開けない原因を表示。2つ目は開かない | stoppred.appwatch・gui/monitor_window.py | UTF-8・CRLF | 実装済み |
 | `main.command` | macOS ダブルクリック用 | main.sh を呼ぶ | main.sh | LF | 実装済み |
 | `main.sh` | macOS/Linux メイン画面を開く | tkinter を確かめて python -m stoppred gui | stoppred.gui | LF | 実装済み |
-| `pyproject.toml` | パッケージ定義 | 名前 stoppred・version 0.1.0・Python>=3.11・依存（pandas<4・openpyxl・Pillow・xlrd）・任意 [dev] pytest・[dnd] tkinterdnd2 | setup.bat の pip install -e .[dev] | 依存の上限（pandas<4）は .xls を読む xlrd のため | 実装済み |
+| `pyproject.toml` | パッケージ定義 | 名前 stoppred・version 0.2.0・Python>=3.11・依存（pandas<4・openpyxl・Pillow・xlrd）・任意 [dev] pytest・[dnd] tkinterdnd2 | setup.bat の pip install -e .[dev] | 依存の上限（pandas<4）は .xls を読む xlrd のため | 実装済み |
 | `setup.bat` | Windows 初回セットアップ | Python3.11+ 探索（無ければ winget）→ .venv → 足りない時だけ pip → tkinterdnd2（任意）→ python -m stoppred setup | stoppred.tools.launcher deps・stoppred.tools.setup_env | UTF-8・CRLF、1行目 ASCII のまま | 実装済み |
 | `setup.command` | macOS ダブルクリック用 | setup.sh を呼ぶ | setup.sh | LF | 実装済み |
 | `setup.sh` | macOS/Linux 初回セットアップ | Python探索（tkinter のある物を先に）→.venv→足りないときだけ pip install -e .[dev]（pip も上げない）→ setup | setup_env.py・launcher.py（deps） | LF。setup.bat とふるまいをそろえた（2026-12-13、KI-03） | 実装済み |
@@ -353,7 +353,7 @@
 | パス | 役割 |
 |---|---|
 | `docs/README.md` | 管理資料の入口・概要・資料の一覧 |
-| `docs/VERSION` | 現在のバージョン（0.1.0） |
+| `docs/VERSION` | 現在のバージョン（0.2.0） |
 | `docs/CHANGELOG.md` | 変更履歴 |
 | `docs/RELEASE_NOTES.md` | リリース情報 |
 | `docs/PROJECT_STATUS.md` | 開発・稼働状況 |

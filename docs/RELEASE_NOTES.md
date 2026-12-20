@@ -10,6 +10,15 @@
 | `nakayoshikun_latest_20261212.zip` | 2026-12-12（ファイルの更新時刻 15:51 UTC） | 286 ファイル。PR #40〜#48 を統合した PR #49 のころの main | main `4969cd2` と比べると 47 ファイルが違い、PR #52 以降のファイル（store.py・errorcodes.py など）が無い。古い版 |
 | `nakayoshikun_latest_20261213.zip` | 2026-12-13（同 08:18 UTC） | 311 ファイル | **全 311 ファイルが main `4969cd2` と同じ中身**（md5 で照合）。今の main `91c86e6`（PR #66 まで）より古く、日付フォルダの取り込み・実行中ログ・T_N_E は入っていない |
 
+## 0.2.0（2026-12-20）
+
+- 配布物: `nakayoshikun_latest_20261220_1835.zip`（プロジェクトの共有フォルダ release/）。対応するコミット: PR #88 のブランチ `claude/project-thread-d8tt0g` の先頭（main `dfc19ba` に PR #87 と #88 を足したもの。main にマージすると同じ中身になる）。`git archive` で作ったので、中身は Git で追跡しているファイルだけ（data/・out/・logs/ の中身・.venv/・`*.local.toml` は入らない）。
+- 版の判定: 副（機能と設定の項目を足した。predict.json の schema_version 1.0・rule_version v4・SQLite の表は 0.1.0 と同じ）。変更の一覧は [CHANGELOG.md](CHANGELOG.md) の「0.2.0」。
+- 主に入ったもの: 抽出ロイド君の日付フォルダの取り込み・実行中ログ・T_N_E での受け渡し（#62〜#66・#69）・既知の問題の修正（#67）・erume の9列画像（#68）・縦スクロールバー（#71）・4本値の代用と自動の代用（#72・#76）・3アプリの見守りモニターと一緒に起動（#77・#79）・予想する日（#78）・メイン画面の一括ボックス「予想を出す」「結果を出す」・erume の配信設定を仲良し君から変える（#87）・取得一覧 12/15〜12/17 版との突き合わせ。
+- 検証: [TEST_REPORT.md](TEST_REPORT.md) の TEST-REL-0.2.0（Linux の作業環境の全テストと zip の中身）。**Windows の実機では検証していない**（[RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) 3章は NOT TESTED。KI-08）。
+- 前の版から設定が増えた（古い `*.local.toml`・gui.local.toml はそのまま使える。足りない項目は既定で動く。[MIGRATIONS.md](MIGRATIONS.md)）。上書きで更新したら `setup.bat` をもう一度流す（足りないものだけ入れる）。
+- 0.1.0 の後に版を上げずに配った zip（`nakayoshikun_latest_20261213_2100.zip`〜`nakayoshikun_latest_20261216_1624.zip`）は「0.1.0＋未リリースの途中まで」で、どれも 0.2.0 より古い。消してはいない（KI-10・TD-23）。
+
 ## 0.1.0（初期管理ベースライン、2026-12-13）
 
 - 対応するコミット: main `4969cd2`（PR #61 まで）。対応する配布物: `nakayoshikun_latest_20261213.zip`。
@@ -29,4 +38,4 @@
 - PR #64・#66: T_N_E フォルダでの受け渡し（取りに行く・提供画像と予想タイプ別の結果を置く・セット）。#63 の中身も #66 に入った
 - PR #65: この docs/ の管理資料（プログラムは変えていない）
 
-詳しくは [CHANGELOG.md](CHANGELOG.md) の「未リリース」。版の番号（0.2.0 など）と配布の日は未定。配布物を作るときは、前の版から設定（`[folders]`・`[tne]`・`live_button`）が増えたことを使う人に知らせる（古い `*.local.toml` はそのまま使える）。リリースするときは [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) を通し、ここに1節足す。
+（2026-12-20 追記: ここに書いたものは、ほかの変更と一緒に 0.2.0 で配布した。上の「0.2.0」の節。）詳しくは [CHANGELOG.md](CHANGELOG.md) の「0.2.0」。配布物を作るときは、前の版から設定（`[folders]`・`[tne]`・`live_button`）が増えたことを使う人に知らせる（古い `*.local.toml` はそのまま使える）。リリースするときは [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) を通し、ここに1節足す。
