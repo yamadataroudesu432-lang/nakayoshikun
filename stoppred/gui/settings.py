@@ -113,9 +113,21 @@ class SettingsWindow:
             f, text="集めても足りないデータがあれば、抽出ロイド君に自動で取らせてから集め直す",
             variable=self.auto_var)
         self.auto_chk.grid(row=2, column=0, columnspan=4, sticky="w", pady=(6, 0))
-        ttk.Label(f, text="抽出ロイド君のフォルダで「python cli.py run --mode <モード>」を流します。"
-                          "予想用は朝 8:30 まで（それより後に取ると答えが混ざるため）。",
-                  foreground="#6B6B6B", wraplength=780).grid(row=3, column=0, columnspan=4, sticky="w", padx=(22, 0))
+        sub = ttk.Frame(f)
+        sub.grid(row=3, column=0, columnspan=4, sticky="w")
+        ttk.Label(sub, text="抽出ロイド君のフォルダで「python cli.py run --mode <モード>」を流します。"
+                            "予想用は朝 8:30 まで（それより後に取ると答えが混ざるため）。",
+                  foreground="#6B6B6B", wraplength=780).pack(anchor="w", padx=(22, 0))
+        # 足りないデータだけを取らせる（stoppred/gapfill.py・collect.toml の [gapfill]）
+        self.gap_var = tk.BooleanVar(value=True)
+        self.gap_chk = ttk.Checkbutton(
+            sub, text="取らせるときは、足りないデータだけにする（一括を丸ごと取り直さない）",
+            variable=self.gap_var)
+        self.gap_chk.pack(anchor="w", pady=(6, 0))
+        ttk.Label(sub, text="足りない入力ごとに、一括のうちその取得だけ（例: JAX だけ・Japannext だけ）を流します。"
+                            "抽出ロイド君が取得中なら終わるのを待ってから集め直し、同じものを2回取りません。"
+                            "上のチェックが外れているときは取りに行かず、何が足りないか・何を取ればよいかだけを記録します。",
+                  foreground="#6B6B6B", wraplength=780).pack(anchor="w", padx=(22, 0))
         self.folders_var = tk.BooleanVar(value=True)
         self.daycheck_var = tk.BooleanVar(value=True)
         self.folders_chk = ttk.Checkbutton(
@@ -1270,6 +1282,7 @@ class SettingsWindow:
         st = X.load_settings(self.root_dir)
         self.use_var.set(st.use_extractor)
         self.auto_var.set(st.auto_extract)
+        self.gap_var.set(st.gapfill)
         try:
             from stoppred.collect import load_collect_config
             from stoppred.core.dayfolders import folders_config
@@ -1287,7 +1300,7 @@ class SettingsWindow:
         self._sync()
 
     def _sync(self) -> None:
-        for w in (self.auto_chk, self.folders_chk):
+        for w in (self.auto_chk, self.gap_chk, self.folders_chk):  # gap_chk は auto_chk と一緒に使う
             w.state(["!disabled"] if self.use_var.get() else ["disabled"])
 
     def _save_extractor(self) -> bool:
@@ -1298,6 +1311,7 @@ class SettingsWindow:
                                        parent=self.win):
                 return False
         p = X.save_settings(self.root_dir, use_extractor=self.use_var.get(), auto_extract=self.auto_var.get(),
+                            gapfill=self.gap_var.get(),
                             extractor_out=out if out is not None else None,
                             folders={"enabled": bool(self.folders_var.get()), "daycheck": bool(self.daycheck_var.get())})
         if out is not None:

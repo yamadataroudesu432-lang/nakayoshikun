@@ -61,6 +61,51 @@ distribution = "batch_stop"
 pts_night = "batch_stop_pre"
 pts_day = "batch_stop_pre"
 
+[gapfill]
+# 予想・答え合わせに足りないデータだけを抽出ロイド君に取らせる（stoppred/gapfill.py。2026-12-20）。
+# 集めても必須の入力が足りないとき、足りない入力ごとに下の表で「どの一括の、どの取得か」を引き、
+# 一括のうちその取得だけを流させる（抽出ロイド君の一括の「選んだ取得だけ」= batch_include）。
+# 取得ごとの項目は抽出ロイド君の一括の決まり（batch_items）でしぼられ、jpxquote は「続きから」で取り終わった銘柄を飛ばす。
+# 取りに行くのは [auto_extract].enabled が true のとき（時間の決まりも [auto_extract] と同じ）。
+# [auto_extract] が切のとき・抽出ロイド君の本体が見つからないときは取りに行かず、何を取ればよいかだけを
+# data/raw/<予想日>/.gapfill.json と collect の表示に残す。
+# 表に無い入力・取得記録だけが無いときは [auto_extract.modes] の一括を丸ごと流す（これまでどおり）。
+# ふだんはメイン画面の「設定」→「抽出ロイド君」か python -m stoppred extractor gap-on / gap-off で切り替える
+# （config/collect.local.toml）。既定は入（自動抽出が切なら取りに行かないので、既定のふるまいは前と同じ）。
+enabled = true
+# 抽出ロイド君の画面がいま取得中なら、終わるのを待ってから集め直す（同じものを2回取らせない。10 秒に1回だけ見る）
+wait_running = true
+wait_max_min = 30
+
+[gapfill.parts]
+# 論理名（config/sources.toml）→ "<一括のモード>:<その中の取得>"（抽出ロイド君の core/settings.py の batch_modes）
+quote_today = "batch_stop:jpxquote"
+labels_daily = "batch_stop_pre:jpx"
+limit_master = "batch_stop_pre:jax"
+limit_master_night = "batch_stop_pre:jax"
+short_sale_jax_night = "batch_stop_pre:jax"
+short_sale_jax_day = "batch_stop_pre:jax"
+short_sale_jpx = "batch_stop_pre:jpx"
+limit_hits = "batch_stop_pre:jpx"
+halt = "batch_stop_pre:jpx"
+alert = "batch_stop_pre:jpx"
+pts_night = "batch_stop_pre:jpts"
+pts_day = "batch_stop_pre:jpts"
+disclosure_tdnet = "batch_stop_pre:tdnet"
+sector_index = "batch_stop:jindex"
+margin_balance = "batch_stop:jpx"
+buyback = "batch_stop:jpx"
+distribution = "batch_stop:jpx"
+listing = "batch_stop:jpx"
+market_change = "batch_stop:jpx"
+delisting = "batch_stop:jpx"
+ex_rights = "batch_stop:jpx"
+lending_restriction = "batch_stop:jax"
+
+[gapfill.judge_parts]
+# 答え合わせ（--for judge）のときだけ上を上書きする（当日の大引け後に取るもの）
+labels_daily = "batch_stop:jpx"
+
 [folders]
 # 「予想用のデータを取り込む」で、取得記録（output/manifest）に加えて、抽出ロイド君のフォルダの中の
 # 日付の名前のフォルダ（と日付名の zip）からも読む（stoppred/core/dayfolders.py）。

@@ -935,7 +935,7 @@ r_min = <span class="c-n">0.5</span></pre></div>
 
 <article class="page" id="cli-extractor" data-tab="ref" data-title="extractor" hidden>
 <h1>extractor</h1>
-<div class="sig"><span class="badge">CLI</span>python -m stoppred extractor show|find|inspect|on|off|auto-on|auto-off|set [--path DIR] [--deep] [--save] [--json]</div>
+<div class="sig"><span class="badge">CLI</span>python -m stoppred extractor show|find|inspect|on|off|auto-on|auto-off|gap-on|gap-off|set [--path DIR] [--deep] [--save] [--json]</div>
 <p class="lead">抽出ロイド君とのつながりを設定します。メイン画面のメニュー「設定」→「抽出ロイド君…」と同じことができ、保存先は <code>config/collect.local.toml</code>（この PC だけの設定）です。抽出ロイド君のフォルダには書き込みません。</p>
 <h2 id="ex-args">動作</h2>
 <div class="tw"><table><thead><tr><th>動作</th><th>説明</th></tr></thead><tbody>
@@ -944,6 +944,7 @@ r_min = <span class="c-n">0.5</span></pre></div>
   <tr><td class="k">inspect [--path DIR] [--json]</td><td>取得記録・モードごとの最新の取得・データのフォルダ・直近3日に予想の入力がそろっているかを出す。</td></tr>
   <tr><td class="k">on / off</td><td>抽出ロイド君のデータを使う／使わない。off のとき collect は何もしない（終了コード0）。</td></tr>
   <tr><td class="k">auto-on / auto-off</td><td>集めても必須が足りないとき、抽出ロイド君のフォルダで <code>python cli.py run --mode &lt;モード&gt;</code> を流して集め直す。予想用は予想日の 8:30 まで、答え合わせ用は当日 15:30 以降だけ。細かい設定は <code>config/collect.toml</code> の <code>[auto_extract]</code>。1回だけなら <code>collect --auto-extract</code>。</td></tr>
+  <tr><td class="k">gap-on / gap-off</td><td>自動抽出で取りに行くとき、足りない入力ごとに一括のうちその取得だけを流す（既定は入）。抽出ロイド君が取得中なら終わるのを待つ。自動抽出が切のときは取りに行かず、何を取ればよいかだけを表示と <code>data/raw/&lt;予想日&gt;/.gapfill.json</code> に残す。設定は <code>config/collect.toml</code> の <code>[gapfill]</code>。</td></tr>
   <tr><td class="k">set --path DIR</td><td>output の場所を保存（抽出ロイド君のフォルダを渡しても output を使う）。</td></tr>
 </tbody></table></div>
 </article>

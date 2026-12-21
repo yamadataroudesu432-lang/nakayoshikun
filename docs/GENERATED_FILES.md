@@ -102,6 +102,7 @@
 | `data/raw/<予想日>/<名前>__<zip名>.<拡張子>` | zip を展開したとき、同じ名前で中身が違うファイルがあったとき | 展開したファイル（どちらも消さない） | — | コ |
 | `data/raw/<予想日>/_READY` | collect の最後 | 空（そろった合図） | — | 実 |
 | `data/raw/<予想日>/collect.json`・`collect_judge.json` | collect（judge は `--for judge`） | 何をどこから写したか、limit_master の固定 pins | — | 実 |
+| `data/raw/<予想日>/.gapfill.json` | collect（足りない入力があったとき。[gapfill] が入のとき） | 足りない入力・取りに行かせた一括と取得・終了コード・秒数、取りに行かなかったときはその理由（note）。毎回上書き | [gapfill] enabled | 実 |
 | `data/raw/.zips.json`・`data/raw/<予想日>/.zips.json` | zip を展開したとき | 展開済みの zip（同じ zip を二度展開しない） | — | 実 |
 | `data/raw/<予想日>/.autosub.json` | 中身から代用を探したとき | 見たファイルの結果（同じファイルを二度読まない） | `[substitute] auto_files` | 実 |
 | `data/store/nakayoshi.sqlite`（と `-wal`・`-shm`） | 予想が入力を読み終えたとき、`store import`、予想タイプ | 入力ファイルの圧縮コピー（files）・読み取った表（t_<表>）・予想タイプ（ptype_*）・日足（bars）。表は [DATABASE.md](DATABASE.md) | config/store.toml `[store] enabled`・store.local.toml。cleanup `store_keep_days` | 実 |
