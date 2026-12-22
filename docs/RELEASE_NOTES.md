@@ -10,6 +10,15 @@
 | `nakayoshikun_latest_20261212.zip` | 2026-12-12（ファイルの更新時刻 15:51 UTC） | 286 ファイル。PR #40〜#48 を統合した PR #49 のころの main | main `4969cd2` と比べると 47 ファイルが違い、PR #52 以降のファイル（store.py・errorcodes.py など）が無い。古い版 |
 | `nakayoshikun_latest_20261213.zip` | 2026-12-13（同 08:18 UTC） | 311 ファイル | **全 311 ファイルが main `4969cd2` と同じ中身**（md5 で照合）。今の main `91c86e6`（PR #66 まで）より古く、日付フォルダの取り込み・実行中ログ・T_N_E は入っていない |
 
+## 0.3.0（2026-12-22）
+
+- 配布物: `nakayoshikun_latest_20261222_1640.zip`（プロジェクトの共有フォルダ release/）。対応するコミット: 版を上げた PR のブランチの先頭（main `e6a6b99`（PR #89・#90 まで）にその PR を足したもの。main にマージすると同じ中身になる）。`git archive` で作ったので、中身は Git で追跡しているファイルだけ（data/・out/・logs/ の中身・.venv/・`*.local.toml` は入らない）。
+- 版の判定: 副（機能と設定の項目を足した。predict.json の schema_version 1.0・rule_version v4・SQLite の表は 0.2.0 と同じ）。変更の一覧は [CHANGELOG.md](CHANGELOG.md) の「0.3.0」。
+- 主に入ったもの: 予想に足りないデータだけを抽出ロイド君に取らせる（#89、[gapfill]）・ストップ高・安の予想の検証結果の資料（#90、プログラムは変えていない）。実際に取りに行くのは「設定 → 抽出ロイド君」の「集めても足りないデータがあれば、抽出ロイド君に自動で取らせてから集め直す」（[auto_extract].enabled、既定は切）を入にしたときだけ。切のままなら何を取ればよいかの警告と data/raw/<日>/.gapfill.json だけ。
+- 検証: [TEST_REPORT.md](TEST_REPORT.md) の TEST-REL-0.3.0（Linux の作業環境の全テストと zip の中身）。**Windows の実機では検証していない**（KI-08）。
+- 前の版から設定が増えた（collect.toml の [gapfill]。古い `*.local.toml` はそのまま使える。足りない項目は既定で動く）。上書きで更新したら `setup.bat` をもう一度流す（足りないものだけ入れる）。
+- 2026-12-21 の `nakayoshikun_latest_20261221_1848.zip` は版を上げずに配った「0.2.0＋未リリース」で、プログラムは 0.3.0 と同じ。
+
 ## 0.2.0（2026-12-20）
 
 - 配布物: `nakayoshikun_latest_20261220_1835.zip`（プロジェクトの共有フォルダ release/）。対応するコミット: PR #88 のブランチ `claude/project-thread-d8tt0g` の先頭（main `dfc19ba` に PR #87 と #88 を足したもの。main にマージすると同じ中身になる）。`git archive` で作ったので、中身は Git で追跡しているファイルだけ（data/・out/・logs/ の中身・.venv/・`*.local.toml` は入らない）。
