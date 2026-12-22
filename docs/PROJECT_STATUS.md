@@ -16,7 +16,7 @@
 | CI | main `4969cd2` で Python 3.11・3.13 とも success（GitHub Actions、Linux）。main `91c86e6` を取り込んだ PR #65（`47010a9`）でも両方 success |
 | 開いている PR | #65（この資料）だけ（2026-12-13 20 時台） |
 | 作業中（別の作業） | 見つけた問題（[KNOWN_ISSUES.md](KNOWN_ISSUES.md)）の修正を別の作業で進める（2026-12-13 に決まった）。直ったら [TODO.md](TODO.md) TD-10〜TD-16 のとおり資料を直す |
-| 配布物 | 2026-12-22 追記: 最新は `nakayoshikun_latest_20261222_1640.zip`（版 0.3.0、main `73065a9`＋版を上げた PR。[RELEASE_NOTES.md](RELEASE_NOTES.md)）。この表のほかの行は 2026-12-13 の調べのまま |
+| 配布物 | 2026-12-22 追記: 最新は `nakayoshikun_latest_20261222_1640.zip`（版 0.3.0、main `e6a6b99`＋版を上げた PR。[RELEASE_NOTES.md](RELEASE_NOTES.md)）。この表のほかの行は 2026-12-13 の調べのまま |
 | コードの量 | stoppred/・plugins/ の Python 約 29,000 行（gui/app.py が 3,042 行で最大）、テスト 48 ファイル（test_*.py。ほかに共通部品3本と tests/fixtures/ のデータ73本） |
 | 作った人 | コミットの作者は Claude 116・rxo-1-2-3 52・yamadataroudesu432-lang 2（`git log`、main `91c86e6` まで） |
 
