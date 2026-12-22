@@ -557,7 +557,7 @@ def run_extraction(out_dir: Path, modes: list[str], *, cfg: dict[str, Any], root
     ae = cfg.get("auto_extract") or {}
     app = extractor_app_dir(out_dir, cfg, root)
     tmpl = list(ae.get("command") or ["{python}", "cli.py", "run", "--mode", "{mode}"])
-    timeout = float(ae.get("timeout_min", 90)) * 60
+    timeout = float(ae.get("timeout_min", 240)) * 60
     run = runner or subprocess.run
     py = extractor_python(app)
     done: list[ExtractRun] = []

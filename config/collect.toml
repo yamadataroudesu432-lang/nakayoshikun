@@ -45,7 +45,8 @@ command = ["{python}", "cli.py", "run", "--mode", "{mode}"]
 # 抽出ロイド君の本体のフォルダ（cli.py がある所）。空なら output の1つ上
 app_dir = ""
 # 1モードの打ち切り（分）
-timeout_min = 90
+# 大引け後の一括（batch_stop）は株価を全銘柄（約3,700）取るので、目安で約130分かかる。途中で切ると取得記録が残らないので余裕を持たせる
+timeout_min = 240
 # 足りない入力が下の表に無いときに流すモード
 predict_mode = "batch_stop_pre"
 judge_mode = "batch_stop"
