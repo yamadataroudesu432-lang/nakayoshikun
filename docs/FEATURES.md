@@ -57,7 +57,7 @@
 | _READY なしで「書き終わったら読む」 | 実装済み | 自動（sources.toml `settle_sec`） | core/ready.py | 自動テストのみ |
 | zip のまま置いて読む（入れ子3段・日本語名） | 実装済み | 自動 | core/unzip.py | 自動テストのみ |
 | メイン画面の左下にファイルをドラッグ＆ドロップ | 実装済み（tkinterdnd2 が無ければクリックで選ぶ） | 画面左下 | gui/dropzone.py・core/intake.py | 自動テストのみ |
-| 入力ファイルの検査（check-layout） | 実装済み | `check-layout`・保守「入力の検査」 | core/check_layout.py | R-19 |
+| 入力ファイルの検査（check-layout。JPX株価_<コード>.json は日付ごとの表にまとめて調べる） | 実装済み | `check-layout`・保守「入力の検査」 | core/check_layout.py | R-19・TEST-EXTRACT-RUN |
 | 悪いファイルの診断と、別の AI に貼る修復プロンプト | 実装済み | `diagnose`・予想が止まったとき自動 | core/diagnose.py | R-18 |
 | 取得できなかった URL の一括解析・一括抽出 | 実装済み | `urls`・オプションボタン | urls.py | NOT TESTED |
 | 読み込んだデータを SQLite にしまう・戻す | 実装済み | 予想のたびに自動・`store import/stats/restore` | core/store.py | R-14（stats） |

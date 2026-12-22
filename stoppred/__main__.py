@@ -735,32 +735,50 @@ def cmd_calendar_html(args) -> int:
 
 def _extract_run(args) -> int:
     """抽出ロイド君の抽出ボタン: モードを1つ流し、終わったら集める（collect）。"""
-    from datetime import datetime
-
+    from stoppred import extract_plan as P
     from stoppred import extractor as X
     from stoppred.collect import extractor_out_dir, load_collect_config, run_collect
     from stoppred.control import load_control
-    from stoppred.core.calendar import to_date
+    from stoppred.core.calendar import Calendar, to_date
     root = _root(args)
     cfg = load_collect_config(root)
     ctl = load_control(root)["extract"]
-    now = datetime.now()
+    now = _now()
     evening = (now.hour, now.minute) >= (15, 30)
     ae = cfg.get("auto_extract") or {}
     mode = args.mode or str(ctl.get("mode") or "") or \
         str(ae.get("judge_mode" if evening else "predict_mode", "batch_stop" if evening else "batch_stop_pre"))
     out_dir = extractor_out_dir(cfg, root)
+    collect = not args.no_collect and ctl.get("collect_after", True)
+    if collect:
+        # 集める日は抽出の前に決めて知らせる（10分以上かかるので、日の選びまちがいに先に気づけるように）
+        t = to_date(args.date) if args.date else _target_day(root)
+        plan = P.plan_days(t, mode, now, Calendar.load(root / "config" / "holidays.csv"), cfg)
+        for line in plan.notes:
+            print(line, flush=True)
     runs = X.run_extraction(out_dir, [mode], cfg=cfg, root=root, progress=print)
     if not runs or runs[0].exit_code != 0:
         return 1
-    if args.no_collect or not ctl.get("collect_after", True):
+    if not collect:
         return 0
-    t = to_date(args.date) if args.date else _target_day(root)
-    res = run_collect(t, purpose="predict", root=root, auto_extract=False)
-    print(f"集めた: {t}（終了コード {res.exit_code}）")
-    for w in res.warnings:
-        print(f"⚠ {w}")
-    return res.exit_code
+    worst = 0
+    for day, purpose in plan.targets:
+        res = run_collect(day, purpose=purpose, root=root, auto_extract=False)
+        if purpose == "predict":
+            code, lines = P.judge_result(res, day, mode, _now(), cfg, root)
+        else:
+            code, lines = res.exit_code, [f"⚠ {w}" for w in res.warnings]
+        print(f"集めた: {day}{'（答え合わせ用）' if purpose == 'judge' else ''}（終了コード {code}）")
+        for line in lines:
+            print(line)
+        # 1（足りない）は 4（一部だけ）より重い
+        worst = 1 if 1 in (worst, code) else max(worst, code)
+    return worst
+
+
+def _now():
+    from datetime import datetime
+    return datetime.now()
 
 
 def cmd_stop(args) -> int:
