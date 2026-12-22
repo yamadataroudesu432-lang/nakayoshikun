@@ -163,3 +163,13 @@ def test_check_layout_empty_quote_json_is_bad(tmp_path):
     (tmp_path / "JPX株価_1301.json").write_text('{"section1": {"data": null}}', encoding="utf-8")
     ok, lines = check_layout(tmp_path, "2026-12-10")
     assert not ok and any(line.startswith("✗ quote_today") for line in lines)
+
+
+def test_timeout_is_longer_than_full_batch(tmp_path):
+    """大引け後の一括は全銘柄で約130分。前の90分では途中で打ち切られ、取得記録が残らない。"""
+    seen = {}
+
+    def runner(_cmd, cwd, timeout):
+        seen["min"] = timeout / 60
+    X.run_extraction(tmp_path / "output", ["batch_stop"], cfg=CFG, runner=runner)
+    assert seen["min"] >= 180

@@ -150,7 +150,7 @@ def run_parts(out_dir: Path, parts: list[Part], *, cfg: dict[str, Any], root: Pa
 
     ae = cfg.get("auto_extract") or {}
     app = X.extractor_app_dir(out_dir, cfg, root)
-    timeout = float(ae.get("timeout_min", 90)) * 60
+    timeout = float(ae.get("timeout_min", 240)) * 60
     run = runner or subprocess.run
     py = X.extractor_python(app)
     done: list = []
