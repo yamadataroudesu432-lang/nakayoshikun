@@ -10,7 +10,7 @@ from pathlib import Path
 
 from stoppred.contracts import StopPredError, SummaryBookError
 from stoppred.core.calendar import Calendar
-from stoppred.core.discover import discover
+from stoppred.core.discover import _match, discover
 from stoppred.core.layout import LayoutHistory, apply_layout, load_layout
 from stoppred.loaders import LOAD_ORDER, SUB_SOURCES, LoadContext, load_toml
 
@@ -43,6 +43,9 @@ def check_layout(raw_dir: str | Path, target_date: str, *, root: str | Path = RO
         if src.multi:          # 分割ファイルは1本ずつでは行数の下限を見ない
             from dataclasses import replace
             spec = replace(spec, min_rows=0)
+        if logical == "quote_today":
+            files, n_bad = _check_quote_json(files, spec, src, ctx, lines)
+            ok &= not n_bad
         for fi in files:
             try:
                 res = apply_layout(ctx.read_raw(fi, logical), spec, logical=logical, file=fi.name,
@@ -64,5 +67,37 @@ def check_layout(raw_dir: str | Path, target_date: str, *, root: str | Path = RO
                 ok &= not src.required
                 lines.append(f"{'✗' if src.required else '⚠'} {logical}: {fi.name} 読み込み失敗 {e!r}")
     for f in inv.unmatched:
+        other = next((k for k, s in inv.sources.items() if inv.get(k) and any(_match(f.name, p) for p in s.patterns)), None)
+        if other:
+            lines.append(f"・{other}: {f.name} は使わない（同じ入力の {inv.get(other)[0].name} などを先に使うため）")
+            continue
         lines.append(f"・どの論理名にも当たらない: {f.name}（必要なら config/sources.toml に追加）")
     return ok, lines
+
+
+def _check_quote_json(files, spec, src, ctx, lines: list[str]):
+    """JPX株価_<コード>.json は1銘柄1ファイルで見出し行が無い。予想のときと同じく日付ごとの表にまとめて調べる。
+    (残りのファイル, だめだった数) を返す。"""
+    from stoppred.loaders.jpx_json import frames_by_date, is_quote_json
+    js = [fi for fi in files if is_quote_json(fi.path)]
+    if not js:
+        return files, 0
+    bad = 0
+    mark = "✗" if src.required else "⚠"
+    frames = frames_by_date([fi.path for fi in js])
+    if not frames:
+        bad += 1
+        lines.append(f"{mark} quote_today: JPX株価_*.json {len(js)} 本のどれにも株価が入っていない")
+    low = load_layout(src.layout, ctx.layout_dir).min_rows
+    for name, raw in frames:
+        try:
+            res = apply_layout(raw, spec, logical="quote_today", file=name, target_date=ctx.trade_date)
+        except StopPredError as e:
+            bad += 1
+            lines.append(f"{mark} quote_today: {e}")
+            continue
+        lines.append(f"✓ quote_today: {name} {len(res.df)}行 列={res.mapping}")
+        lines.extend(f"  ⚠ {w}" for w in res.warnings)
+        if len(res.df) < low:
+            lines.append(f"  ⚠ 銘柄が少ない（{len(res.df)} 銘柄。予想のときの下限は {low:,}）。予想では別のデータで代用する")
+    return [fi for fi in files if not is_quote_json(fi.path)], bad

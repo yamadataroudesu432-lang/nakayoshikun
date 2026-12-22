@@ -73,7 +73,7 @@ mode = "auto"
 switch_at = "15:30"   # 大引け
 
 [extract]
-# 抽出ロイド君の抽出ボタンで流すモード（空なら時刻で決める: 15:30〜翌 8:30 は predict_mode、それ以外は judge_mode。
+# 抽出ロイド君の抽出ボタンで流すモード（空なら時刻で決める: 15:30 より後は judge_mode、前は predict_mode。
 # どちらも config/collect.toml の [auto_extract]）
 mode = ""
 # 抽出が終わったら「① 予想用のデータを取り込む」を流す
