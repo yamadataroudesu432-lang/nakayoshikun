@@ -424,6 +424,14 @@ def _write_csv(path: Path, cols: list[str], rows: Iterable[list[Any]]) -> int:
     return n
 
 
+def _text_cell(ws, v: str):
+    """「=」で始まる文字を Excel の式にしないで、文字のまま置くセル。"""
+    from openpyxl.cell import WriteOnlyCell
+    c = WriteOnlyCell(ws, value=v)
+    c.data_type = "s"
+    return c
+
+
 def _xlsx_sheets(wb, label: str, cols: list[str], rows: Iterable[list[Any]], used: set[str],
                  max_rows: int = XLSX_MAX_ROWS) -> int:
     from openpyxl.cell import WriteOnlyCell
@@ -446,7 +454,7 @@ def _xlsx_sheets(wb, label: str, cols: list[str], rows: Iterable[list[Any]], use
         if in_sheet >= max_rows:
             part += 1
             ws, in_sheet = new_sheet(part), 1
-        ws.append(r)
+        ws.append([_text_cell(ws, v) if isinstance(v, str) and v.startswith("=") else v for v in r])
         in_sheet += 1
         n += 1
     return n

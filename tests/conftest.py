@@ -29,8 +29,8 @@ def _no_real_tne(monkeypatch, tmp_path_factory):
 @pytest.fixture(scope="session", autouse=True)
 def _fixtures_are_settled():
     """git から取り出した直後でも、実データの見本を「書き終わってから時間がたった」形にする（core/ready.py）。"""
-    for p in (FIXTURES / "2026-12-07").iterdir():
-        if time.time() - p.stat().st_mtime < 600:
+    for p in FIXTURES.rglob("*"):               # backtest_days/ の日付フォルダも（2026-12-07 だけだと取り出した直後に落ちる）
+        if p.is_file() and time.time() - p.stat().st_mtime < 600:
             old = time.time() - 600
             os.utime(p, (old, old))
 

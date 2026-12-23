@@ -18,7 +18,7 @@
 - [ ] 手元で全テスト（Python 3.11・3.13）が通った（GitHub Actions は 2026-12-20 から止めてある。D-29）
 - [ ] 画面のテストも流した（tkinter と画面のある環境。Linux なら xvfb）
 
-## 3. Windows 実機（今までに記録が無い。KI-08）
+## 3. Windows 実機（前回の記録は TEST_REPORT 11章 G＝2026-12-22〜23。KI-08）
 
 - [ ] 新しいフォルダで `setup.bat`（Python が無い PC なら winget で入るか）
 - [ ] 2回目の `setup.bat` で「入れ直しはしません」と出る

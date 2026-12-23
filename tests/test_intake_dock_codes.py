@@ -124,11 +124,11 @@ def test_fit_geometry_keeps_windows_on_screen():
     except tk.TclError:
         pytest.skip("画面（DISPLAY）が無い")
     try:
-        from stoppred.gui.dock import fit_geometry
-        sw, sh = r.winfo_screenwidth(), r.winfo_screenheight()
+        from stoppred.gui.dock import fit_geometry, screen_box
+        sx, sy, sw, sh = screen_box(r)          # モニターが複数なら全部（左にあれば x はマイナス）
         assert fit_geometry(r, "800x400+100+100") == "800x400+100+100"
         w, h, x, y = map(int, re.match(r"(\d+)x(\d+)\+(-?\d+)\+(-?\d+)", fit_geometry(r, "800x400+99999+99999")).groups())
-        assert 0 <= x <= sw - 80 and 0 <= y <= sh - 60
+        assert sx <= x <= sx + sw - 80 and sy <= y <= sy + sh - 60
         assert fit_geometry(r, "こわれた") is None
         assert fit_geometry(r, "10x10+0+0").startswith("240x160")
     finally:

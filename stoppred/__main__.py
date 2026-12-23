@@ -451,9 +451,13 @@ def _report(res) -> None:
 
 
 def cmd_backtest(args) -> int:
+    from stoppred.core.calendar import to_date
     from stoppred.evaluate.backtest import run_backtest
     from stoppred.strategies.registry import load_strategy
     root = _root(args)
+    if to_date(args.start) > to_date(args.end):
+        print(f"✗ --from（{args.start}）が --to（{args.end}）より後になっている", file=sys.stderr)
+        return 1
     st = load_strategy(args.strategy, root)
     res = run_backtest(args.start, args.end, st, root=root, raw_root=args.raw)
     out = Path(args.out or root / "out") / "backtest"
@@ -677,6 +681,11 @@ def cmd_types(args) -> int:
         from stoppred.scout import lower_priority
         lower_priority()
     from stoppred.ptypes import runner as R
+    if args.action == "run" and args.only:
+        unknown = [x for x in args.only if x not in {t.id for t in P.load_catalog(root)["types"]}]
+        if unknown:
+            print(f"✗ 知らない予想タイプ: {'・'.join(unknown)}（python -m stoppred types list で一覧）", file=sys.stderr)
+            return 1
     if args.action == "stats":
         df = R.stats(root)
         if df.empty or not int(df["picks"].fillna(0).sum()):
@@ -767,6 +776,8 @@ def _extract_run(args) -> int:
             print(line, flush=True)
     runs = X.run_extraction(out_dir, [mode], cfg=cfg, root=root, progress=print)
     if not runs or runs[0].exit_code != 0:
+        if runs and runs[0].exit_code is None and not Path(runs[0].cwd).is_dir():
+            print(runs[0].line(), file=sys.stderr)          # フォルダが無いときは progress に出ない
         return 1
     if not collect:
         return 0
@@ -977,9 +988,65 @@ def _utf8_stdio() -> None:
                 pass
 
 
+_DATE_ARGS = (("date", "--date"), ("start", "--from"), ("end", "--to"))
+
+
+def _fix_dates(args) -> str:
+    """日付の引数を YYYY-MM-DD にそろえる（20261208 も受ける）。読めなければ直し方の文を返す。"""
+    from stoppred.core.calendar import to_date
+    for name, opt in _DATE_ARGS:
+        v = getattr(args, name, None)
+        if v is None:
+            continue
+        try:
+            setattr(args, name, to_date(str(v).strip()).isoformat())
+        except ValueError:
+            return f"日付（{opt}）が読めない: 「{v}」。2026-12-08 の形で、実在する日を書く"
+    return ""
+
+
+def _broken_toml(root: Path) -> list[str]:
+    """読めない設定ファイルの名前と場所（TOML の例外にはファイル名が入らないので、失敗したときだけ探す）。"""
+    import tomllib
+    out = []
+    for p in [*sorted((root / "config").glob("*.toml")), *sorted((root / "strategies").glob("*.toml"))]:
+        try:
+            with open(p, "rb") as f:
+                tomllib.load(f)
+        except (OSError, ValueError) as e:
+            out.append(f"{p}（{e}）")
+    return out
+
+
+def _explain(e: Exception, root: Path) -> str:
+    """想定外のエラーのうち、直し方が決まっているものの対処（無ければ空）。"""
+    import errno
+    import sqlite3
+    import tomllib
+    if isinstance(e, tomllib.TOMLDecodeError):
+        bad = _broken_toml(root)
+        return ("設定ファイルの書き方がまちがっている: " + "・".join(bad)
+                + "。直すか、*.local.toml なら別の名前にして外すと既定の設定で動く") if bad else ""
+    if isinstance(e, PermissionError):
+        return "そのファイル・フォルダを開く（書く）権限が無い。Excel などで開いたままなら閉じて、もう一度流す"
+    if isinstance(e, OSError) and e.errno == errno.ENOSPC:
+        return "ディスクの空きが無い。空きを作ってから、もう一度流す（合図の _DONE は置いていない）"
+    if isinstance(e, sqlite3.DatabaseError):
+        if "locked" in str(e):
+            return "ほかの処理がデータベースを使っている。少し待ってからもう一度流す"
+        if "not a database" in str(e) or "malformed" in str(e):
+            return ("データベース（data/store/nakayoshi.sqlite）が壊れている。ファイルを別の名前にすると、次の予想のときに作り直す"
+                    "（今ある data/raw の分は python -m stoppred store import で入れ直せる）")
+    return ""
+
+
 def main(argv: list[str] | None = None) -> int:
     _utf8_stdio()
     args = parser().parse_args(argv)
+    bad = _fix_dates(args)
+    if bad:
+        print(f"✗ {bad}", file=sys.stderr)
+        return EXIT_MISSING_INPUT
     try:
         return COMMANDS[args.cmd](args)
     except StopPredError as e:
@@ -987,6 +1054,12 @@ def main(argv: list[str] | None = None) -> int:
         return e.exit_code
     except Exception as e:  # noqa: BLE001  想定外も「必須ファイル欠落・破損」と同じく止める
         print(f"✗ 想定外のエラー: {type(e).__name__}: {e}", file=sys.stderr)
+        try:
+            todo = _explain(e, _root(args)) if hasattr(args, "root") else ""
+        except Exception:  # noqa: BLE001  対処の文を作れなくても、もとのエラーは出ている
+            todo = ""
+        if todo:
+            print(f"  対処: {todo}", file=sys.stderr)
         return EXIT_MISSING_INPUT
 
 

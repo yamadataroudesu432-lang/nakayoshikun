@@ -427,7 +427,9 @@ def run_types(target_date: date | str, *, root: str | Path, raw_dir: str | Path 
     res.raw_dir = raw
     if write:
         res.written = write_outputs(root, res, out_day, out_root)
-        res.written += _write_tne(root, res)
+        from stoppred.api import is_trial_out
+        if not is_trial_out(root, out_root):        # 出力先を変えた試しの分は T_N_E に置かない
+            res.written += _write_tne(root, res)
     return res
 
 

@@ -163,6 +163,14 @@ BUILDERS: dict[str, Callable] = {
 PERCENT_HEADERS = ("到達率見積り", "騰落率", "到達率（◎＋☆）", "方向的中率", "到達率見積り（平均）")
 
 
+def _no_formula(ws) -> None:
+    """外から来た文字（銘柄名・開示の表題など）が「=」で始まっても、Excel の式にしないで文字のまま置く。"""
+    for row in ws.iter_rows(min_row=2):
+        for cell in row:
+            if cell.data_type == "f":
+                cell.data_type = "s"
+
+
 def _format(ws, df: pd.DataFrame) -> None:
     for i, col in enumerate(df.columns, start=1):
         cell = ws.cell(row=1, column=i)
@@ -201,6 +209,7 @@ def write(ctx) -> list[Path]:
                 continue
             df = fn(ctx, p)
             df.to_excel(xw, sheet_name=name, index=False)
+            _no_formula(xw.sheets[name])
             _format(xw.sheets[name], df)
     tmp.replace(path)
     return [path]

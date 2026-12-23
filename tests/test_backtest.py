@@ -66,6 +66,19 @@ def test_backtest_one_day(tmp_path):
     assert all(p.exists() for p in paths)
 
 
+def test_backtest_skips_day_whose_compose_folder_is_missing(tmp_path, monkeypatch):
+    """組み合わせ表に載っている日のフォルダが手元に無くても、その日を飛ばして残りの日を続ける。"""
+    from synth import make_raw
+    import stoppred.evaluate.backtest as bt
+    raw_root = tmp_path / "raw"
+    make_raw(raw_root / "2026-12-08", with_result_quote=True)
+    monkeypatch.setattr(bt, "load_compose", lambda root: {"2026-12-07": {"quote_today": "2026-12-06"}})
+    res = run_backtest("2026-12-07", "2026-12-08", DummyStrategy(cfg()), root=ROOT,
+                       raw_root=raw_root, history_dir=tmp_path / "h")
+    assert len(res.rows) == 10
+    assert [s["date"] for s in res.skipped] == ["2026-12-07"] and "2026-12-06" in res.skipped[0]["reason"]
+
+
 def test_same_day_guard(tmp_path, monkeypatch):
     """正解に特徴量と同じ相場日のデータが来たら止める（E20）。"""
     from synth import make_raw

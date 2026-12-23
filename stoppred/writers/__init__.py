@@ -55,6 +55,7 @@ class WriteContext:
     root: Path = ROOT
     written: list[Path] = field(default_factory=list)
     force: bool = False                          # 強制的に予想を出した（信頼度の基準で止めない）
+    trial: bool = False                          # 出力先を out/ 以外にした（T_N_E に写さない。api.is_trial_out）
     factcheck: dict[str, Any] | None = None      # 結果配信のファクトチェック（writers/factcheck.py が入れる）
 
     @property

@@ -789,7 +789,7 @@ r_min = <span class="c-n">0.5</span></pre></div>
 <p>predict・judge・backtest・calibrate・check-layout で使えます。</p>
 <div class="tw"><table><thead><tr><th>オプション</th><th>既定</th><th>説明</th></tr></thead><tbody>
   <tr><td class="k">--strategy<span class="ty">str</span></td><td class="k">stop_next_day</td><td>予想パターン。<code>strategies/&lt;名前&gt;.toml</code> を読む。</td></tr>
-  <tr><td class="k">--out<span class="ty">path</span></td><td class="k">out/</td><td>出力先の親フォルダ。</td></tr>
+  <tr><td class="k">--out<span class="ty">path</span></td><td class="k">out/</td><td>出力先の親フォルダ。out/ 以外にした予想・答え合わせは試しとみなし、データベース・T_N_E・答え合わせの台帳には書きません。</td></tr>
 </tbody></table></div>
 <h2 id="cli-dates">日付の指定</h2>
 <p><code>--date YYYY-MM-DD</code> は予想する日 T です。judge も予想した日と同じ日を渡します。特徴量に使う相場日 D（T の前営業日）は <code>config/holidays.csv</code> から自動で決まります。</p>

@@ -230,7 +230,10 @@ def after_load(root: str | Path, target: date, raw_dir: Path | None, tables: dic
                features=None, *, used_files: Iterable[Path] = ()) -> list[str]:
     """predict が入力を読み終えたあとに呼ぶ。失敗しても予想は止めない（警告の文を返す）。"""
     import os
-    cfg = load_config(root)
+    try:
+        cfg = load_config(root)
+    except (OSError, ValueError) as e:                      # 設定の書きまちがいで予想を止めない
+        return [f"データベースに入れなかった（config/store.local.toml か store.toml が読めない）: {e}"]
     if not cfg.get("enabled", True) or os.environ.get("NAKAYOSHI_STORE", "1").strip() in ("0", "off", "false", "no"):
         return []
     try:

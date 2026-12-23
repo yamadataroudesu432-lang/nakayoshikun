@@ -23,8 +23,8 @@ from typing import Any
 
 import pandas as pd
 
-from stoppred.contracts import (DateGateError, LOADER_TABLES, LayoutError, MissingInputError, SummaryBookError, empty_table,
-                                validate_loader_table)
+from stoppred.contracts import (DateGateError, LOADER_TABLES, LayoutError, MissingInputError, StopPredError,
+                                SummaryBookError, UnreadableFileError, empty_table, validate_loader_table)
 from stoppred.core.calendar import Calendar, to_date
 from stoppred.core.discover import FileInfo, Inventory, Source, find_sheet, is_summary_book
 from stoppred.core.io_utils import list_sheets, read_csv_raw, read_excel_raw
@@ -78,6 +78,21 @@ def load_toml(name: str, config_dir: Path = CONFIG_DIR) -> dict[str, Any]:
         return tomllib.load(f)
 
 
+def unreadable(path: Path, e: Exception, logical: str) -> UnreadableFileError:
+    """開けなかったファイルの原因と対処を1文にする。"""
+    path = Path(path)
+    if isinstance(e, PermissionError):
+        why = "開く権限が無い（Excel などで開いたままなら閉じる。閉じてもだめならファイルの権限を確かめる）"
+    elif isinstance(e, UnicodeError):
+        why = "どの文字コードでも読めない（途中で切れたか、CSV ではない中身。取り直す）"
+    elif path.suffix.lower() in (".xlsx", ".xlsm", ".xls", ".ods"):
+        why = "Excel として開けない（ダウンロードの途中で切れたか壊れている。取り直す）"
+    else:
+        why = "読めない（取り直す）"
+    return UnreadableFileError(f"[{logical}] {path.name}: {why}［{type(e).__name__}］",
+                               logical=logical, file=path.name)
+
+
 @dataclass
 class LoadContext:
     target_date: date                 # 予想する日（data/raw/<この日>/）
@@ -102,6 +117,23 @@ class LoadContext:
         return load_layout(self.source(logical).layout, self.layout_dir)
 
     def read_raw(self, fi: FileInfo, logical: str, sheet: str | None = None) -> pd.DataFrame:
+        """1本を生の表で読む。ファイルそのものが開けないときは UnreadableFileError（1本壊れても全体を落とさない）。"""
+        try:
+            return self._read_raw(fi, logical, sheet)
+        except StopPredError as e:
+            e.logical = e.logical or logical            # 修復プロンプト（core/diagnose.py）が調べる論理名
+            raise
+        except Exception as e:  # noqa: BLE001  pandas・openpyxl・xlrd・csv・OS がそれぞれ別の例外を投げる
+            raise unreadable(fi.path, e, logical) from e
+
+    def sheets(self, fi: FileInfo, logical: str) -> list[str]:
+        """シート名の一覧。開けないときは read_raw と同じ UnreadableFileError。"""
+        try:
+            return list_sheets(fi.path)
+        except Exception as e:  # noqa: BLE001
+            raise unreadable(fi.path, e, logical) from e
+
+    def _read_raw(self, fi: FileInfo, logical: str, sheet: str | None = None) -> pd.DataFrame:
         src = self.source(logical)
         suffix = fi.path.suffix.lower()
         if suffix == ".ods":

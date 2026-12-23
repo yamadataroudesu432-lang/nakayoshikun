@@ -255,7 +255,7 @@ def run_backtest(start: date | str, end: date | str, strategy: Strategy, *,
             continue
         try:
             use_dir, pv = compose_dir(d, d_dir, raw_root, compose, root, tmp_root)
-        except FileNotFoundError as e:
+        except (FileNotFoundError, StopPredError) as e:     # 組み合わせ表の先の日のフォルダが無い・読めない日も飛ばす
             skipped.append({"date": d.isoformat(), "reason": str(e)})
             continue
         if pv["sources_from"]:

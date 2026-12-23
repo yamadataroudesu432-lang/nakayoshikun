@@ -12,7 +12,7 @@ from dataclasses import replace
 
 import pandas as pd
 
-from stoppred.contracts import DateGateError, LayoutError, SummaryBookError
+from stoppred.contracts import DateGateError, LayoutError, SummaryBookError, UnreadableFileError
 from stoppred.core.gates import classify_quote, date_gate
 from stoppred.core.layout import apply_layout
 from stoppred.core.reference import apply_reference, canonical_sector, load_reference
@@ -61,6 +61,8 @@ def _read_files(ctx, logical: str, src_logical: str, per_file) -> list[tuple[str
             ctx.gate(f"skip:{logical}", "ok", str(e))          # 中身の無いまとめの冊。警告にしない
             continue
         except LayoutError as e:
+            if isinstance(e, UnreadableFileError):
+                ctx.extra.setdefault("quote_unreadable", []).append(e)
             ctx.warnings.append(f"[{logical}] {fi.name} は読めないので使わない: {e}")
             ctx.gate(f"layout:{logical}", "warn", f"{fi.name}: {e}")
             continue
@@ -155,6 +157,10 @@ def load(ctx, logical: str) -> pd.DataFrame:
         _set_labels(ctx, groups)
         return _finish(pd.DataFrame(columns=COLS), ctx.trade_date)
     if not groups["input"]:
+        broken = ctx.extra.get("quote_unreadable")
+        if broken and not rates:                # 照合する表が1つも読めなかった。日付違いではなく壊れたファイルが原因
+            raise UnreadableFileError(str(broken[0]) + (f"（ほか {len(broken) - 1} 本も開けない）" if len(broken) > 1 else ""),
+                                      logical=logical, file=broken[0].file)
         best = max((cr for _, _, cr, _ in rates), default=0.0)
         date_gate(best, min_rate=g["date_match_min"],
                   what="jpxquote の当日終値と翌日マスター base_px")

@@ -9,6 +9,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from conftest import ROOT
 from stoppred.ai import AIError, LocalAI, load_ai_config, save_ai_local
 from stoppred.ai.client import parse_json
 from stoppred.scout import predicted_codes, run_scout, screen
@@ -168,7 +169,13 @@ def test_ai_check_reports_models(fake_server):
 
 
 def test_cli_scout_on_synth(synth_raw, tmp_path):
+    import shutil
+
     from stoppred.__main__ import main
+    # 入力レイアウトの記録（data/history/layouts.json）をこのリポジトリに書かないよう、設定の写しを --root にする（KI-23）
+    for name in ("config", "strategies"):
+        shutil.copytree(ROOT / name, tmp_path / "app" / name)
     assert main(["scout", "--date", "2026-12-08", "--raw", str(synth_raw), "--out", str(tmp_path / "o"),
-                 "--no-ai"]) == 0
+                 "--no-ai", "--root", str(tmp_path / "app")]) == 0
+    assert (tmp_path / "app" / "data" / "history" / "layouts.json").exists()
     assert (tmp_path / "o" / "2026-12-08" / "scout" / "scout.json").exists()

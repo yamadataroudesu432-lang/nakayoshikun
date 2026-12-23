@@ -1,10 +1,10 @@
 # 仲良し君 管理資料（docs/）の入口
 
-この docs/ フォルダは、**2026-12-13 時点の main（コミット `91c86e6`、PR #66 まで）を調べて書いた管理資料**です。
+この docs/ フォルダは、**2026-12-13 時点の main（コミット `91c86e6`、PR #66 まで）を調べて書いた管理資料**です。そのあとの変更は PR ごとに足していて、最後に全体を実装と突き合わせたのは 2026-12-23（main `5eb5f8f`、PR #95 まで＋PR #96。[TEST_REPORT.md](TEST_REPORT.md) 11章）です。
 過去の構想ではなく、実際にリポジトリにあるコードと設定を正としています。確かめられなかったことは「未確認」と書いています。
 
 - 利用者向けの詳しい説明の正本は、ルートの [README.md](../README.md)（取扱説明書）です。この資料はそれを置き換えず、要点と参照先をまとめます。
-- 現在のバージョン: [VERSION](VERSION)（`0.1.0`。pyproject.toml の値。今回を初期管理ベースラインとする。詳しくは [CHANGELOG.md](CHANGELOG.md)）
+- 現在のバージョン: [VERSION](VERSION)（`0.3.0`、2026-12-22 配布。初期管理ベースラインは 2026-12-13 の `0.1.0`。詳しくは [CHANGELOG.md](CHANGELOG.md)）
 
 ## プロジェクトの概要
 
@@ -49,8 +49,8 @@ macOS は `setup.command` / `main.command`、Linux は `bash setup.sh` / `bash m
 | 技術 | [FILE_REFERENCE.md](FILE_REFERENCE.md) | 全ファイルの役割一覧 |
 | 技術 | [GENERATED_FILES.md](GENERATED_FILES.md) | 動いたときに作る・書き換えるファイルの定義（名前の決まり・場所・中身・いつ・切り替え。抽出ロイド君・erume の分も） |
 | 技術 | [DEVELOPMENT.md](DEVELOPMENT.md) | 開発・保守手順 |
-| 品質・安全 | [TEST_REPORT.md](TEST_REPORT.md) | 今回の動作検証結果（PASS / FAIL / NOT TESTED / BLOCKED） |
-| 品質・安全 | [KNOWN_ISSUES.md](KNOWN_ISSUES.md) | 既知の問題（今回は直していない） |
+| 品質・安全 | [TEST_REPORT.md](TEST_REPORT.md) | 動作検証結果（最新は 11章＝2026-12-23 の総合テスト。PASS / FAIL / NOT TESTED / BLOCKED） |
+| 品質・安全 | [KNOWN_ISSUES.md](KNOWN_ISSUES.md) | 既知の問題（直したものは「対応済み」と日付） |
 | 品質・安全 | [SECURITY.md](SECURITY.md) | 秘密情報・通信・権限 |
 | 品質・安全 | [BACKUP_RESTORE.md](BACKUP_RESTORE.md) | バックアップ・復元 |
 | 品質・安全 | [MIGRATIONS.md](MIGRATIONS.md) | データ移行記録 |
@@ -78,4 +78,4 @@ macOS は `setup.command` / `main.command`、Linux は `bash setup.sh` / `bash m
 
 - 基準: main `91c86e6`（2026-12-13 19:48 JST、「Merge pull request #66」）。PR #66 まで（#62・#64 を含む）入っている。初期管理ベースライン（版 0.1.0）は、その前の `4969cd2`（PR #61 まで）。
 - まだ main に入っていない作業: この資料（PR #65）のほかには無い（2026-12-13 20 時台）。0.1.0 の後に入った日付フォルダの取り込み・実行中ログ・T_N_E は、各資料に入れてある。
-- 調べた環境は Linux（クラウドの作業環境）。Windows の実機では何も動かしていない。Windows でしか確かめられない項目は BLOCKED（[TEST_REPORT.md](TEST_REPORT.md)）。
+- 調べた環境は Linux（クラウドの作業環境）。Windows の実機では何も動かしていない。Windows でしか確かめられない項目は BLOCKED（[TEST_REPORT.md](TEST_REPORT.md)）。（これは 2026-12-13 の調査のときの前提。2026-12-22〜23 に利用者の PC で確かめた分は TEST_REPORT 11章 G）

@@ -9,7 +9,7 @@
 - **未実装**: 定義（一覧の行・設定の枠）だけがあり、計算は無い。
 - **未マージ**: PR はあるが main に入っていない（この一覧の外。[PROJECT_STATUS.md](PROJECT_STATUS.md)）。
 
-「動作確認」の列は、今回この作業環境（Linux）で実際に動かしたかどうか（[TEST_REPORT.md](TEST_REPORT.md) の番号）。Windows では何も確かめていない。
+「動作確認」の列は、今回この作業環境（Linux）で実際に動かしたかどうか（[TEST_REPORT.md](TEST_REPORT.md) の番号）。2026-12-13 の調査では Windows では何も確かめていない。2026-12-22〜23 に利用者の PC で確かめた分は TEST_REPORT 11章 G にまとめた。
 
 ## 1. 予想（コア）
 
@@ -23,7 +23,7 @@
 | 足りなくても代用して予想（`--allow-missing`、信用度つき） | 実装済み | チェック「足りなくても代用して予想する」 | loaders/substitute.py・core/readiness.py | R-08 |
 | データの集まり具合（レベル0〜5）と信用度% | 実装済み | `readiness`・画面の「データの集まり具合」 | core/readiness.py・config/source_info.toml | R-06 |
 | 予想提供の許可（信用度が基準未満なら `_DONE` を置かない） | 実装済み（既定 0＝見ない） | outputs.toml `[predict] min_confidence` | writers/status.py | 自動テストのみ |
-| 強制的に予想を出す（`--force`） | 実装済み | オプション「強制的に予想を出す」 | __main__.py | 自動テストのみ |
+| 強制的に予想を出す（`--force`） | 実装済み | オプション「強制的に予想を出す」 | __main__.py | D-01（壊れた入力での続行） |
 | 照合ゲート（別営業日・2倍値幅帯・コード破損など E01〜E21） | 実装済み | predict の中で自動 | core/gates.py・core/layout.py | R-07（E10 で停止を確認） |
 | 補助スコア（新A 業種・新C 取組比率・新D 貸株・新E 前日S高） | 実装済み・既定オフ（加点幅すべて 0） | strategies/stop_next_day.toml `[scorers]` | plugins/ | 自動テストのみ |
 | 予想タイプ一覧（短期1〜16・長期L1〜L11を毎回流して SQLite に残す、G1〜G11 はデータが増えたら） | 一部実装（タイプごとの状態は config/predict_types.toml の `status` 列。「稼働」「部品あり」「未着手」などが混在） | `types list/run/judge/stats/data`・ツール → 予想タイプ | ptypes/ | R-15（list のみ） |
@@ -35,10 +35,10 @@
 | 機能 | 状態 | 入口 | 主なコード | 動作確認 |
 |---|---|---|---|---|
 | 答え合わせ（◎☆〇×・騰落率・100株損益、4本値も judge.json に） | 実装済み | `judge`・「④ 答え合わせ」 | evaluate/judge.py | R-09 |
-| オリジナルの的中記号（記号と式をユーザーが決める） | 実装済み | 表示 → 的中記号の設定 | core/marks.py・gui/marks_dialog.py | 自動テストのみ |
+| オリジナルの的中記号（記号と式をユーザーが決める） | 実装済み | 表示 → 的中記号の設定 | core/marks.py・gui/marks_dialog.py | 自動テスト・C-10（設定の窓が開く）・F-02（式の守り） |
 | 結果配信のファクトチェック（記号・騰落率・集計・4本値） | 実装済み（gate は既定オフ） | `factcheck`・答え合わせのたびに自動 | factcheck.py・writers/factcheck.py | R-11 |
-| バックテスト | 実装済み | `backtest --from --to` | evaluate/backtest.py | 自動テストのみ |
-| 較正（到達率表の更新案。設定は書き換えない） | 実装済み | `calibrate`・保守「較正」 | evaluate/calibrate.py | 自動テストのみ |
+| バックテスト | 実装済み | `backtest --from --to` | evaluate/backtest.py | C-11（画面から実行。2026-12-23 に KI-32 を直した） |
+| 較正（到達率表の更新案。設定は書き換えない） | 実装済み | `calibrate`・保守「較正」 | evaluate/calibrate.py | C-12（画面から実行。記録1日分） |
 | 期間別の成績（1週間・1カ月・1年）とカレンダー HTML | 実装済み | 表示メニュー・`calendar-html` | gui/stats.py・gui/calendar_page.py | R-17（HTML 生成） |
 
 ## 3. 入力データ
@@ -60,6 +60,7 @@
 | メイン画面の左下にファイルをドラッグ＆ドロップ | 実装済み（tkinterdnd2 が無ければクリックで選ぶ） | 画面左下 | gui/dropzone.py・core/intake.py | 自動テストのみ |
 | 入力ファイルの検査（check-layout。JPX株価_<コード>.json は日付ごとの表にまとめて調べる） | 実装済み | `check-layout`・保守「入力の検査」 | core/check_layout.py | R-19・TEST-EXTRACT-RUN |
 | 悪いファイルの診断と、別の AI に貼る修復プロンプト | 実装済み | `diagnose`・予想が止まったとき自動 | core/diagnose.py | R-18 |
+| 壊れた・読めない入力があっても、推奨のデータなら使わずに予想を続ける（必須ならファイル名・対処・修復プロンプトを出して止まる。`--allow-missing` なら代用） | 実装済み（2026-12-23） | 自動 | loaders/__init__.py・contracts.py（UnreadableFileError） | D-01 |
 | 取得できなかった URL の一括解析・一括抽出 | 実装済み | `urls`・オプションボタン | urls.py | NOT TESTED |
 | 読み込んだデータを SQLite にしまう・戻す | 実装済み | 予想のたびに自動・`store import/stats/restore` | core/store.py | R-14（stats） |
 | 休場日カレンダーの自動作成（内閣府 CSV か祝日法の計算） | 実装済み | `calendar`・毎朝の自動実行 | core/jp_calendar.py | R-12（計算で照合） |
@@ -71,9 +72,9 @@
 | predict.json / predict.xlsx（7シート）/ run.log / status.json / _DONE | 実装済み | predict | writers/ | R-08 |
 | 提供スペースの画像（PNG。まとめて／別々／片方） | 実装済み（予想のたびの自動書き出しは既定オフ。ただし T_N_E があれば翌日ストップの画像だけは毎回書いて T_N_E に置く＝`[tne] auto_images`、2026-12-13） | 結果「画像を書き出す」・`image` | imaging.py | R-10 |
 | 画像の列を選ぶ・画像の文字と色 | 実装済み | 設定 → 画像の列 / 画像の文字と色 | control.py・imaging.py | 自動テストのみ |
-| 提供スペースのシート編集（文字・行・列、選んだ範囲を画像に） | 実装済み（手直しは image_edits.json に別保存） | 画面のタブ「提供スペース」 | sheet.py | 自動テストのみ |
+| 提供スペースのシート編集（文字・行・列、選んだ範囲を画像に） | 実装済み（手直しは image_edits.json に別保存） | 画面のタブ「提供スペース」 | sheet.py | C-07（書き換え・行の追加・削除・元に戻す） |
 | 予想データのダウンロード（項目別・一括、Excel/CSV） | 実装済み | 「予想データのダウンロード…」・`export` | export.py | R-10 |
-| 予想が出たらすぐ配信（Discord・Slack・Webhook・コマンド） | 実装済み・既定オフ | outputs.toml `[notify]` | writers/notify.py | NOT TESTED（実送信） |
+| 予想が出たらすぐ配信（Discord・Slack・Webhook・コマンド） | 実装済み・既定オフ | outputs.toml `[notify]` | writers/notify.py | B-04（手元の受け口への Webhook）。Discord・Slack の本物へは NOT TESTED |
 | 状況モニター（out/monitor/ に状態と出来事） | 実装済み | 自動 | monitor.py | 自動テストのみ |
 | T_N_E に置く（仲良し君out/予想銘柄タイプ<番号>_<名前>/<予想日>/・提供画像/予想画像・結果画像/<予想日>.png と <予想日>_<HHMM>.png） | 実装済み（T_N_E のフォルダがあるときだけ。同じドライブならハードリンク。結果画像の <予想日>.png は erume の9列。PR #68） | 予想タイプ・画像を書いたとき自動（`[tne]` save_types・save_images） | tne.py・imaging.py・ptypes/runner.py | R-32・R-33 |
 | T_N_E のフォルダを作る（セット）・場所を見る | 実装済み（作るのは押したときだけ。既存は消さない・上書きしない） | 設定 → 保存先（T_N_E）・`tne setup` / `tne` | tne.py・gui/settings.py | R-29・R-30 |
@@ -83,12 +84,12 @@
 
 | 機能 | 状態 | 入口 | 主なコード | 動作確認 |
 |---|---|---|---|---|
-| 自動読み込み（watch、level 1 分析 / 2 予想 / 3 erume） | 実装済み（level 2 が既定） | `watch`・ログオン時のタスク | watch.py | R-02・R-24（--once） |
+| 自動読み込み（watch、level 1 分析 / 2 予想 / 3 erume） | 実装済み（level 2 が既定） | `watch`・ログオン時のタスク | watch.py | R-02・R-24（--once）・B-03（置いたファイル → 予想3パターン → 通知） |
 | 予想のトリガー（ファイル・ボタン・時刻） | 実装済み（時刻は既定オフ） | 設定 → トリガー | control.py・watch.py | 自動テストのみ |
-| 分析の中断・いらないデータの削除（SQLite の古い日も。`store_keep_days`、既定は消さない） | 実装済み | オプションボタン・`stop`・`cleanup` | control.py・cleanup.py・core/store.py | R-17（cleanup の一覧のみ）・U-05（SQLite の整理） |
-| 毎日の自動実行（平日 6:00 予想・19:00 答え合わせ・土曜 9:00 較正） | 実装済み | setup が登録・scripts/ | tools/setup_env.py・scripts/ | BLOCKED（タスク スケジューラ） |
-| 一括セットアップ（setup.bat） | 実装済み | setup.bat / setup.sh | tools/setup_env.py | R-25（Linux・--no-schedule） |
-| 一括起動・一括終了・稼働チェック（画面はどこから開いても1つだけ・stop_all で閉じる） | 実装済み | start_all / stop_all / health_check.bat | tools/launcher.py・gui/app.py | R-01〜R-05・R-27・U-04（Linux） |
+| 分析の中断・いらないデータの削除（SQLite の古い日も。`store_keep_days`、既定は消さない） | 実装済み | オプションボタン・`stop`・`cleanup` | control.py・cleanup.py・core/store.py | R-17（cleanup の一覧のみ）・U-05（SQLite の整理）・C-09（画面から削除・処理の中止） |
+| 毎日の自動実行（平日 6:00 予想・19:00 答え合わせ・土曜 9:00 較正） | 実装済み | setup が登録・scripts/ | tools/setup_env.py・scripts/ | G-07（Windows 実機: 答え合わせのタスク 結果 0・朝 6:00 の予想が起動。Linux では BLOCKED） |
+| 一括セットアップ（setup.bat） | 実装済み | setup.bat / setup.sh | tools/setup_env.py | R-25（Linux・--no-schedule）・G-06（Windows 実機） |
+| 一括起動・一括終了・稼働チェック（画面はどこから開いても1つだけ・stop_all で閉じる） | 実装済み | start_all / stop_all / health_check.bat | tools/launcher.py・gui/app.py | R-01〜R-05・R-27・U-04・C-01〜C-04（Linux）・G-06（Windows 実機） |
 | デスクトップの「仲良し君」ショートカット | 実装済み（Windows だけ） | setup・ツールメニュー | tools/setup_env.py | BLOCKED |
 | 運用チェック（doctor） | 実装済み | `doctor`・保守「運用チェック」 | tools/doctor.py | R-13 |
 | エラーコードの一覧（終了コード・E01〜E21・D-・B-） | 実装済み | `codes`・タブ「エラーコード」 | errorcodes.py | R-13 |

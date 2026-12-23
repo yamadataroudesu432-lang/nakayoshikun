@@ -345,7 +345,8 @@ def _check_csv(d: Diagnosis, raw: bytes) -> None:
         d.add("format", "error", f"区切り文字が {sep} になっている（カンマ区切りの CSV が要る）",
               where=f"{linenos[0]}行目", samples=[first[0][:160]],
               fix=f"{sep} 区切りをカンマ区切りに直す（値の中にカンマがあれば \"…\" で囲む）。")
-    df = pd.DataFrame([r + [""] * (max(map(len, rows), default=0) - len(r)) for r in rows], dtype=object)
+    width = max(map(len, rows), default=0)            # 1回だけ数える（行ごとに数えると行数の2乗の時間がかかる）
+    df = pd.DataFrame([r + [""] * (width - len(r)) for r in rows], dtype=object)
     _check_table(d, df, linenos, unit="行目")
 
 

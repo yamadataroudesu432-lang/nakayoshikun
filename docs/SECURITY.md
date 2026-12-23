@@ -11,7 +11,7 @@
 | API キー・パスワード | 使う機能が無い（クラウドの AI・有料 API を使わない） | — |
 
 - 今回、Git に入っている全ファイルを `git grep` で Discord・Slack の Webhook URL、Slack・OpenAI 形式のトークン、`password = "…"` の形を探し、見つからなかった。`config/outputs.local.toml.example` は環境変数の名前（`NAKAYOSHI_DISCORD_WEBHOOK`）と見本のパス（`C:/Users/User/Desktop/erume`）だけ。専用の秘密スキャンの道具は使っていない。
-- ログ（logs/launcher.log など）には設定の中身を書かない作り（launcher.py の説明）。`logs/実行中ログ.log` は、`api_key`・`token`・`password`・`secret` に続く値を伏せてから書く（gui/livelog.py の `_SECRET`）。
+- ログ（logs/launcher.log など）には設定の中身を書かない作り（launcher.py の説明）。`logs/実行中ログ.log` は、`api_key`・`token`・`password`・`secret` に続く値を伏せてから書く（gui/livelog.py の `_SECRET`）。2026-12-23 からは Discord・Slack の Webhook の URL と `Bearer …` も伏せる（`mask_secrets`）。通知の失敗の記録（notify.json・run.log）も、URL の書き方が誤っていても伏せる。
 - 資料（この docs/）には PC ごとの設定の中身を載せない。
 
 ## 2. 通信
@@ -39,6 +39,8 @@
 ## 4. 入力ファイルの扱い
 
 - zip は、フォルダの外を指す名前・パスワード付き・大きすぎるものを展開しない（core/unzip.py）。入れ子は3段まで。
+- 的中記号の式は決まった計算だけを通す（Python のコードは動かない）。べき乗は 10 まで・文字のくり返しは不可（2026-12-23。core/marks.py）。
+- Excel に書くとき、「=」で始まる文字は式ではなく文字として入れる（2026-12-23。writers/xlsx.py・export.py）。
 - 証券コードは文字列で読み、壊れた表は捨てる（設計書 4章）。
 - 悪いファイルの修復プロンプトは「別の AI に貼る文」を作るだけで、AI には送らない（利用者が自分で貼る）。中身の一部がプロンプトに入るので、貼る先に注意。
 

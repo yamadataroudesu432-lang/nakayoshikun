@@ -23,7 +23,7 @@ j = api.judge("2026-12-08")                  # judge.json と同じ形の dict
 |---|---|---|---|
 | `predict(target_date, strategy="stop_next_day", raw_dir=None, *, write=False, **kw)` | 日付（`date` か `"YYYY-MM-DD"`）・パターン・入力フォルダ | dict（predict.json の形） | `contracts.StopPredError`（`exit_code` つき） |
 | `judge(target_date, strategy="stop_next_day", raw_dir=None, *, write=False, **kw)` | 同上 | dict（judge.json の形） | 同上 |
-| `run_predict(...)` | 同上 | 結果オブジェクト（payload・exit_code・context） | 例外にせず exit_code で返す（CLI が使う） |
+| `run_predict(...)` | 同上 | 結果オブジェクト（payload・exit_code・context） | 例外にせず exit_code で返す（CLI が使う）。`n` に 1 未満を渡したときは `StopPredError` |
 
 ### 入力側（A）の関数（docs/HANDOFF_A.md）
 
@@ -34,7 +34,7 @@ j = api.judge("2026-12-08")                  # judge.json と同じ形の dict
 | `stoppred.evaluate.backtest.run_backtest(...)` | バックテスト |
 | `stoppred.core.check_layout.check_layout(...)` | 入力の検査 |
 
-例外 `StopPredError` の子クラスと終了コード: `MissingInputError`=1、`DateGateError`=2、`HolidayError`=3、`LayoutError`=5（候補不足 4 は例外にしない）。定義は `stoppred/contracts.py`（`CONTRACT_VERSION = "1.0"`）。
+例外 `StopPredError` の子クラスと終了コード: `MissingInputError`=1、`UnreadableFileError`=1（ファイルを開けない。`LayoutError` の子なので、推奨の入力なら使わずに続く。2026-12-23）、`DateGateError`=2、`HolidayError`=3、`LayoutError`=5（候補不足 4 は例外にしない）。定義は `stoppred/contracts.py`（`CONTRACT_VERSION = "1.0"`）。
 
 ### 補助スコアのプラグイン
 
