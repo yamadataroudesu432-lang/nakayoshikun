@@ -302,7 +302,7 @@ def build_table(key: str, src: Source) -> tuple[Table | None, str]:
             ("警告の数", len(p.get("warnings") or [])),
             ("データの集まり具合（レベル）", f"{dq.get('level')}/{dq.get('level_max')}" if dq else None),
             ("集まり具合の説明", dq.get("level_text")), ("信用度（目安）", dq.get("confidence")),
-            ("入力の充足率", dq.get("coverage")), ("_READY あり", dq.get("ready")),
+            ("入力の充足率", dq.get("coverage")), ("入力を集め終わっていた", dq.get("ready")),
         ]
         for k, v in (p.get("summary") or {}).items():
             pairs.append((f"集計: {k}", v))

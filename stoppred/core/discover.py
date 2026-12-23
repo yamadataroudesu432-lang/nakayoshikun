@@ -1,4 +1,4 @@
-"""入力フォルダの探索: 読んでよいかの確認（_READY か、書き終わったかの自動判定）、論理名ごとのファイル選択、md5 重複排除（E09）。"""
+"""入力フォルダの探索: 読んでよいかの確認（集め終わったか・書き終わったかの自動判定）、論理名ごとのファイル選択、md5 重複排除（E09）。"""
 from __future__ import annotations
 
 import fnmatch
@@ -24,6 +24,7 @@ from stoppred.core.ready import (  # noqa: F401
 )
 
 DEFAULT_SOURCES = Path(__file__).resolve().parents[2] / "config" / "sources.toml"
+# ready_marker・ready_mode は前の版の設定（_READY を待つやり方）。古い sources.toml に残っていても無視する
 _RESERVED = {"ready_marker", "default_encodings", "ignore", "ready_mode", "settle_sec"}
 
 
@@ -162,7 +163,6 @@ def discover(raw_dir: str | Path, sources_path: str | Path = DEFAULT_SOURCES, *,
     パターン・無視リストに関係なくそのファイルだけを使う（ファイルが無ければ警告して通常どおり探す）。"""
     raw = Path(raw_dir)
     sources, cfg = load_sources(sources_path)
-    marker = cfg.get("ready_marker", "_READY")
     if not raw.is_dir():
         raise MissingInputError(f"入力フォルダがありません: {raw}")
     from stoppred.core.unzip import unpack_dir
@@ -173,7 +173,7 @@ def discover(raw_dir: str | Path, sources_path: str | Path = DEFAULT_SOURCES, *,
             raise MissingInputError(f"まだ読めません（{why}）: {raw}")
 
     ignore_patterns = list(cfg.get("ignore", {}).get("patterns", []))
-    all_files = sorted(p for p in raw.iterdir() if p.is_file() and p.name != marker
+    all_files = sorted(p for p in raw.iterdir() if p.is_file()
                        and not p.name.startswith(".") and p.name not in _NOT_INPUT
                        and not _is_partial(p.name) and p.suffix.lower() != ".zip")
     infos = [FileInfo(p, md5_of(p), p.stat().st_size, p.stat().st_mtime) for p in all_files]

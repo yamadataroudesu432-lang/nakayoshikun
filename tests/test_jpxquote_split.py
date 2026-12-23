@@ -7,6 +7,7 @@
 import pandas as pd
 
 from test_quote_substitute import QUOTE, _drop, _predict, _quote
+from synth import settle
 
 
 def _daily(codes) -> pd.DataFrame:
@@ -42,6 +43,7 @@ def write_split(raw, q: pd.DataFrame, n_parts: int = 3) -> list[str]:
                 d[d["日付"].str.startswith(y)].to_excel(w, sheet_name=f"{y}年", index=False)
             _index(part["証券コード"]).to_excel(w, sheet_name="JPX株価_投資指標", index=False)
         names.append(name)
+    settle(raw)
     return names
 
 
@@ -80,6 +82,7 @@ def test_summary_only_book_is_skipped(synth_raw, tmp_path):
     last.rename(synth_raw / names[-1].replace("jpxquote_", "jpxquote_分割03_"))
     with pd.ExcelWriter(last) as w:
         pd.DataFrame([{"結果": "3本に分割して保存", "合計行数": 1}]).to_excel(w, sheet_name="JPX株価情報", index=False)
+    settle(synth_raw)
     res = _predict(synth_raw, tmp_path / "b")
     assert res.context.error is None
     for k in ("stop_high", "stop_low"):

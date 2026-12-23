@@ -66,8 +66,8 @@ def build(target_date: date | str, raw_dir: str | Path | None = None, *,
     if tables_out is not None:
         tables_out.update(tables)
     if no_ready:
-        ctx.warnings.append("_READY が無く書き終わりも確かめられない（データを取り込み終わっていない）まま、今あるファイルで予想した")
-        ctx.gate("ready", "warn", "_READY なし・書き込み中（代用して予想）")
+        ctx.warnings.append("データを集め終わったか確かめられないまま、今あるファイルで予想した")
+        ctx.gate("ready", "warn", "集め終わっていない・書き込み中（代用して予想）")
     cfg = ctx.cfg
     kw = load_toml("material_keywords.toml", config_dir)
     st = _strategy_toml(strategy, root)

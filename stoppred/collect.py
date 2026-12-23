@@ -12,7 +12,8 @@ output/manifest/<開始日時>_<モード>.json に残す（schema "extractor-ma
   3. config/sources.toml のどれかの論理名に当たるものだけを data/raw/T/ にコピーする
   4. JAX 全銘柄_ナイト を D の夜間（[limit_master].night_from 以降）に取っていれば、
      それを T のマスター（limit_master）に固定する（collect.json の pins。discover が読む）
-  5. 最後に _READY を置く
+  5. 集め始めに collect.json の state を collecting にし、終わったら done（必要な取得記録がまだ無ければ waiting）にする。
+     予想・見張り役は done になるまで読まない（core/ready.py）
 
 答え合わせ（--for judge）は、T の [judge].from 以降に始まった取得から quote_today・labels_daily に
 当たるもの（当日の jpxquote・日報）だけを同じフォルダに足す。予想に使ったファイルは上書きしない。
@@ -38,6 +39,7 @@ from stoppred.contracts import EXIT_MISSING_INPUT, EXIT_OK, MissingInputError
 from stoppred.core.calendar import Calendar, to_date
 from stoppred.core.discover import COLLECT_FILE, COLLECT_JUDGE_FILE, _match, discover, load_sources
 from stoppred.core.io_utils import md5_of
+from stoppred.core.ready import COLLECTING, DONE, OLD_MARKER, WAITING, input_files
 
 MANIFEST_SCHEMA = "extractor-manifest/1"
 COLLECT_SCHEMA = "stoppred-collect/1"
@@ -79,7 +81,7 @@ class CollectResult:
             out.append(f"⚠ {w}")
         for k in self.missing:
             out.append(f"✗ 必須の {k} に当たるファイルが無い")
-        out.append("_READY を置いた" if self.ready else "_READY は置いていない")
+        out.append("集め終わった（予想に使える）" if self.ready else "まだ集め終わっていない（予想には読ませない）")
         return out
 
 
@@ -410,7 +412,6 @@ def _collect_once(target_date: date | str, *, purpose: str = "predict", root: st
 
     sources, scfg = load_sources(root / "config" / "sources.toml")
     ignore = list(scfg.get("ignore", {}).get("patterns", []))
-    marker = scfg.get("ready_marker", "_READY")
     picked = latest_files(recs)
 
     # 翌営業日のマスター: D の夜間に取った JAX 全銘柄_ナイト（基準値段＝D の終値）
@@ -453,9 +454,8 @@ def _collect_once(target_date: date | str, *, purpose: str = "predict", root: st
         res.warnings.append("集める取得記録が無いのでフォルダには何もしない")
         res.exit_code = EXIT_MISSING_INPUT
         return res
-    if (purpose == "predict" and (raw / marker).exists() and not (raw / COLLECT_FILE).exists()
-            and not force):
-        res.warnings.append(f"{raw} は手で置いたフォルダ（_READY があり collect.json が無い）なので触らない"
+    if purpose == "predict" and not force and _hand_made(raw, root):
+        res.warnings.append(f"{raw} は手で置いたフォルダ（必須がそろっていて collect.json が無い）なので触らない"
                             "（作り直すときは --force）")
         res.ready = True
         return res
@@ -464,7 +464,9 @@ def _collect_once(target_date: date | str, *, purpose: str = "predict", root: st
     rec_name = COLLECT_FILE if purpose == "predict" else COLLECT_JUDGE_FILE
     old = _read_json(raw / rec_name)
     if purpose == "predict":
-        (raw / marker).unlink(missing_ok=True)             # 書き終わるまで predict に読ませない
+        # 書き終わるまで予想に読ませない。前の記録（names など）は、途中で止まっても次の回が片付けに使えるよう残す
+        _write_record(raw / rec_name, {**old, "state": COLLECTING})
+        (raw / OLD_MARKER).unlink(missing_ok=True)         # 前の版が置いたもの。もう使わない
     predict_names = set(_read_json(raw / COLLECT_FILE).get("names", [])) if purpose == "judge" else set()
     new_names = []
     for e, src in chosen:
@@ -530,13 +532,37 @@ def _collect_once(target_date: date | str, *, purpose: str = "predict", root: st
             "days": {dd.isoformat(): [str(e.path) for e in fplan.day_entries(dd)] for dd in (d, t)},
             "late": fplan.late[:50]},
     }
-    tmp = raw / (rec_name + ".tmp")
-    tmp.write_text(json.dumps(body, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    os.replace(tmp, raw / rec_name)
-    if purpose == "predict" and not lacking:
-        (raw / marker).write_text("", encoding="utf-8")   # 最後に置く（必須が欠けていても predict に理由を書かせる）
-        res.ready = True
+    if purpose == "predict":
+        res.ready = not lacking                            # 必須が欠けていても集め終わり（predict に理由を書かせる）
+        body["state"] = DONE if res.ready else WAITING
+        if not res.ready:
+            body["seen"] = [p.name for p in input_files(raw)]     # このあと人が足したファイルを見分けるため
+    _write_record(raw / rec_name, body)
     return res
+
+
+def _write_record(path: Path, body: dict[str, Any]) -> None:
+    """collect.json を一度に置き換える。state は先頭に書く（ready.collect_state が先頭だけ読む）。"""
+    if "state" in body:
+        body = {"state": body["state"], **body}
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(body, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    for i in range(10):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:                            # Windows: 画面や見張り役がちょうど読んでいる瞬間
+            if i == 9:
+                raise
+            time.sleep(0.1)
+
+
+def _hand_made(raw: Path, root: Path) -> bool:
+    """人が手でそろえたフォルダか（collect.json が無く、必須の入力が全部ある）。
+    足りないものがあるフォルダは、今までどおり collect が足りない分を足す。"""
+    if (raw / COLLECT_FILE).exists() or not input_files(raw):
+        return False
+    return not discover(raw, root / "config" / "sources.toml", require_ready=False).missing_required()
 
 
 def _folder_plan(cfg, root, extractor_out, t, d, sources, ignore, start, end, chosen, res):

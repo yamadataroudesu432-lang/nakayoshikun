@@ -13,7 +13,7 @@
   python -m stoppred setup    [--extractor-out DIR] [--no-schedule] [--test]（初回の準備を全部やる）
   python -m stoppred export   --date 2026-12-08 [--items prediction,features | --all] [--format xlsx,csv] [--list]
   python -m stoppred gui      [--date YYYY-MM-DD]（メイン画面。Windows は main.bat をダブルクリック）
-  python -m stoppred watch    [--level 1|2|3] [--once]（data/raw を見張り、_READY なしで分析→予想→erume。時刻トリガーも）
+  python -m stoppred watch    [--level 1|2|3] [--once]（data/raw を見張り、ファイルが入ったら分析→予想→erume。時刻トリガーも）
   python -m stoppred calendar-html [--force] [--open]（予想と結果をカレンダーで見る out/calendar/index.html）
   python -m stoppred predict  --date D --force（強制的に予想を出す）
   python -m stoppred stop     （分析の中断。メイン画面・自動読み込みで流している処理を止める）
@@ -64,7 +64,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--notify", choices=["on", "off"], default=None,
                    help="すぐ配信（[notify]）を on=設定の enabled に関係なく送る／off=送らない（既定は設定どおり）")
     p.add_argument("--force", action="store_true",
-                   help="強制的に予想を出す（足りない入力は代用・_READY が無くても読む・信頼度の基準で止めない）")
+                   help="強制的に予想を出す（足りない入力は代用・集め終わっていなくても読む・信頼度の基準で止めない）")
     g = p.add_mutually_exclusive_group()
     g.add_argument("--strict", action="store_true", help="警告も停止扱いにする")
     g.add_argument("--allow-missing", action="store_true",
@@ -75,6 +75,9 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--date", required=True, help="予想する日 YYYY-MM-DD")
     p.add_argument("--raw", default=None, help="入力フォルダ（既定は data/raw/<date>/）")
     p.add_argument("--json", action="store_true", help="JSON で出す")
+    p.add_argument("--start-ok", action="store_true",
+                   help="予想を始めてよいかだけを終了コードで返す（0 始めてよい）。collect が集め終わっていれば、"
+                        "必須が欠けていても 0（待っても増えないので、predict に理由を書かせる）")
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
     p = sub.add_parser("daycheck", help="予想の前に、前日（前営業日）と当日の日付のファイルがあるか・足りないデータのファイル名を出す")
@@ -105,7 +108,7 @@ def parser() -> argparse.ArgumentParser:
                    help="履歴の代わりに backtest の rows.csv を使う（--records と併用可）")
     _common(p)
 
-    p = sub.add_parser("collect", help="抽出ロイド君の取得記録から data/raw/<日付>/ を作り _READY を置く")
+    p = sub.add_parser("collect", help="抽出ロイド君の取得記録から data/raw/<日付>/ を作る")
     p.add_argument("--date", required=True, help="予想する日 YYYY-MM-DD")
     p.add_argument("--for", dest="purpose", choices=["predict", "judge"], default="predict",
                    help="predict=朝の予想用（既定）／judge=大引け後の答え合わせ用（当日の jpxquote・日報を足す）")
@@ -114,7 +117,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--raw", default=None, help="作るフォルダ（既定は data/raw/<date>/）")
     p.add_argument("--wait-min", type=float, default=0, help="必要な取得が終わるまで最大何分待つか")
     p.add_argument("--dry-run", action="store_true", help="何を集めるか出すだけでコピーしない")
-    p.add_argument("--force", action="store_true", help="手で置いたフォルダ（collect.json が無い）でも作り直す")
+    p.add_argument("--force", action="store_true", help="手で置いたフォルダ（collect.json が無く、必須がそろっている）でも作り直す")
     g = p.add_mutually_exclusive_group()
     g.add_argument("--auto-extract", dest="auto_extract", action="store_true", default=None,
                    help="必須が足りなければ抽出ロイド君に足りない分を取らせてから集め直す（既定は設定の [auto_extract].enabled）")
@@ -394,8 +397,14 @@ def cmd_readiness(args) -> int:
     from stoppred.core.readiness import assess
     root = _root(args)
     t = to_date(args.date)
-    cal = Calendar.load(root / "config" / "holidays.csv")
     raw = Path(args.raw) if args.raw else default_raw(root, t)
+    if args.start_ok:
+        from stoppred.core.ready import DONE, collect_state, is_ready
+        if collect_state(raw) == DONE:
+            return 0
+        if not is_ready(raw, sources_path=root / "config" / "sources.toml"):
+            return 1
+    cal = Calendar.load(root / "config" / "holidays.csv")
     r = assess(raw, t, root, cal=cal)
 
     def fill(text) -> str:                       # source_info.toml の <相場日> を実際の日付に

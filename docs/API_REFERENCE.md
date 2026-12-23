@@ -62,7 +62,7 @@ j = api.judge("2026-12-08")                  # judge.json と同じ形の dict
 | `out/<日付>/<パターン>/_DONE` | 予想を書き終えた（止まった日・信用度が基準未満の日は置かない） | erume（最大30分待つ） |
 | `…/_JUDGED` | 答え合わせを書き終えた | erume（夜 22:00〜22:30） |
 | `…/status.json` | 終了コード・原因・held | メイン画面・erume |
-| `data/raw/<日付>/_READY` | 入力をそろえ終えた（collect が置く。手置きなら任意） | predict・watch |
+| `data/raw/<日付>/collect.json` の `state` | `collecting` 集めている途中・`waiting` 必要な取得がまだ無い・`done` 集め終えた（先頭の項目。無ければ前の版の記録で `done` と同じ。`waiting` のときは `seen` にその時点のファイル名） | predict・watch |
 
 ### T_N_E での受け渡し（stoppred/tne.py、T_N_E のフォルダがあるときだけ）
 

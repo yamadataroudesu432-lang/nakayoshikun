@@ -36,7 +36,7 @@ image_export = true     # 画像を書き出す（結果予想用。上昇・下
 factcheck = true        # 結果配信のファクトチェック（結果予想用）
 
 [force]
-# 強制的に予想を出す: 必須が足りなくても代用し、_READY が無くても読み、予想信頼度の基準（outputs.toml の min_confidence）でも止めない。
+# 強制的に予想を出す: 必須が足りなくても代用し、集め終わっていなくても読み、予想信頼度の基準（outputs.toml の min_confidence）でも止めない。
 # true なら強制で出した予想も erume にすぐ送る（[notify] の送り先）。false なら _DONE を置くだけ
 notify = false
 

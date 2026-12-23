@@ -80,11 +80,10 @@ def test_calendar_is_read_fresh_and_missing_is_weekdays_only(repo):
 # ---------------------------------------------------------------------------
 def test_states_and_date_list(repo):
     raw = repo / "data" / "raw"
-    _w(raw / "2026-12-10" / "_READY")
     _w(raw / "2026-12-10" / "jax_JAX_全銘柄_ナイト.csv", "x")
     _w(raw / "2026-12-10" / "collect.json", json.dumps({"collected_at": "2026-12-10T06:00:40", "manifests": [{}],
                                                         "missing_required": ["pts_night"]}))
-    _w(raw / "2026-12-09" / "a.csv", "x")                                    # _READY なし
+    _w(raw / "2026-12-09" / "a.csv", "x")                                    # 置いたばかり（まだ読まない）
     o = repo / "out"
     d10 = o / "2026-12-10" / "stop_next_day"
     _w(d10 / "predict.json", json.dumps({"exit_code": 0, "stop_high": [_pred()], "stop_low": []}))
@@ -272,7 +271,7 @@ def test_readiness_is_cached_until_folder_changes(repo):
     r1 = S.readiness(repo, d, cal)
     assert S.readiness(repo, d, cal) is r1 and S.cached_readiness(repo, d) is r1
     assert r1.can_predict and r1.level >= 4
-    (raw / "_READY").unlink()                                 # 中身が変わったら数え直す
+    os.utime(next(raw.glob("*.csv")))                         # 書き直された → まだ読まない
     r2 = S.readiness(repo, d, cal)
     assert r2 is not r1 and not r2.ready
 

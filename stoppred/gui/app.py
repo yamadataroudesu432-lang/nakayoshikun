@@ -1,7 +1,7 @@
 """メイン画面そのもの（tkinter）。中身を集めるのは state.py、ここは並べて描くだけ。
 
   上:   日付（◀ ▶ 今日）・パターン
-  左:   日付の一覧（入力 _READY・予想 _DONE・答え合わせ _JUDGED の印）
+  左:   日付の一覧（入力がそろったか・予想 _DONE・答え合わせ _JUDGED の印）
   右上: 状態のカード4枚（入力データ・予想・答え合わせ・自動実行）
   その下: データの集まり具合（レベル 0〜5・今予想したときの信用度 %。core/readiness.py）
   右中: 操作ボタン（朝・夜・保守）。押すと `python -m stoppred …` を別プロセスで流す
@@ -2184,7 +2184,7 @@ class App:
         # 入力データ
         if not raw.exists:
             self.card_raw.set("－ まだ無い", DIM_FG, "「予想を出す」（予想に使うデータを取り込む）で抽出ロイド君の取得から作る。"
-                                                  "手で置くときは最後に _READY を置く")
+                                                  "手で置くときは data/raw/日付/ に入れるだけ（自動で読む）")
         else:
             lines = [f"{raw.n_files} ファイル・最終更新 {S.mtime_str(raw.latest)}"]
             c = raw.collect or {}
@@ -2201,9 +2201,9 @@ class App:
             if cj:
                 lines.append(f"答え合わせ用を足した: {S.iso_time(cj.get('collected_at'))}")
             if raw.ready:
-                self.card_raw.set("✓ _READY あり", OK_FG, "\n".join(lines))
+                self.card_raw.set("✓ 読み込める", OK_FG, "\n".join(lines))
             else:
-                self.card_raw.set("⚠ _READY が無い", WARN_FG, "\n".join(lines + ["predict は終了コード1で止まる"]))
+                self.card_raw.set("… まだ読まない", WARN_FG, "\n".join(lines + [raw.why]))
 
         # 予想
         p = out.predict or {}

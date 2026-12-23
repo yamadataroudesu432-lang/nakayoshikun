@@ -1,4 +1,4 @@
-"""自動読み込み（python -m stoppred watch）。_READY を手で置かなくても、data/raw にファイルが入ったら動く。
+"""自動読み込み（python -m stoppred watch）。data/raw にファイルが入ったら動く。
 
 data/raw の下の日付フォルダ（2026-01-01・2026_01_01・20260101・2026年1月1日・2026/01/01・12月12日 など。
 core/datefmt.py）を interval_sec ごとに見て、ファイルが書き終わったら（大きさ・更新時刻が変わらなくなり、
@@ -33,7 +33,7 @@ from typing import Any, Callable
 
 from stoppred import control as C
 from stoppred.core.datefmt import JST, pick_dir, scan_date_dirs
-from stoppred.core.ready import input_files, ready_state
+from stoppred.core.ready import COLLECT_FILE, input_files, ready_state
 from stoppred.monitor import Monitor
 
 LEVEL_TEXT = {1: "ステップ1 分析まで", 2: "ステップ2 予想銘柄を出すまで", 3: "ステップ3 erume に伝えるまで"}
@@ -60,7 +60,7 @@ def load_watch_config(root: str | Path) -> dict[str, Any]:
 
 def _sig(p: Path) -> tuple:
     out = []
-    for f in input_files(p, marker=""):                 # _READY も数に入れる（置かれたら動く）
+    for f in [*input_files(p), p / COLLECT_FILE]:       # collect.json も数に入れる（集め終わったら動く）
         try:
             st = f.stat()
         except OSError:

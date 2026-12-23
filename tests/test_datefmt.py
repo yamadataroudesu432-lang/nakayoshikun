@@ -67,9 +67,15 @@ def test_scan_and_pick(tmp_path):
     found = scan_date_dirs(tmp_path, ref=REF)
     assert sorted(found) == [date(2026, 12, d) for d in (7, 8, 9, 10, 11)]
     assert raw_dir_for(tmp_path, date(2026, 12, 8)) == tmp_path / "2026" / "12" / "08"
-    # 同じ日付が2つ: _READY のある方
+    # 同じ日付が2つ: ファイルがある方 → collect が集め終わった方
     (tmp_path / "20261207").mkdir()
-    (tmp_path / "20261207" / "_READY").touch()
+    (tmp_path / "20261207" / "a.csv").write_text("x")
+    (tmp_path / "2026_12_07" / "_READY").touch()             # 前の版の合図は数えない
+    assert raw_dir_for(tmp_path, date(2026, 12, 7)) == tmp_path / "20261207"
+    for n in ("a.csv", "b.csv"):
+        (tmp_path / "2026_12_07" / n).write_text("x")
+    (tmp_path / "2026_12_07" / "collect.json").write_text('{"state": "collecting"}')
+    (tmp_path / "20261207" / "collect.json").write_text('{"state": "done"}')
     assert raw_dir_for(tmp_path, date(2026, 12, 7)) == tmp_path / "20261207"
     # 無い日は 2026-12-20 の形（作らない）
     assert raw_dir_for(tmp_path, date(2026, 12, 20)) == tmp_path / "2026-12-20"

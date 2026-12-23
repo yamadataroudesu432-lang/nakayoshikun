@@ -8,7 +8,7 @@ set "NAKAYOSHI_UTF8=" & set "NAKAYOSHI_RC=" & exit /b %NAKAYOSHI_RC%
 rem ============================================================================
 rem  仲良し君 メイン画面（Windows）。このファイルをダブルクリックすると操作画面が開く。
 rem    予想・答え合わせ・較正・休場日カレンダー・セットアップをボタンで流し、
-rem    入力データ（_READY）・予想（_DONE）・答え合わせ（_JUDGED）・ログ・予想の20銘柄を目で見て確かめられる。
+rem    入力データ・予想（_DONE）・答え合わせ（_JUDGED）・ログ・予想の20銘柄を目で見て確かめられる。
 rem  先に setup.bat を1回ダブルクリックしておく（.venv を作る）。
 rem  中身は python -m stoppred gui（Python 標準の tkinter。追加のインストールは要らない）。
 rem  開けないときの原因は out\gui_error.log に残る。

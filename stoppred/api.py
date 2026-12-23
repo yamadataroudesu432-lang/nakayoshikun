@@ -54,7 +54,7 @@ def run_predict(target_date: date | str, strategy: str = "stop_next_day",
     allow_missing=True なら必須データが欠けても代用して予想する（predict.json の data_quality に信用度と中身）。
     notify: None なら config/outputs.toml の [notify] どおり。False なら送らない、True なら enabled を無視して送る
     （送り先 [[notify.targets]] は設定のまま。自動読み込み watch のステップ2・3の切り替えに使う）。
-    force=True は「強制的に予想を出す」: 足りない入力は代用し（allow_missing）、_READY が無くても読み、
+    force=True は「強制的に予想を出す」: 足りない入力は代用し（allow_missing）、集め終わっていなくても読み、
     予想信頼度の基準（min_confidence）でも止めない。status.json に forced = true を残す。"""
     from stoppred.features import build
 
@@ -101,7 +101,7 @@ def run_predict(target_date: date | str, strategy: str = "stop_next_day",
     if held:
         ctx.warnings.append(held)
     if force:
-        ctx.warnings.append("強制的に予想を出した（足りない入力は代用・_READY と信頼度の基準は見ない）")
+        ctx.warnings.append("強制的に予想を出した（足りない入力は代用・集め終わりと信頼度の基準は見ない）")
     if write:
         _repair_prompts(ctx, raw_dir, t, root, out_root, gates=(fs.meta or {}).get("gates"))
         ctx.warnings += _to_store(root, t, raw_dir, loaded, fs.table)

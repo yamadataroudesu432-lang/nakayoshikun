@@ -14,6 +14,7 @@ from stoppred import extract_plan as P
 from stoppred import extractor as X
 from stoppred.collect import load_collect_config
 from stoppred.core.calendar import Calendar
+from stoppred.core.ready import ready_state
 
 CAL = Calendar.load(ROOT / "config" / "holidays.csv")
 CFG = load_collect_config(ROOT)
@@ -111,7 +112,7 @@ def test_evening_waits_for_morning_is_not_a_failure(world, capsys):
     assert "いま無くて正常" in out and "pts_night" in out
     assert "⚠" not in out
     raw = world.root / "data" / "raw" / "2026-12-23"
-    assert (raw / JPX[0]).exists() and not (raw / "_READY").exists()     # 朝の分がそろうまで予想には読ませない
+    assert (raw / JPX[0]).exists() and not ready_state(raw)[0]     # 朝の分がそろうまで予想には読ませない
 
 
 def test_jax_403_and_few_quotes_are_warned(world, capsys):

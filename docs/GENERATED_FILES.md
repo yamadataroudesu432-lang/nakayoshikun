@@ -27,7 +27,7 @@
 | `<HHMM>` / `<HHMMSS>` | ファイルを作った時刻（その PC の時計）。日付と組み合わせて版を分ける | `0612`・`061230` |
 | `<日時>`（抽出ロイド君） | 取得した時刻 `YYYYMMDD_HHMMSS` | `20261217_173000` |
 | `*.tmp`・`*.tmp.xlsx`・`*.tmp.png` | 書きかけ。書き終わったら本当の名前に置き換える（読む側が書きかけを読まない）。残っていたら落ちた跡なので消してよい（cleanup が 10 分より古いものを消す） | `predict.json.tmp` |
-| `_DONE`・`_JUDGED`・`_READY` | 中身が空の「合図」。ある＝そこまで終わった | |
+| `_DONE`・`_JUDGED` | 中身が空の「合図」。ある＝そこまで終わった | |
 
 **日付の意味に注意**: 仲良し君の `out/<予想日>/` は「予想する日」。抽出ロイド君の `output/raw/<日付>/` は「保存した瞬間の日付」、T_N_E の `Raw/<日付>原本` は「取得を始めた日」、ファイル名の `<日時>` は「取得した時刻」で、**どれも相場の日とは限らない**（取得一覧の「日付の見分け方」）。
 
@@ -100,8 +100,7 @@
 |---|---|---|---|---|
 | `data/raw/<予想日>/<元の名前>` | `collect`（抽出ロイド君の取得記録・T_N_E から写す）、zip の展開、SQLite からの戻し、左下の受け口へのドロップ | 入力ファイル。名前は**元のまま**（抽出ロイド君の名前。4章） | collect.local.toml・`[tne] read_raw / read_in` | 実 |
 | `data/raw/<予想日>/<名前>__<zip名>.<拡張子>` | zip を展開したとき、同じ名前で中身が違うファイルがあったとき | 展開したファイル（どちらも消さない） | — | コ |
-| `data/raw/<予想日>/_READY` | collect の最後 | 空（そろった合図） | — | 実 |
-| `data/raw/<予想日>/collect.json`・`collect_judge.json` | collect（judge は `--for judge`） | 何をどこから写したか、limit_master の固定 pins | — | 実 |
+| `data/raw/<予想日>/collect.json`・`collect_judge.json` | collect（judge は `--for judge`） | 何をどこから写したか、limit_master の固定 pins、集め終わったか（collect.json の先頭の `state`） | — | 実 |
 | `data/raw/<予想日>/.gapfill.json` | collect（足りない入力があったとき。[gapfill] が入のとき） | 足りない入力・取りに行かせた一括と取得・終了コード・秒数、取りに行かなかったときはその理由（note）。毎回上書き | [gapfill] enabled | 実 |
 | `data/raw/.zips.json`・`data/raw/<予想日>/.zips.json` | zip を展開したとき | 展開済みの zip（同じ zip を二度展開しない） | — | 実 |
 | `data/raw/<予想日>/.autosub.json` | 中身から代用を探したとき | 見たファイルの結果（同じファイルを二度読まない） | `[substitute] auto_files` | 実 |

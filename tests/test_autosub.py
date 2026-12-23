@@ -13,6 +13,7 @@ import pytest
 
 from stoppred import api
 from stoppred.core import autosub
+from synth import settle
 
 ROOT = Path(__file__).resolve().parents[1]
 NOW = datetime(2026, 12, 7, 17, 10, tzinfo=timezone.utc)
@@ -114,6 +115,7 @@ def test_file_that_looks_right_but_fails_checks_is_not_used(app, raw):
     # 見出しは市場指数だが、値が数字でない
     (raw / "指数まとめ.csv").write_text("指数名,現在値,前日比\n" + "".join(f"業種{i},x,y\n" for i in range(5)),
                                          encoding="utf-8")
+    settle(raw)
     res = _predict(app, raw)
     assert res.context.error is None
     assert not any(x["logical"] == "sector_index" for x in res.context.meta["substitutes"])
@@ -150,6 +152,7 @@ def test_types_get_new_data_through_substitutes(app, raw):
     from stoppred.ptypes.runner import run_types
     (raw / "jindex_市場指数.csv").rename(raw / "指数まとめ.csv")
     (raw / "order_x.txt").write_text("時刻,コード,買い気配,売り気配\n09:00,1301,100,101\n", encoding="utf-8")
+    settle(raw)
     assert _predict(app, raw).context.error is None
     res = run_types("2026-12-08", root=app)
     st = {r["id"]: r for r in res.rows}
@@ -170,6 +173,7 @@ def test_types_switch_off(app, raw):
     from stoppred.ptypes.runner import run_types
     save_control(app, {"substitute": {"auto_types": False}})
     (raw / "order_x.txt").write_text("時刻,コード,買い気配,売り気配\n09:00,1301,100,101\n", encoding="utf-8")
+    settle(raw)
     assert _predict(app, raw).context.error is None
     res = run_types("2026-12-08", root=app)
     assert not any("候補" in n for n in res.notes)
