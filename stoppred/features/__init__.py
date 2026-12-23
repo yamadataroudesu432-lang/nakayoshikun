@@ -75,6 +75,11 @@ def build(target_date: date | str, raw_dir: str | Path | None = None, *,
     feat = build_price(tables["quote_today"], tables["limit_master"], tables["pts_night"],
                        tables["pts_day"], tables["limit_hits"], cfg, ctx.trade_date,
                        night_value_min_yen=st["pts"]["night_value_min_yen"])
+    if ctx.extra.get("limit_calculated"):
+        # JAX の値幅表が無く計算した日（loaders/limit_calc.py）。基準値段を計算できない銘柄は空にして対象から外す
+        feat["limit_source"] = "table"
+        feat.loc[feat["code"].isin(ctx.extra["limit_unknown"]),
+                 ["base_px", "stop_high", "stop_low", "r_up", "r_down"]] = [float("nan")] * 3 + [0.0, 0.0]
     mat, mat_meta = build_material(feat["code"], tables["disclosure"], tables["jpx_events"], kw,
                                    cfg, trade_date=ctx.trade_date, target_date=t, calendar=cal)
     sup = build_supply(feat["code"], tables["short_sale"], tables["margin"],

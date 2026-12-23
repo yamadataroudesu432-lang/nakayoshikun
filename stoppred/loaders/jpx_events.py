@@ -52,7 +52,14 @@ def _limit_hits(ctx, logical: str) -> pd.DataFrame:
         if re.search(r"安|下|down|DOWN", s):
             return "down"
         return ""
-    df["direction"] = df["direction"].map(direction) if "direction" in df else ""
+    if "direction" in df:
+        df["direction"] = df["direction"].map(direction)
+    elif "type" in df:
+        # JPX の「ストップ情報種別」: 1 ストップ高・2 ストップ安・3 ストップ高気配・4 ストップ安気配
+        kind = {"1": "up", "2": "down", "3": "up", "4": "down"}
+        df["direction"] = df["type"].map(lambda v: kind.get(re.sub(r"\.0$", "", nfkc(v)), "") or direction(v))
+    else:
+        df["direction"] = ""
     if "date" not in df:
         df["date"] = pd.Timestamp(ctx.trade_date)
     df["date"] = pd.to_datetime(df["date"], errors="coerce").fillna(pd.Timestamp(ctx.trade_date))

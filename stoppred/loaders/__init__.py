@@ -10,6 +10,7 @@
 predict --allow-missing（代用して予想する）のときは、必須データが無い・別の日・読めないときも止めず、
 ctx.extra["substitutes"] に記録して代わりの扱い（config/source_info.toml の substitute）で続ける。
 当日の4本値（quote_today）だけは空にできないので、JAX 全銘柄_ナイトと PTS から作る（loaders/substitute.py）。
+値幅表（limit_master）は、--allow-missing が無くても東証の決まりで計算する（loaders/limit_calc.py）。
 """
 from __future__ import annotations
 
@@ -193,8 +194,20 @@ class LoadContext:
 
 
 def _can_sub(ctx: LoadContext, logical: str) -> bool:
-    """必須が欠けたとき止めずに代わりで続けるか。当日の4本値は [substitute] quote_today（既定オン）でも続ける。"""
-    return ctx.allow_missing or (logical == "quote_today" and bool(ctx.extra.get("quote_alt")))
+    """必須が欠けたとき止めずに代わりで続けるか。--allow-missing が無くても、[substitute] の設定で続けるものがある。"""
+    if ctx.allow_missing or (logical == "quote_today" and ctx.extra.get("quote_alt")):
+        return True
+    if not ctx.extra.get("jax_alt"):
+        return False
+    # JAX が取れない日（[substitute] jax_missing、既定オン）: 値幅表は東証の決まりで計算する（loaders/limit_calc.py）。
+    # JAX の空売り規制は、東証の確定分があるときだけ無しで続ける
+    return logical == "limit_master" or (logical == "short_sale_jax_night"
+                                         and bool(ctx.inventory.get("short_sale_jpx")))
+
+
+def _calc_limits(ctx: LoadContext) -> bool:
+    """値幅表が無く、計算で代用することにしたか。"""
+    return any(x["logical"] == "limit_master" and not x.get("auto") for x in ctx.extra.get("substitutes", []))
 
 
 def _call_loader(ctx: LoadContext, logical: str) -> pd.DataFrame | None:
@@ -418,8 +431,10 @@ def load_all(inventory: Inventory, target_date: date | str, *, calendar: Calenda
     ctx.extra["_root"] = str(Path(config_dir).parent)
     ctx.extra["allow_missing"] = bool(allow_missing) and not labels_only
     if not labels_only:
+        from stoppred.loaders import limit_calc
         from stoppred.loaders.substitute import enabled
         ctx.extra["quote_alt"] = enabled(Path(config_dir).parent)
+        ctx.extra["jax_alt"] = limit_calc.enabled(Path(config_dir).parent)
 
     parts: dict[str, list[pd.DataFrame]] = {}
     for logical in LOAD_ORDER:
@@ -433,6 +448,10 @@ def load_all(inventory: Inventory, target_date: date | str, *, calendar: Calenda
             ctx.extra["limit_master_df"] = df
         if df is not None:
             parts.setdefault(TABLE_OF[logical], []).append(df)
+        if logical == "quote_today" and df is not None and len(df) and _calc_limits(ctx):
+            # このあとの照合（夜間PTS・日報・コード存在率）に使う仮の値幅表。拡大や権利落ちは全部読んでから
+            ctx.extra["limit_master_df"] = limit_calc.compute(df)
+            ctx.known_codes = set(ctx.extra["limit_master_df"]["code"])
         # 予想側と答え側の jpxquote を振り分けた結果（quote_today ローダーが置く）
         if logical == "quote_today" and "labels_quote" in ctx.extra:
             parts.setdefault("labels", []).append(ctx.extra["labels_quote"])
@@ -463,6 +482,12 @@ def load_all(inventory: Inventory, target_date: date | str, *, calendar: Calenda
             if x["logical"] == "quote_today":
                 x["how"], x["keep"] = sub["how"], sub["keep"]
                 x["rows"] = int(len(q))
+
+    if _calc_limits(ctx):
+        m = limit_calc.fill(ctx, parts)
+        if m is not None:
+            validate_loader_table("limit_master", m)
+            parts["limit_master"] = [m]
 
     out: dict[str, pd.DataFrame] = {}
     for key in BUNDLE_KEYS:
