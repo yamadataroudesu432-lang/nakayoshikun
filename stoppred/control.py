@@ -57,8 +57,9 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     "count": {"up": 10, "down": 10},
     # T_N_E フォルダ（ツールどうしの受け渡し。stoppred/tne.py）。root が空なら デスクトップ/T_N_E
     # 当日の4本値（JPX株価の現在値・jpx 日報）が無いとき、JPX株価の日足・JPXクオートなどから代わりを作る（loaders/substitute.py）
+    # jax_missing は、JAX の値幅表が無いとき東証の値幅の決まりで計算して予想する（loaders/limit_calc.py）
     # 取り込んだファイルの中身を自動で調べ、足りない入力の代わりに使う（core/autosub.py）。auto_types は予想タイプの判定にも使う
-    "substitute": {"quote_today": True, "auto_files": True, "auto_types": True, "auto_keep": 0.9, "max_mb": 50},
+    "substitute": {"quote_today": True, "jax_missing": True, "auto_files": True, "auto_types": True, "auto_keep": 0.9, "max_mb": 50},
     # 予想する日の決め方（predict_target）。auto = 営業日の switch_at（大引け 15:30）より前は今日・後は翌営業日、
     # today = いつも今日（休場日なら次の営業日。前の決め方）、next = いつも翌営業日
     "target": {"mode": "auto", "switch_at": "15:30"},

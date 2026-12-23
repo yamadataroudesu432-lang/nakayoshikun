@@ -564,6 +564,7 @@ class Watcher:
                  ("時刻で予想", _fmt_val(t.get("on_time")) + (f"（{_fmt_val(t.get('times'))}）" if t.get("on_time") else "")),
                  ("時刻で erume に送る", _fmt_val(t.get("time_notify"))),
                  ("予想する銘柄数", f"上昇 {c['count']['up']}・下落 {c['count']['down']}"),
+                 ("JAX の値幅表の代用", _fmt_val((c.get("substitute") or {}).get("jax_missing", True))),
                  ("当日の4本値の代用", _fmt_val((c.get("substitute") or {}).get("quote_today", True))),
                  ("T_N_E で受け渡し", _fmt_val((c.get("tne") or {}).get("enabled", True))),
                  ("つながりの表示", _fmt_val((c.get("links") or {}).get("enabled", True))),

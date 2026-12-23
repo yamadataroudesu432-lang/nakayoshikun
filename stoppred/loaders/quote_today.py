@@ -14,6 +14,7 @@ import pandas as pd
 
 from stoppred.contracts import DateGateError, LayoutError, SummaryBookError, UnreadableFileError
 from stoppred.core.gates import classify_quote, date_gate
+from stoppred.core.layout import apply_layout
 from stoppred.core.reference import apply_reference, canonical_sector, load_reference
 
 COLS = ["code", "name", "market", "sector33", "prev_close", "open", "high", "low", "close",
@@ -85,6 +86,32 @@ def _role_by_date(ctx, df: pd.DataFrame) -> str:
     return "unknown"
 
 
+def _role_by_pts(ctx, df: pd.DataFrame) -> str:
+    """マスターも日付列も無いときの振り分け: 相場日の夜間PTSの値段が当日終値でなく前日終値に合えば答え側（result）。
+    PTS が読めなければ従来どおり input。"""
+    if "pts_ref" not in ctx.extra:
+        ref = None
+        if "pts_night" in ctx.inventory.sources and ctx.inventory.get("pts_night"):
+            from stoppred.loaders._pts import _date_in_name
+            fi = next((c for c in ctx.inventory.candidates.get("pts_night", [])
+                       if _date_in_name(c.name) == ctx.trade_date), ctx.inventory.get("pts_night")[0])
+            try:
+                p = apply_layout(ctx.read_raw(fi, "pts_night"), ctx.layout("pts_night"), logical="pts_night",
+                                 file=fi.name, target_date=ctx.trade_date).df
+                ref = p.drop_duplicates("code").set_index("code")["close"].astype(float)
+            except (LayoutError, OSError, KeyError):
+                ref = None
+        ctx.extra["pts_ref"] = ref
+    ref = ctx.extra["pts_ref"]
+    if ref is None or "prev_close" not in df:
+        return "input"
+    p = df["code"].map(ref)
+    near_close = (p / df["close"] - 1).abs().median()
+    near_prev = (p / df["prev_close"] - 1).abs().median()
+    lim = ctx.cfg["gates"].get("pts_night_close_dev_max", 0.015)      # _pts.py の照合と同じ
+    return "result" if near_prev < near_close and near_prev <= lim else "input"
+
+
 def _classify(ctx, named, groups, rates) -> None:
     master = ctx.extra.get("limit_master_df")
     g = ctx.cfg["gates"]
@@ -94,6 +121,10 @@ def _classify(ctx, named, groups, rates) -> None:
                                           tol=g["price_match_tolerance"])
         else:
             role, cr, pr = _role_by_date(ctx, df), float("nan"), float("nan")
+            if role == "input" and ("trade_date" not in df or df["trade_date"].isna().all()):
+                role = _role_by_pts(ctx, df)
+                if role == "input":
+                    ctx.extra["quote_undated"] = True   # 相場日のものか、あとで夜間PTSと比べる（loaders/limit_calc.py）
         rates.append((name, role, cr, pr))
         groups[role].append(df)
         ctx.gate("date_gate:quote", "warn" if role == "unknown" else "ok",

@@ -298,6 +298,9 @@ class SettingsWindow:
                         variable=self.sub_quote).grid(row=r + 9, column=0, columnspan=4, sticky="w", pady=(14, 0))
         ttk.Label(f, text="何で代用したかは「足りないデータを見る」と実行中ログに出ます。信用度は代用した分だけ下がります",
                   foreground="#555").grid(row=r + 10, column=0, columnspan=4, sticky="w", padx=(22, 0))
+        self.sub_jax = tk.BooleanVar()
+        ttk.Checkbutton(f, text="JAX の値幅表が無いとき、東証の値幅の決まりで計算して予想する",
+                        variable=self.sub_jax).grid(row=r + 16, column=0, columnspan=4, sticky="w", pady=(8, 0))
         ttk.Label(f, text="予想する日（メイン画面を開いたとき・「今日」ボタン・時刻トリガー）:").grid(
             row=r + 11, column=0, columnspan=2, sticky="w", pady=(14, 0))
         self.tg_mode = tk.StringVar()
@@ -331,6 +334,7 @@ class SettingsWindow:
             v.set(str(self.ctl["cleanup"].get(k, 0)))
         self.cl_temp.set(bool(self.ctl["cleanup"].get("temp_files", True)))
         self.sub_quote.set(bool(self.ctl.get("substitute", {}).get("quote_today", True)))
+        self.sub_jax.set(bool(self.ctl.get("substitute", {}).get("jax_missing", True)))
         tg = C.normalize_target(self.ctl.get("target"))
         self.tg_mode.set(C.TARGET_MODES[tg["mode"]])
         self.tg_at.set(tg["switch_at"])
@@ -356,7 +360,7 @@ class SettingsWindow:
             "options": {k: v.get() for k, v in self.opt_vars.items()},
             "force": {"notify": self.force_notify.get()},
             "extract": {"mode": self.ext_mode.get().strip(), "collect_after": self.ext_collect.get()},
-            "cleanup": cl, "substitute": {"quote_today": self.sub_quote.get(),
+            "cleanup": cl, "substitute": {"quote_today": self.sub_quote.get(), "jax_missing": self.sub_jax.get(),
                                             "auto_files": self.sub_files.get(), "auto_types": self.sub_types.get()}})
         return True
 

@@ -62,13 +62,23 @@ def test_broken_recommended_file_does_not_stop(synth_raw, tmp_path, part):
     assert list((tmp_path / "o" / "errors" / DAY).glob("修復プロンプト_*"))
 
 
-@pytest.mark.parametrize("part", ["jax_空売り規制トリガー抵触_ナイト", "jpx_空売り規制", "四本値_夜"])
+@pytest.mark.parametrize("part", ["jpx_空売り規制", "四本値_夜"])
 def test_broken_required_file_stops_with_its_name(synth_raw, tmp_path, part):
     bad = _break(synth_raw, part)[0]
     res = _run(synth_raw, tmp_path)
     assert res.exit_code == 1 and not _done(tmp_path)
     assert bad.name in res.context.error["message"] and "取り直す" in res.context.error["message"]
     assert _run(synth_raw, tmp_path, allow_missing=True).exit_code in (0, 4) and _done(tmp_path)
+
+
+def test_broken_jax_short_sale_continues_only_with_jpx(synth_raw, tmp_path):
+    """JAX の空売り規制が壊れていても、東証の分が読めれば続ける。両方壊れていれば止める（PR #97 の決まり）。"""
+    bad = _break(synth_raw, "jax_空売り規制トリガー抵触_ナイト")[0]
+    res = _run(synth_raw, tmp_path / "a")
+    assert res.exit_code in (0, 4) and _done(tmp_path / "a")
+    assert any(bad.name in w and "取り直す" in w for w in res.context.warnings)
+    _break(synth_raw, "jpx_空売り規制")
+    assert _run(synth_raw, tmp_path / "b").exit_code == 1 and not _done(tmp_path / "b")
 
 
 def test_all_quotes_truncated_is_not_reported_as_wrong_day(synth_raw, tmp_path):
