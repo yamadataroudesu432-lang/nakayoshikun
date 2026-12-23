@@ -129,6 +129,14 @@ def compile_formula(text: str):
         if isinstance(node, ast.Name) and node.id not in VAR_NAMES and node.id.upper() not in FUNCS \
                 and node.id not in CONSTS:
             raise MarkFormulaError(f"知らない項目: {node.id}（使える項目は {'・'.join(sorted(VAR_NAMES))}）")
+        if isinstance(node, ast.BinOp):
+            if isinstance(node.op, ast.Pow) and not (
+                    isinstance(node.right, ast.Constant) and isinstance(node.right.value, (int, float))
+                    and abs(node.right.value) <= 10 and not any(isinstance(x, ast.Pow) for x in ast.walk(node.left))):
+                raise MarkFormulaError("べき乗（**）の右は 10 までの数だけです（重ねて書けません）")   # 9**9**9 で画面が固まる
+            if isinstance(node.op, ast.Mult) and any(isinstance(x, ast.Constant) and isinstance(x.value, str)
+                                                     for x in (node.left, node.right)):
+                raise MarkFormulaError("文字に掛け算はできません")
         if isinstance(node, ast.Constant) and not isinstance(node.value, (int, float, str, bool)):
             raise MarkFormulaError("使えない値があります")
     return compile(tree, "<式>", "eval")

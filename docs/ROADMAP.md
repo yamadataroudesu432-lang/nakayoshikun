@@ -15,7 +15,7 @@
 
 | 候補 | 根拠 | 関係する資料 |
 |---|---|---|
-| Windows 実機で setup・一括起動/終了・自動実行・ショートカットを通して確かめる | 検証の記録が無い（KI-08） | [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) |
+| Windows 実機で setup・一括起動/終了・自動実行・ショートカットを通して確かめる | 検証の記録が無い（KI-08）。2026-12-22〜23 に大半を実機で確認、残りは TODO TD-04 | [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) |
 | 1週間保有・長期目線の閾値を答え合わせの記録で見直す（v0-draft → 検証済み） | strategies/hold_1week.toml・long_term.toml の「最初の値は検証前の仮置き」 | KI-11 |
 | 補助スコア（新A・C・D・E）の加点幅を較正の結果で決める | plugins/README.md「加点幅は較正の結果を見て人が決める」、prev_stop_follow.py「根拠が1日分しか無いので 0 のまま様子を見る」 | KI-11 |
 | 信用度の掛け率（source_info.toml の keep）を測り直す | README 2章「日数が少ないので、データが増えたら測り直す」 | CONFIGURATION.md |
@@ -26,4 +26,4 @@
 | ~~テストを tkinter の無い環境・Tk 9.0 でも通るようにする~~ 済（PR #67） | KI-01・KI-02 | TEST_REPORT.md |
 | ~~setup.sh も「足りないときだけ入れる」にそろえる~~ 済（PR #67） | KI-03 | — |
 | ~~CI に Windows のジョブを足す~~ 済（PR #67） | KI-12 | DEVELOPMENT.md |
-| バージョンを上げる運用を始める | KI-09・[PROJECT_RULES.md](PROJECT_RULES.md) | VERSION |
+| ~~バージョンを上げる運用を始める~~ 済（0.2.0＝PR #88・0.3.0＝PR #91） | KI-09・[PROJECT_RULES.md](PROJECT_RULES.md) | VERSION |

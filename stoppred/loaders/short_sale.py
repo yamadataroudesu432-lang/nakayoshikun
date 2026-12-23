@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import pandas as pd
 
+from stoppred.contracts import LayoutError
 from stoppred.core.io_utils import to_datetime
 
 SOURCE = {"short_sale_jax_night": "jax_night", "short_sale_jax_day": "jax_day",
@@ -19,11 +20,16 @@ def load(ctx, logical: str) -> pd.DataFrame:
     files = ctx.inventory.get(logical)
     if logical == "short_sale_jpx":
         # 再取得で同名の xls が何本もある日（10/29 の実例）は、相場日のシート（MMDD）を持つものを選ぶ
-        from stoppred.core.io_utils import list_sheets
         want = ctx.trade_date.strftime("%m%d")
         cands = ctx.inventory.candidates.get(logical, files)
-        hit = [c for c in cands if want in list_sheets(c.path)]
-        if hit and not any(want in list_sheets(f.path) for f in files):
+
+        def has_day(f) -> bool:
+            try:
+                return want in ctx.sheets(f, logical)
+            except LayoutError:                 # 壊れた1本は候補にしない（使う1本が壊れていれば read_raw が知らせる）
+                return False
+        hit = [c for c in cands if has_day(c)]
+        if hit and not any(has_day(f) for f in files):
             ctx.warnings.append(f"[{logical}] シート {want} がある {hit[-1].name} を使う")
             files = [hit[-1]]
     for fi in files:

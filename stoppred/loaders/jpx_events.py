@@ -7,7 +7,7 @@ import re
 import numpy as np
 import pandas as pd
 
-from stoppred.core.io_utils import list_sheets, nfkc, read_excel_raw
+from stoppred.core.io_utils import nfkc
 from stoppred.core.layout import apply_layout
 
 EVENT_COLS = ["code", "event", "date", "end_date", "text"]
@@ -20,8 +20,8 @@ def _ex_rights(ctx, logical: str) -> pd.DataFrame:
     frames = []
     spec = ctx.layout(logical)
     for fi in ctx.inventory.get(logical):
-        for sh in list_sheets(fi.path):
-            raw = read_excel_raw(fi.path, sh)
+        for sh in ctx.sheets(fi, logical):
+            raw = ctx.read_raw(fi, logical, sh)
             if raw.empty:
                 continue
             res = apply_layout(raw, spec, logical=logical, file=f"{fi.name}#{sh}")

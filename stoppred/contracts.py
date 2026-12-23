@@ -77,6 +77,12 @@ class SummaryBookError(LayoutError):
     中身が無いだけで壊れてはいないので、黙って飛ばす（修復プロンプトも書かない）。"""
 
 
+class UnreadableFileError(LayoutError):
+    """ファイルそのものが開けない（途中で切れた Excel・文字コードが読めない CSV・Excel で開いたまま・読む権限が無い）。
+    扱いはレイアウト不一致と同じ（推奨は使わずに続行・必須は代用するか止める）で、終了コードは 1（壊れている）。"""
+    exit_code = EXIT_MISSING_INPUT
+
+
 class SameDayLeakError(StopPredError):
     """E20: 検証で同じ日の値を特徴量と正解の両方に使った。"""
     exit_code = EXIT_MISSING_INPUT

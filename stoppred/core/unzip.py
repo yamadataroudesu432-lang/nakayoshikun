@@ -187,6 +187,8 @@ def _extract(zpath: Path, place, rep: ZipReport, depth: int = 1) -> list[Path]:
             if parts is None:
                 rep.problems.append(f"{label}: フォルダの外を指す名前なので出さない")
                 continue
+            if not parts:                                       # 「.」だけの名前（中身を置く先が無い）
+                continue
             base = parts[-1]
             if "__MACOSX" in parts or base.lower() in JUNK or base.startswith("._"):
                 continue

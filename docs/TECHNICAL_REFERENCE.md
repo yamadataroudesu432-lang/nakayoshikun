@@ -4,7 +4,7 @@
 
 ## 1. コマンド（`python -m stoppred <コマンド>`）
 
-共通の引数: `--strategy <パターン>`（既定 `stop_next_day`。`hold_1week`・`long_term`）、`--out <出力の親フォルダ>`（既定 `out/`）。
+共通の引数: `--strategy <パターン>`（既定 `stop_next_day`。`hold_1week`・`long_term`）、`--out <出力の親フォルダ>`（既定 `out/`）。`--root <フォルダ>` で別の仲良し君のフォルダを指せる（テスト用）。日付の引数は `2026-12-08` のほか `2026/12/8`・`20261208` でもよく、読めない書き方は終了コード 1（2026-12-23）。
 Windows では `.venv\Scripts\python -m stoppred …`。
 
 | コマンド | 引数 | 中身 | 書くもの |
@@ -40,6 +40,9 @@ Windows では `.venv\Scripts\python -m stoppred …`。
 | `codes` | `[言葉かコード]` | エラーコードの一覧 | なし |
 | `check-layout` | `--raw` `--date` | 入力の検査 | out/errors/ |
 | `diagnose` | `--raw` `--file` `--logical` `--date` `--only` | 修復プロンプト（悪いファイルがあれば 5） | out/errors/<日付>/ |
+| `erume` | `--kind morning\|result` `--date`（どちらも必須） `--mode register\|draft\|check` `--timing` `--test` | erume に配信予約を頼む（承認は erume の画面） | erume の側 |
+| `erume-settings` | `show\|set`（くわしい引数は [API_REFERENCE.md](API_REFERENCE.md)） | erume の配信設定を見る・変える | erume の config.json・tags.json（erume が書く） |
+| `trio` | `start\|stop\|status` `--from` `--no-wait` | 3アプリを一緒に起動・一緒に起動したものだけ止める・状態 | logs/run/trio.json |
 
 ほかのモジュールの入口:
 
@@ -55,7 +58,7 @@ Windows では `.venv\Scripts\python -m stoppred …`。
 | コード | 意味 |
 |---|---|
 | 0 | 正常 |
-| 1 | 必須ファイルが無い・壊れている・まだ集め終わっていない・想定外のエラー（`__main__.py` は想定外の例外も 1 で返す） |
+| 1 | 必須ファイルが無い・壊れている・まだ集め終わっていない・引数の誤り・想定外のエラー（`__main__.py` は想定外の例外も 1 で返す。読み取り専用・空き容量なし・設定の書き方の誤りは対処も出す） |
 | 2 | 日付照合に失敗 |
 | 3 | 休場日 |
 | 4 | 候補不足（出力はされる）／readiness では「代用すれば予想できる」 |

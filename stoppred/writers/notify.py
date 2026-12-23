@@ -226,6 +226,21 @@ def target_name(target: dict[str, Any], i: int) -> str:
 # 書き出しの入口（write_all が status の後に呼ぶ）
 # ---------------------------------------------------------------------------
 def write(ctx) -> list[Path]:
+    """送れなくても・設定の書き方がまちがっていても、予想（_DONE・終了コード）には影響させない。"""
+    try:
+        return _write(ctx)
+    except Exception as e:  # noqa: BLE001  [notify] の書きまちがいなど。中身（URL）は出さず種類だけ残す
+        msg = f"配信（[notify]）を流せなかった（{type(e).__name__}）。config/outputs.local.toml の [notify] の書き方を確かめる"
+        ctx.warnings.append(msg)
+        try:
+            with open(ctx.path("log"), "a", encoding="utf-8") as f:
+                f.write(f"  ⚠ {msg}\n")
+        except (OSError, KeyError):
+            pass
+        return []
+
+
+def _write(ctx) -> list[Path]:
     cfg = settings(ctx)
     if not wanted(ctx, cfg):
         return []
@@ -254,7 +269,11 @@ def write(ctx) -> list[Path]:
             ok = True
         except (OSError, ValueError, LookupError, RuntimeError, subprocess.SubprocessError,
                 urllib.error.URLError) as e:
+            # 例外の文に URL がそのまま入ることがある（https:// の書き忘れなど）。URL は鍵なので記録に残さない
+            url = resolve_url(t)
             detail = f"{type(e).__name__}: {e}"
+            for secret in filter(None, (url, url.partition("://")[2], url.partition("?")[2])):
+                detail = detail.replace(secret, "＊＊＊")
             ok = False
         history.append({"at": ctx.generated_at, "kind": ctx.kind, "target": name,
                         "ok": ok, "detail": detail, "exit_code": ctx.exit_code})

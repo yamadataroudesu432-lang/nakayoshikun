@@ -60,6 +60,8 @@ def run_predict(target_date: date | str, strategy: str = "stop_next_day",
 
     root = Path(root)
     t = to_date(target_date)
+    if n is not None and n < 1:             # マイナスだと0銘柄の予想に _DONE が付いて配信まで進んでしまう
+        raise StopPredError(f"銘柄数（--n）は 1 以上にする: {n}")
     outputs = load_outputs(root)
     if force:
         allow_missing, require_ready, strict = True, False, False
