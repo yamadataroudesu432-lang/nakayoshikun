@@ -15,12 +15,13 @@ def write(ctx) -> list[Path]:
         return []
     from stoppred.control import load_control
     cfg = load_control(ctx.root)
-    if not cfg["image"].get("auto") and not _for_tne(ctx, cfg):
+    if not cfg["image"].get("auto") and (ctx.trial or not _for_tne(ctx, cfg)):
         return []
     from stoppred.imaging import write_images
     from stoppred.writers.json import payload
     try:
-        paths, why = write_images(ctx.root, ctx.out_dir, kind=ctx.kind, body=payload(ctx), cfg=cfg)
+        paths, why = write_images(ctx.root, ctx.out_dir, kind=ctx.kind, body=payload(ctx), cfg=cfg,
+                                  to_tne=not ctx.trial)
     except Exception as e:  # noqa: BLE001
         paths, why = [], f"{type(e).__name__}: {e}"
     if why:

@@ -1,6 +1,6 @@
 # 全ファイルの役割一覧（FILE_REFERENCE）
 
-基準: main `e77252d`（PR #73 まで。2026-12-14 に、表に無かった3ファイルを足した。2026-12-23 に main `9058554`（PR #97 まで）＋PR #96 と突き合わせ、2ファイルを足して行数をそろえた）。Git に入っている **382 ファイルすべて**（`git ls-files`）を載せる。今回追加した docs/ の資料は最後の表。
+基準: main `e77252d`（PR #73 まで。2026-12-14 に、表に無かった3ファイルを足した。2026-12-23 に main `9058554`（PR #97 まで）＋PR #96 と突き合わせ、2ファイルを足して行数をそろえた）。Git に入っている **383 ファイルすべて**（`git ls-files`）を載せる。今回追加した docs/ の資料は最後の表。
 
 - 「役割」は、Python ファイルはモジュールの説明文（docstring）の1行目、それ以外は中身を読んで書いた。
 - 「関係・依存」は Python ファイルの import から機械的に取り出した（内部＝stoppred の中、外部＝pandas などの外部ライブラリと tkinter）。
@@ -133,7 +133,7 @@
 | `stoppred/ai/__init__.py` | ローカルAI（任意）。既定はオフ。config/ai.toml の [ai] と、画面で保存した config/ai.local.toml を読む。 | 15 行 | 内部: ai.client・ai.config | 既定オフ。オフのとき一切通信しない決まりを守る（tests/test_scout_ai.py） | 実装済み・既定オフ |
 | `stoppred/ai/client.py` | ローカルAIサーバーへの問い合わせ（標準の urllib だけ）。 | 136 行 | 内部: ai.config | 既定オフ。オフのとき一切通信しない決まりを守る（tests/test_scout_ai.py） | 実装済み・既定オフ |
 | `stoppred/ai/config.py` | ローカルAIの設定の読み書き。config/ai.toml（既定）に config/ai.local.toml（この PC だけ・画面で保存）を重ねる。 | 78 行 | 標準ライブラリのみ | 既定オフ。オフのとき一切通信しない決まりを守る（tests/test_scout_ai.py） | 実装済み・既定オフ |
-| `stoppred/api.py` | 他のプログラムから呼ぶ入口（B）。設計書 9章・11.3。 | 200 行 | 内部: contracts・control・core.calendar・core.datefmt・core.diagnose・core.ready・core.store・evaluate.judge… | 変えたら関係する資料（PROJECT_RULES.md の対応表）を確認する | 実装済み |
+| `stoppred/api.py` | 他のプログラムから呼ぶ入口（B）。設計書 9章・11.3。 | 208 行 | 内部: contracts・control・core.calendar・core.datefmt・core.diagnose・core.ready・core.store・evaluate.judge… | 変えたら関係する資料（PROJECT_RULES.md の対応表）を確認する | 実装済み |
 | `stoppred/cleanup.py` | いらないデータの削除。 | 199 行 | 内部: control・core.datefmt | 変えたら関係する資料（PROJECT_RULES.md の対応表）を確認する | 実装済み |
 | `stoppred/collect.py` | 抽出ロイド君の取得記録から予想日のフォルダを作る（python -m stoppred collect）。 | 635 行 | 内部: stoppred・api・contracts・core・core.calendar・core.datefmt・core.dayfolders・core.discover… | 変えたら関係する資料（PROJECT_RULES.md の対応表）を確認する | 実装済み |
 | `stoppred/contracts.py` | ★ 二人の約束（設計書 15.1・15.2）。 | 331 行 | 外部: pandas | ★ ローダー→特徴量→パターンの約束（列定義・終了コード・例外）。変えると全体に影響。CONTRACT_VERSION と schema_version を確認 | 実装済み |
@@ -163,7 +163,7 @@
 | `stoppred/evaluate/__init__.py` | （モジュールの説明なし） | 0 行 | 標準ライブラリのみ | 答え合わせ・較正の結果が変わる。calibrate は設定を書き換えない決まりを守る | 実装済み |
 | `stoppred/evaluate/backtest.py` | バックテスト（設計書 8章 工程6）: 日付別フォルダを順に流し、前日情報 → 翌日結果で到達率を集計。 | 311 行 | 内部: contracts・core.calendar・core.datefmt・core.discover・core.gates・core.io_utils・core.layout・core.price_limit…<br>外部: pandas | 答え合わせ・較正の結果が変わる。calibrate は設定を書き換えない決まりを守る | 実装済み |
 | `stoppred/evaluate/calibrate.py` | 較正（B）。設計書 2.1・8章 工程7・10.3。 | 267 行 | 内部: core.io_utils・evaluate.judge・strategies.registry<br>外部: pandas | 答え合わせ・較正の結果が変わる。calibrate は設定を書き換えない決まりを守る | 実装済み |
-| `stoppred/evaluate/judge.py` | 答え合わせ（B）。設計書 2.1・3.6・11.2。 | 164 行 | 内部: api・contracts・core・core.calendar・core.gates・core.io_utils・features・ptypes.runner…<br>外部: pandas | 答え合わせ・較正の結果が変わる。calibrate は設定を書き換えない決まりを守る | 実装済み |
+| `stoppred/evaluate/judge.py` | 答え合わせ（B）。設計書 2.1・3.6・11.2。 | 167 行 | 内部: api・contracts・core・core.calendar・core.gates・core.io_utils・features・ptypes.runner…<br>外部: pandas | 答え合わせ・較正の結果が変わる。calibrate は設定を書き換えない決まりを守る | 実装済み |
 | `stoppred/export.py` | 予想で使ったデータのダウンロード（項目別・一括、Excel / CSV）。 | 555 行 | 内部: stoppred・contracts・core.calendar・core.io_utils・core.store・features・ptypes・strategies.registry…<br>外部: openpyxl・pandas | 変えたら関係する資料（PROJECT_RULES.md の対応表）を確認する | 実装済み |
 | `stoppred/extractor.py` | 抽出ロイド君（extractor-droid-no1）とのつながり: PC の中から探す・出力を調べる・使うかどうかの設定。 | 665 行 | 内部: collect・core.discover・tne・tools.setup_env | 変えたら関係する資料（PROJECT_RULES.md の対応表）を確認する | 実装済み |
 | `stoppred/gapfill.py` | 予想・答え合わせに足りないデータだけを抽出ロイド君に取らせる（足りない入力→一括のうちその取得、取得中なら待つ、.gapfill.json に記録）。2026-12-20 | 約 210 行 | 内部: extractor・trio・appwatch | [gapfill.parts] の取得の名前は抽出ロイド君の core/settings.py の batch_modes に合わせる。tests/test_gapfill.py | 実装済み |
@@ -192,7 +192,7 @@
 | `stoppred/gui/types_window.py` | 「予想タイプの一覧」ウィンドウ（管理側が見る画面。tkinter）。 | 309 行 | 内部: stoppred・ptypes.report<br>外部: tkinter | 画面を変えたら SCREEN_REFERENCE.md・USER_MANUAL.md・docs/guide/index.html も直す。tests/test_gui.py は画面（DISPLAY）が無いと一部 skip | 実装済み |
 | `stoppred/gui/vscroll.py` | メイン画面の右の縦スクロールバー（画面に収まらないときだけ出す。中身を Canvas の上の枠に置き、要る高さを計り直すのは窓の大きさ・倍率・表示の切り替えのときだけ）。 | 約 120 行 | 外部: tkinter | tkinter はメインのスレッドからだけ触る（KI-18）。要る高さは gui/app.py の _need_height が決める | 実装済み |
 | `stoppred/gui/zoom.py` | 画面の表示倍率（メイン画面の「−」「100%」「＋」、Ctrl+＋ / Ctrl+− / Ctrl+0）。 | 211 行 | 外部: tkinter | モジュールの先頭で tkinter を import する（tests/test_zoom.py は tkinter の無い Python では飛ばす。2026-12-13 に KI-01 を直した） | 実装済み |
-| `stoppred/imaging.py` | 提供スペースの画像を PNG に書き出す（上昇・下落をまとめて1枚／別々の2枚／上昇だけ／下落だけ）。 | 680 行 | 内部: control・fonts・gui・sheet・tne<br>外部: PIL | 変えたら関係する資料（PROJECT_RULES.md の対応表）を確認する | 実装済み |
+| `stoppred/imaging.py` | 提供スペースの画像を PNG に書き出す（上昇・下落をまとめて1枚／別々の2枚／上昇だけ／下落だけ）。 | 684 行 | 内部: control・fonts・gui・sheet・tne<br>外部: PIL | 変えたら関係する資料（PROJECT_RULES.md の対応表）を確認する | 実装済み |
 | `stoppred/links.py` | 抽出ロイド君・erume とのつながり（いま動いていて、つながっているか・in と out のどちら向きか）。 | 569 行 | 内部: stoppred・collect・control・gui.state・tools.launcher・writers | 変えたら関係する資料（PROJECT_RULES.md の対応表）を確認する | 実装済み |
 | `stoppred/erume_deliver.py` | erume に配信予約を頼む: erume のフォルダで `node scripts/deliver.mjs` を1回流す（承認は erume の画面）・`erume` コマンド。 | 402 行 | 内部: links・trio | erume の中身は変えない。配信登録は erume の承認があるときだけ | 実装済み |
 | `stoppred/trio.py` | 3アプリを一緒に起動: 抽出ロイド君・erume を相手自身の入口で起動・応答の確認・一緒に起動したものだけ止める・自動読み込みの中の見張り（Follower）・`trio` コマンド。 | 629 行 | 内部: control・links・tools.launcher・watch | 相手のアプリの中身は変えない。ポート番号だけで止めない | 実装済み |
@@ -218,7 +218,7 @@
 | `stoppred/ptypes/bars.py` | 日足（1銘柄1日1行）を SQLite の bars に貯める。予想タイプの日足の計算と答え合わせに使う。 | 187 行 | 内部: loaders.jpx_json・strategies.long_term<br>外部: pandas | SQLite の bars / ptype_meta を作る | 実装済み |
 | `stoppred/ptypes/report.py` | 管理側が見る、予想タイプの全項目のデータ（集計と明細）。 | 276 行 | 内部: stoppred・core.store<br>外部: numpy・pandas | 画面からも読むので ptypes/__init__.py に pandas を持ち込まない（軽さの決まり）。SQLite の ptype_* 表（DATABASE.md） | 実装済み |
 | `stoppred/ptypes/rules.py` | 予想タイプごとの銘柄の選び方（決まった計算だけ。AI・機械学習は使わない）。 | 416 行 | 内部: ptypes・strategies.registry・writers.json<br>外部: numpy・pandas | 画面からも読むので ptypes/__init__.py に pandas を持ち込まない（軽さの決まり）。SQLite の ptype_* 表（DATABASE.md） | 実装済み |
-| `stoppred/ptypes/runner.py` | 予想タイプを全部流して、予想と答え合わせを SQLite に残す（python -m stoppred types run / judge / stats）。 | 715 行 | 内部: stoppred・contracts・core.calendar・core.datefmt・core.io_utils・core.store・features・ptypes…<br>外部: pandas | SQLite の ptype_runs / ptype_picks / ptype_results を作る。表の形を変えたら DATABASE.md・MIGRATIONS.md | 実装済み |
+| `stoppred/ptypes/runner.py` | 予想タイプを全部流して、予想と答え合わせを SQLite に残す（python -m stoppred types run / judge / stats）。 | 717 行 | 内部: stoppred・contracts・core.calendar・core.datefmt・core.io_utils・core.store・features・ptypes…<br>外部: pandas | SQLite の ptype_runs / ptype_picks / ptype_results を作る。表の形を変えたら DATABASE.md・MIGRATIONS.md | 実装済み |
 | `stoppred/scout.py` | 新しい銘柄を探す（python -m stoppred scout）。 | 323 行 | 内部: ai・ai.client・core.calendar・features<br>外部: pandas | 変えたら関係する資料（PROJECT_RULES.md の対応表）を確認する | 実装済み |
 | `stoppred/sheet.py` | 提供スペースの表（メイン画面の見本・画像の書き出し）の中身と、行・セルの手直し。 | 213 行 | 内部: imaging | 変えたら関係する資料（PROJECT_RULES.md の対応表）を確認する | 実装済み |
 | `stoppred/strategies/__init__.py` | （モジュールの説明なし） | 0 行 | 標準ライブラリのみ | 予想の結果が変わる。閾値は strategies/*.toml に置き、コードに数字を書かない。rule_version を上げ、CHANGELOG.md に残す | 実装済み |
@@ -244,9 +244,9 @@
 | `stoppred/tools/setup_env.py` | 一括セットアップ（python -m stoppred setup）。setup.bat / setup.command / setup.sh から呼ばれる。 | 1013 行 | 内部: stoppred・api・collect・core.calendar・core.jp_calendar・extractor・tools.launcher・watch | タスク スケジューラ・crontab・デスクトップのショートカットを作る。何度流しても同じ結果（冪等）を保つ | 実装済み |
 | `stoppred/urls.py` | 取得できなかった URL の一括解析・一括抽出。 | 249 行 | 内部: stoppred・collect・core.calendar・core.datefmt・core.readiness | 変えたら関係する資料（PROJECT_RULES.md の対応表）を確認する | 実装済み |
 | `stoppred/watch.py` | 自動読み込み（python -m stoppred watch）。data/raw にファイルが入ったら動く。 | 633 行 | 内部: stoppred・core.calendar・core.datefmt・core.ready・core.unzip・monitor・ptypes | 常駐する見張り役。pandas を読まない・30秒ごと・重い処理は低優先度の別プロセス、の軽さの決まりを守る | 実装済み |
-| `stoppred/writers/__init__.py` | 書き出し（B）。設計書 2.3・11.2。形式ごとに1ファイル（json / xlsx / status / log）。 | 85 行 | 内部: strategies.base<br>外部: pandas | erume が読む出力の形に関わる。predict.json は schemas/predict.schema.json に通ること。_DONE/_JUDGED は最後に置く順序を崩さない | 実装済み |
+| `stoppred/writers/__init__.py` | 書き出し（B）。設計書 2.3・11.2。形式ごとに1ファイル（json / xlsx / status / log）。 | 86 行 | 内部: strategies.base<br>外部: pandas | erume が読む出力の形に関わる。predict.json は schemas/predict.schema.json に通ること。_DONE/_JUDGED は最後に置く順序を崩さない | 実装済み |
 | `stoppred/writers/factcheck.py` | 答え合わせのたびの結果配信のファクトチェック（stoppred/factcheck.py の 1〜4。入力は読み直さないので軽い）。 | 35 行 | 内部: control・factcheck・writers.json | erume が読む出力の形に関わる。predict.json は schemas/predict.schema.json に通ること。_DONE/_JUDGED は最後に置く順序を崩さない | 実装済み |
-| `stoppred/writers/image.py` | 予想・答え合わせのたびに提供スペースの画像（PNG）を書く（stoppred/imaging.py）。 | 42 行 | 内部: control・imaging・writers.json | erume が読む出力の形に関わる。predict.json は schemas/predict.schema.json に通ること。_DONE/_JUDGED は最後に置く順序を崩さない | 実装済み・既定オフ（[image] auto=false） |
+| `stoppred/writers/image.py` | 予想・答え合わせのたびに提供スペースの画像（PNG）を書く（stoppred/imaging.py）。 | 43 行 | 内部: control・imaging・writers.json | erume が読む出力の形に関わる。predict.json は schemas/predict.schema.json に通ること。_DONE/_JUDGED は最後に置く順序を崩さない | 実装済み・既定オフ（[image] auto=false） |
 | `stoppred/writers/json.py` | predict.json / judge.json（B）。設計書 11.2。 | 235 行 | 内部: control・imaging・strategies.base<br>外部: pandas | erume が読む出力の形に関わる。predict.json は schemas/predict.schema.json に通ること。_DONE/_JUDGED は最後に置く順序を崩さない | 実装済み |
 | `stoppred/writers/log.py` | run.log（B）。設計書 10.5。 | 66 行 | 標準ライブラリのみ | erume が読む出力の形に関わる。predict.json は schemas/predict.schema.json に通ること。_DONE/_JUDGED は最後に置く順序を崩さない | 実装済み |
 | `stoppred/writers/notify.py` | 予想が出たらすぐ配信（B）。status が _DONE / _JUDGED を置いた直後に動く。 | 289 行 | 内部: writers.json・writers.status | URL・トークンをリポジトリに書かない（url_env か outputs.local.toml）。送れなくても予想・_DONE・終了コードを変えない | 実装済み・既定オフ（[notify] enabled=false） |
@@ -283,7 +283,7 @@
 | `tests/synth.py` | テスト用の合成データ（実データではない）。 | 173 行 | 内部: core.price_limit<br>外部: numpy・pandas | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_backtest.py` | バックテストの骨組み（A）。パターンは見本の簡易版（B の stop_next_day ができたら差し替え）。 | 137 行 | 内部: contracts・core.calendar・core.check_layout・evaluate.backtest・strategies.base<br>外部: pandas・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_backtest_days.py` | 過去8日の実データ（日報とJAXマスターだけ、使う列に絞ったもの）で入力側を回帰テストする。 | 44 行 | 内部: core.discover・core.price_limit・loaders<br>外部: pandas・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
-| `tests/test_broken_inputs.py` | 壊れた・読めない入力、設定や引数の誤り、式の暴走、伏せ字、Excel の式、大きい CSV の速さ（2026-12-23 の総合テストで見つけた不具合の再発防止）。 | 234 行 | 内部: __main__・api・core・loaders・writers・gui.livelog<br>外部: openpyxl・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直す | 実装済み |
+| `tests/test_broken_inputs.py` | 壊れた・読めない入力、設定や引数の誤り、式の暴走、伏せ字、Excel の式、大きい CSV の速さ（2026-12-23 の総合テストで見つけた不具合の再発防止）。 | 236 行 | 内部: __main__・api・core・loaders・writers・gui.livelog<br>外部: openpyxl・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直す | 実装済み |
 | `tests/test_autosub.py` | 名前の違うファイルを中身で見つけて代用する・記録が残る・取り違えない（名前の手がかり・別の日）・そろっている日は読まない・設定オフ・キャッシュ・代用で出せた予想タイプと新しいタイプの候補。 | 259 行 | 内部: api・control・core.autosub・ptypes.runner・（tests の）synth<br>外部: openpyxl・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_calendar_discover.py` | 工程1: 休場日・営業日・入力探索（設計書 8章 工程1の完了条件）。 | 84 行 | 内部: contracts・core.calendar・core.discover・features<br>外部: pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_calendar_stats.py` | 期間別の成績（stoppred/gui/stats.py）と、予想と結果のカレンダー HTML（stoppred/gui/calendar_page.py）。 | 175 行 | 内部: __main__・core・gui・gui.app<br>外部: pytest・tkinter | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
@@ -321,6 +321,7 @@
 | `tests/test_limit_calc.py` | JAX の値幅表が無い日の計算（過去9日の JAX との突き合わせ・4倍は片側だけ・分割の除外・別の日の停止・設定オフ）。 | 169 行 | 内部: core.price_limit・loaders.limit_calc・tests.synth<br>外部: pandas・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_links.py` | 抽出ロイド君（in）・erume（out）とのつながり（stoppred/links.py）。 | 257 行 | 内部: stoppred・__main__・gui.app・monitor<br>外部: pytest・tkinter | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_bulk_boxes.py` | メイン画面の一括ボックス「予想を出す」「結果を出す」（予想の種類・工程・止める・保存）と erume_deliver（偽の node）。 | 270 行 | 内部: gui.state・gui.app・erume_deliver・ptypes<br>外部: pytest・tkinter | テストを消す・飛ばして緑にしない | 実装済み |
+| `tests/test_trial_out.py` | 出力先を変えた試しの予想・答え合わせと setup の動作確認が、データベース・T_N_E・台帳に触らない（KI-37・KI-38）。 | 91 行 | 内部: api・evaluate.judge・tne・tools.setup_env<br>外部: PIL・pytest | テストを消す・飛ばして緑にしない | 実装済み |
 | `tests/test_trio.py` | 3アプリを一緒に起動（stoppred/trio.py）: 設定・Windows の入口の選び方・見張りは動き出したときだけ・偽の抽出ロイド君と erume（node）で起動 → 二重起動しない → 一緒に起動したものだけ止める。 | 271 行 | 内部: trio・control・tools.launcher・__main__・gui.settings<br>外部: pytest・node（無ければ1件 skip） | テストを消す・飛ばして緑にしない | 実装済み |
 | `tests/test_appmonitor.py` | 3アプリの見守りモニター（appwatch.py・gui/monitor_window.py）: 偽の抽出ロイド君（HTTP）・erume のログ・out/monitor で状態の決まり方・秘密を出さない・設定・コマンド・画面・メニュー。 | 485 行 | 内部: appwatch・gui.monitor_window・gui.app・__main__<br>外部: pytest・tkinter | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_livelog.py` | 「実行中ログ」の画面（stoppred/gui/livelog.py）: 右の縦のボタンで切り替え・日本語の行・ファイルに残す。 | 91 行 | 内部: gui.app・gui.livelog<br>外部: pytest・tkinter | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |

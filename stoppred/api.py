@@ -37,6 +37,12 @@ def out_dir_for(target: date, strategy: str, root: Path = ROOT, out_root: str | 
     return Path(out_root or root / "out") / target.isoformat() / strategy
 
 
+def is_trial_out(root: str | Path, out_root: str | Path | None) -> bool:
+    """出力先（--out）をいつもの out/ と違う場所にしたか。試しの予想とみなし、データベースと T_N_E には書かない
+    （本番の記録や、erume が配信に読む <予想日>.png を上書きしないため）。"""
+    return bool(out_root) and Path(out_root).resolve() != (Path(root) / "out").resolve()
+
+
 @dataclass
 class RunResult:
     exit_code: int
@@ -72,7 +78,8 @@ def run_predict(target_date: date | str, strategy: str = "stop_next_day",
     st.cfg.n_by_dir = pick_counts(root=root)     # 予想する銘柄数（設定 → 銘柄数。config/control*.toml の [count]）
     ctx = WriteContext(kind="predict", strategy=st.cfg, target_date=t.isoformat(),
                        out_dir=out_dir_for(t, strategy, root, out_root), outputs=outputs,
-                       generated_at=now_iso(outputs["json"]["timezone"], now), root=root, force=force)
+                       generated_at=now_iso(outputs["json"]["timezone"], now), root=root, force=force,
+                       trial=is_trial_out(root, out_root))
     try:
         loaded: dict[str, Any] = {}
         fs = build(t, raw_dir, strategy=strategy, root=root, strict=strict,
@@ -106,9 +113,10 @@ def run_predict(target_date: date | str, strategy: str = "stop_next_day",
         ctx.warnings.append("強制的に予想を出した（足りない入力は代用・集め終わりと信頼度の基準は見ない）")
     if write:
         _repair_prompts(ctx, raw_dir, t, root, out_root, gates=(fs.meta or {}).get("gates"))
-        ctx.warnings += _to_store(root, t, raw_dir, loaded, fs.table)
-        if callable(prepare):
-            _metrics_to_store(root, t, table)
+        if not ctx.trial:
+            ctx.warnings += _to_store(root, t, raw_dir, loaded, fs.table)
+            if callable(prepare):
+                _metrics_to_store(root, t, table)
         write_all(ctx)
         _record_substitutes(root, t, fs, out_root)
     return RunResult(ctx.exit_code, payload(ctx), ctx)

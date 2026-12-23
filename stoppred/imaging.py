@@ -537,8 +537,10 @@ def check_image(img, *, ncols: int, rows_per_block: list[int], counts: list[int]
 
 
 def write_images(root: str | Path, out_dir: str | Path, *, kind: str, body: dict[str, Any] | None = None,
-                 split: str | None = None, cfg: dict[str, Any] | None = None) -> tuple[list[Path], str]:
-    """(書いた PNG, 書けなかった理由)。body が無ければ out_dir の predict.json / judge.json を読む。"""
+                 split: str | None = None, cfg: dict[str, Any] | None = None,
+                 to_tne: bool = True) -> tuple[list[Path], str]:
+    """(書いた PNG, 書けなかった理由)。body が無ければ out_dir の predict.json / judge.json を読む。
+    to_tne=False なら T_N_E には写さない（出力先を変えた試しの予想）。"""
     from stoppred.control import image_spec, load_control, pick_counts
     out_dir = Path(out_dir)
     cfg = cfg or load_control(root)
@@ -580,6 +582,8 @@ def write_images(root: str | Path, out_dir: str | Path, *, kind: str, body: dict
         written.append(p)
     if not written:
         return [], "上昇・下落の銘柄数がどちらも 0（設定 → 銘柄数）なので画像は書かない"
+    if not to_tne:
+        return written, ""
     tne_paths = written
     if judged:
         tne_paths = _erume_judge(root, out_dir, body=body, cfg=cfg, split=split, written=written, edits=edits,

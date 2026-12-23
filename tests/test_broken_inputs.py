@@ -156,8 +156,10 @@ def test_broken_store_toml_does_not_stop(synth_raw, tmp_path, monkeypatch):
     monkeypatch.setenv("NAKAYOSHI_STORE", "1")
     app = _app(tmp_path)
     (app / "config" / "store.local.toml").write_text("[[[broken", encoding="utf-8")
-    res = _run(synth_raw, tmp_path, root=app)
-    assert _done(tmp_path) and any("store.local.toml" in w for w in res.context.warnings)
+    # いつもの out/ に書く予想だけがデータベースにしまう（出力先を変えた試しの予想はしまわない。KI-37）
+    res = run_predict(DAY, raw_dir=synth_raw, root=app, history_dir=tmp_path / "h")
+    assert (app / "out" / DAY / "stop_next_day" / "_DONE").exists()
+    assert any("store.local.toml" in w for w in res.context.warnings)
 
 
 def test_broken_outputs_toml_names_the_file(synth_raw, tmp_path, capsys):

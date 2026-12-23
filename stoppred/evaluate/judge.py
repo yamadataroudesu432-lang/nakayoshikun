@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from stoppred.api import ROOT, RunResult, now_iso, out_dir_for
+from stoppred.api import ROOT, RunResult, is_trial_out, now_iso, out_dir_for
 from stoppred.contracts import EXIT_OK, MissingInputError, StopPredError
 from stoppred.core.calendar import Calendar, to_date
 from stoppred.core.gates import assert_forward
@@ -83,7 +83,8 @@ def run_judge(target_date: date | str, strategy: str = "stop_next_day",
     pred_t = cal.add_business_days(t, -(st.cfg.horizon_days - 1)) if st.cfg.horizon_days > 1 else t
     out_dir = out_dir_for(pred_t, strategy, root, out_root)
     ctx = WriteContext(kind="judge", strategy=st.cfg, target_date=pred_t.isoformat(), out_dir=out_dir,
-                       outputs=outputs, generated_at=now_iso(outputs["json"]["timezone"], now), root=root)
+                       outputs=outputs, generated_at=now_iso(outputs["json"]["timezone"], now), root=root,
+                       trial=is_trial_out(root, out_root))
     try:
         Calendar.load(root / "config" / "holidays.csv").require_business_day(t)
         pj = out_dir / outputs["files"]["predict_json"]
@@ -121,11 +122,13 @@ def run_judge(target_date: date | str, strategy: str = "stop_next_day",
     ctx.exit_code = EXIT_OK
     if write:
         write_all(ctx)
-        append_history(history_path(strategy, root, history_dir), pred_t.isoformat(), ctx.trade_date,
-                       pred, labels)
-        # 予想タイプ（stoppred/ptypes）の答え合わせにも使う: 読んだ4本値を日足に足すだけ（ファイルは読み直さない）
-        from stoppred.ptypes.runner import record_labels
-        record_labels(root, lab)
+        if history_dir or not ctx.trial:            # 出力先を変えた試しの答え合わせは本番の台帳に入れない
+            append_history(history_path(strategy, root, history_dir), pred_t.isoformat(), ctx.trade_date,
+                           pred, labels)
+        if not ctx.trial:
+            # 予想タイプ（stoppred/ptypes）の答え合わせにも使う: 読んだ4本値を日足に足すだけ（ファイルは読み直さない）
+            from stoppred.ptypes.runner import record_labels
+            record_labels(root, lab)
     return RunResult(ctx.exit_code, payload(ctx), ctx)
 
 
