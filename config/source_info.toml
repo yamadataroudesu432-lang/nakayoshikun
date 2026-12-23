@@ -47,7 +47,7 @@ url = "https://www.japanalternativex.co.jp/api/web/instruments/day/list/csv/"
 file = "jax_JAX_全銘柄_デイ.csv（夜に取ったときは jax_JAX_全銘柄_ナイト.csv が翌営業日用）"
 when = "大引け後（ナイトは夜間取引が始まった後）と翌朝"
 extractor = "一括「ストップ予想 大引け後」「予想直前」の jax（JAX_全銘柄_デイ・JAX_全銘柄_ナイト）"
-substitute = "当日の終値から東証の値幅表で計算する（値幅拡大・権利落ちの銘柄はずれる）"
+substitute = "当日の終値と東証の値幅表で計算する（設定「JAX の値幅表が無いとき計算する」。値幅の拡大は制限値幅の該当銘柄で反映し、株式分割などで計算できない銘柄は外す。配当落ちは配当の分だけずれる）"
 weight = 15
 keep = 0.96
 keep_fallback = 1.0
@@ -96,7 +96,7 @@ url = "https://www.japanalternativex.co.jp/api/web/instruments/night/short_sale_
 file = "jax_JAX_空売り規制トリガー抵触_ナイト.csv"
 when = "夜間取引のあと〜翌朝"
 extractor = "一括「ストップ予想 大引け後」「予想直前」の jax（JAX_空売り規制トリガー抵触_ナイト）"
-substitute = "抵触なしとして扱う（条件④が付かない）"
+substitute = "東証の空売り規制だけで判定する。それも無ければ、抵触なしとして扱う（条件④が付かない）"
 weight = 5
 keep = 1.0
 

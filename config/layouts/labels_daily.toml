@@ -37,6 +37,9 @@ type = "price"
 [columns.am_close]
 aliases = ["前場終値"]
 type = "price"
+# 最終気配（ｳ192.00＝売気配・ｶ＝買気配）。終値より後に気配が動いた銘柄は、これが翌営業日の基準値段（loaders/limit_calc.py）
+[columns.last_quote]
+aliases = ["最終気配"]
 [columns.name]
 aliases = ["銘柄名"]
 [columns.market]

@@ -228,6 +228,14 @@ def assess(raw_dir: str | Path, target_date: date, root: str | Path, *, cal=None
             q.note = "JPXクオートで終値・前日終値を作る（高値・安値は無いので一時ストップは見ない）"
             keeps["quote_today"] = float(info.get("quote_today", {}).get("keep_jquote", _keep(info, "quote_today", "")))
     gone = [r.logical for r in rows if r.status in ("missing", "wrongday")]
+    by = {r.logical: r for r in rows}
+    from stoppred.loaders import limit_calc
+    if limit_calc.enabled(root):
+        # JAX が無い日（[substitute] jax_missing）: 値幅表は当日の4本値から計算し、空売り規制は東証の分で見る
+        for k, base, note in (("limit_master", "quote_today", "当日の終値と東証の値幅表で計算する"),
+                              ("short_sale_jax_night", "short_sale_jpx", "東証の空売り規制だけで判定する")):
+            if k in by and base in by and by[k].status == "missing" and by[base].status in ("ok", "fallback", "substitute"):
+                by[k].status, by[k].note = "substitute", note
     if gone:
         # 名前で見つからない入力は、未使用のファイルの見出しから代わりになりそうなものを探す（core/autosub.py。
         # [substitute] auto_files。本当に使えるかは予想のときにレイアウト検証・日付の照合で確かめる）

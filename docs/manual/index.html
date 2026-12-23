@@ -528,7 +528,7 @@ python -m stoppred judge --date 2026-12-08</pre></div>
 <div class="cb" data-lab="shell"><pre>python -m stoppred predict --date 2026-12-08 --allow-missing</pre></div>
 <div class="tw"><table class="stack"><thead><tr><th>足りない入力</th><th>代わり</th></tr></thead><tbody>
   <tr><td>当日の4本値（JPX株価）</td><td>jpx 日報。それも無ければ JAX 全銘柄_ナイトの基準値段（＝当日終値）を終値、日中PTSの前日終値を前日終値にする（高値・安値が分からないので一時ストップは見ない。名前・市場・業種は値幅表と <code>config/stock_reference.csv</code>）</td></tr>
-  <tr><td>翌営業日の値幅表（JAX 全銘柄）</td><td>デイが無ければナイト。どちらも無ければ当日の終値から東証の値幅表で計算する（値幅拡大・権利落ちの銘柄はずれる）</td></tr>
+  <tr><td>翌営業日の値幅表（JAX 全銘柄）</td><td>デイが無ければナイト。どちらも無ければ当日の終値から東証の値幅の決まりで計算する（<code>--allow-missing</code> が無くても行う。<code>[substitute] jax_missing</code>。株式分割などで計算できない銘柄は外す）</td></tr>
   <tr><td>夜間PTS</td><td>夜間の約定なしとして扱い、日中PTSで判定する（v3.4 と同じ）</td></tr>
   <tr><td>日中PTS</td><td>日中PTSなしとして扱う（夜間PTSだけで判定）</td></tr>
   <tr><td>空売り規制</td><td>抵触なしとして扱う（条件④が付かない）</td></tr>
@@ -1308,6 +1308,7 @@ r_min = <span class="c-n">0.5</span></pre></div>
 <ol>
   <li>JAX 全銘柄マスター（前営業日の夜に取ったナイト、または朝に取ったデイ）の <code>max_px</code>／<code>min_px</code> を正とします。値幅拡大措置・権利落ち・下限の床打ちが反映済みです。</li>
   <li>マスターに無い銘柄と過去日のバックテストだけ、東証の制限値幅表で計算します。表は基準値段の高い段まで最後まで持ちます。</li>
+  <li>JAX のマスターが丸ごと無い日は、全銘柄を東証の決まりで計算します（<code>loaders/limit_calc.py</code>）。<code>jpx_制限値幅_該当銘柄.csv</code> の連続日が2以上の銘柄は、当たった側だけ値幅を4倍にします。株式分割・併合などで基準値段を計算できない銘柄は予想から外します。</li>
   <li>ストップ安値段の下限は1円です。</li>
   <li>値幅が東証のちょうど2倍のデータ（Japannext の DAYU グループと「銘柄ディレクトリ_昼」）は使いません。比が 2.0 なら止めます。</li>
 </ol>

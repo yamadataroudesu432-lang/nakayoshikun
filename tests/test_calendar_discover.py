@@ -59,11 +59,11 @@ def test_missing_required_file(tmp_path):
     from synth import make_raw
     from stoppred.features import build
     raw = make_raw(tmp_path / "r")
-    (raw / "jax_全銘柄_デイ.csv").unlink()
-    (raw / "jax_全銘柄_デイ (1).csv").unlink()
+    for p in raw.glob("*FSA四本値_夜*.csv"):          # 値幅表は無くても計算で代用する（tests/test_limit_calc.py）
+        p.unlink()
     with pytest.raises(MissingInputError) as e:
         build("2026-12-08", raw, history_dir=tmp_path / "h")
-    assert "limit_master" in str(e.value)
+    assert "pts_night" in str(e.value)
 
 
 def test_holiday_exit3(tmp_path):
