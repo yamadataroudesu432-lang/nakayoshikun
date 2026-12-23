@@ -436,7 +436,7 @@ def watch_task_xml(command: Path, args: str, workdir: Path, *, user: str | None)
     return f"""<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
-    <Description>data/raw にファイルが入ったら _READY なしで読み、config/watch.toml の level まで（分析→予想→erume）進める</Description>
+    <Description>data/raw にファイルが入ったら自動で読み、config/watch.toml の level まで（分析→予想→erume）進める</Description>
   </RegistrationInfo>
   <Triggers>
     <LogonTrigger>

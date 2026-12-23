@@ -19,6 +19,8 @@
 """
 from __future__ import annotations
 
+import os
+import time
 from datetime import date
 from pathlib import Path
 
@@ -68,6 +70,14 @@ def _special_rows() -> list[dict]:
         row("7010", 800, 700),
         row("7011", 1500, 1600),
     ]
+
+
+def settle(raw_dir: Path) -> None:
+    """全ファイルを「書き終わってから時間がたった」形にする（core/ready.py がすぐ読める）。"""
+    old = time.time() - 600
+    for p in raw_dir.iterdir():
+        if p.stat().st_mtime > old:
+            os.utime(p, (old, old))
 
 
 def make_raw(raw_dir: Path, *, target: date = date(2026, 12, 8), trade: date = date(2026, 12, 7),
@@ -159,5 +169,5 @@ def make_raw(raw_dir: Path, *, target: date = date(2026, 12, 8), trade: date = d
         r["前日比"] = r["現在値"] - r["前日終値"]
         write_quote(r, "20261208")
     if ready:
-        (raw_dir / "_READY").touch()
+        settle(raw_dir)
     return raw_dir

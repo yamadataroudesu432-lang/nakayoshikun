@@ -27,7 +27,7 @@ from stoppred.core.check_layout import check_layout      # check-layout コマ�
 
 | 例外 | 終了コード |
 |---|---|
-| MissingInputError（必須欠落・_READY なし・2倍帯） | 1 |
+| MissingInputError（必須欠落・まだ集め終わっていない・2倍帯） | 1 |
 | DateGateError（別営業日、--strict の警告） | 2 |
 | HolidayError | 3 |
 | （候補不足は B） | 4 |

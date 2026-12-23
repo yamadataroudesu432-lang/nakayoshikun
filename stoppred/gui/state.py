@@ -2,7 +2,7 @@
 
 フォルダとファイルを読むだけで、何も書かない。画面は数秒おきにこれを呼び直し、変わったところだけ描き直す。
 
-  data/raw/<日付>/            入力（_READY・collect.json・collect_judge.json）
+  data/raw/<日付>/            入力（collect.json・collect_judge.json）
   out/<日付>/<パターン>/       出力（predict.json・judge.json・status.json・run.log・_DONE・_JUDGED）
   out/daily.log・out/setup.log 自動実行・セットアップの記録
 """
@@ -21,7 +21,7 @@ from typing import Any
 
 from stoppred.core.calendar import Calendar
 from stoppred.core.datefmt import default_raw, pick_dir, scan_date_dirs
-from stoppred.core.discover import is_ready
+from stoppred.core.discover import is_ready, ready_state
 
 JST = timezone(timedelta(hours=9))
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -30,7 +30,7 @@ WEEKDAY_JA = "月火水木金土日"
 # 終了コードの意味（README 5章）
 EXIT_TEXT = {
     0: "正常",
-    1: "必須ファイルが無い・壊れている・_READY が無い",
+    1: "必須ファイルが無い・壊れている・まだ集め終わっていない",
     2: "日付照合に失敗（別の営業日のデータ）",
     3: "休場日",
     4: "条件該当が10未満（参考で補った20銘柄は出ている）",
@@ -278,6 +278,7 @@ class RawState:
     path: Path
     exists: bool = False
     ready: bool = False
+    why: str = ""                                            # 読んでよい・まだ読まない理由
     files: list[FileRow] = field(default_factory=list)
     collect: dict[str, Any] | None = None
     collect_judge: dict[str, Any] | None = None
@@ -291,7 +292,7 @@ class RawState:
         return max((f.mtime for f in self.files), default=0.0)
 
     def signature(self) -> tuple:
-        return (self.exists, self.ready, len(self.files), self.latest)
+        return (self.exists, self.ready, self.why if not self.ready and self.collect else "", len(self.files), self.latest)
 
 
 def raw_state(root: Path, d: date) -> RawState:
@@ -307,7 +308,7 @@ def raw_state(root: Path, d: date) -> RawState:
     except OSError:
         pass
     rs.files.sort(key=lambda f: f.name)
-    rs.ready = is_ready(p, sources_path=Path(root) / "config" / "sources.toml")
+    rs.ready, rs.why = ready_state(p, Path(root) / "config" / "sources.toml")
     rs.collect = read_json(p / "collect.json")
     rs.collect_judge = read_json(p / "collect_judge.json")
     return rs
@@ -375,7 +376,7 @@ def out_state(root: Path, d: date, strategy: str) -> OutState:
 @dataclass(frozen=True)
 class DateRow:
     day: date
-    raw: str        # ✓ _READY あり / … フォルダだけ / 空
+    raw: str        # ✓ 読み込める / … フォルダだけ / 空
     predict: str    # ✓ / ⚠4 / ✗1 / 空
     judge: str      # ✓ / ✗1 / 空
 
@@ -1023,7 +1024,8 @@ def raw_signature(root: Path, d: date) -> tuple:
         names = os.listdir(p)
     except OSError:
         return (str(p), None)
-    return (str(p), st.st_mtime, len(names), "_READY" in names)
+    # 読めるかどうかは時間がたつだけでも変わる（書き終わってから settle_sec 秒）ので、これも見る
+    return (str(p), st.st_mtime, len(names), is_ready(p, sources_path=Path(root) / "config" / "sources.toml"))
 
 
 def readiness(root: Path, d: date, cal: Calendar | None):
@@ -1130,12 +1132,12 @@ HELP: dict[str, str] = {
     "zoom.plus": "画面の文字・表を 10% 大きくする（Ctrl+＋。200% まで）。選んだ倍率は次に開いたときも同じ。",
     "zoom.reset": "いまの表示倍率。押すと 100% に戻る（Ctrl+0）。",
     # 左の一覧
-    "list.dates": "日付ごとの状態。入力＝データが集まったか（_READY）、予想＝予想ができたか（_DONE）、"
+    "list.dates": "日付ごとの状態。入力＝データが集まったか、予想＝予想ができたか（_DONE）、"
                   "答合せ＝答え合わせが済んだか（_JUDGED）。✓ 済み・⚠ 警告つき・✗ 止まった（数字は終了コード）。"
                   "クリックするとその日を表示する。",
     # カード
-    "card.raw": "抽出ロイド君の取得から集めた入力（data/raw/日付/）。_READY は「集め終わった」の合図で、"
-                "これが無いとそのままの予想は止まる。",
+    "card.raw": "抽出ロイド君の取得から集めた入力（data/raw/日付/）。集め終わるか、"
+                "手で置いたファイルが書き終わって 60 秒たつと、自動で「読み込める」になる。",
     "card.level": "予想に使うデータがどれだけそろったか。レベル 5＝全部そろった・4＝必須はそろった・"
                   "3〜1＝必須の一部を代わりのもので済ませる（数字が小さいほど信用度が低い）・0＝予想できない。"
                   "信用度は、全部そろったときの予想と同じ銘柄がどれだけ残るかの目安（過去7日で測った値。当たる確率ではない）。"
@@ -1148,7 +1150,7 @@ HELP: dict[str, str] = {
     # 操作
     "btn.collect": "① 抽出ロイド君の取得記録（output/manifest）と、data・output フォルダの中の前日・当日の日付フォルダ"
                    "（2026-12-13・20261213・2026年12月13日 など、どの書き方でも）から、この日の予想に使うファイルを "
-                   "data/raw/日付/ に集めて _READY を置く（python -m stoppred collect）。",
+                   "data/raw/日付/ に集める（python -m stoppred collect）。",
     "btn.predict": "② 集めたデータから翌営業日のストップ高10・ストップ安10を予想して、predict.json・predict.xlsx と _DONE を書く"
                    "（python -m stoppred predict）。「足りなくても代用して予想する」に印があれば、足りないデータを代わりのもので済ませる。",
     "btn.morning": "毎朝の自動実行と同じ並びで、休場日カレンダーの確認 → ① → ② を続けて流す。",
@@ -1167,7 +1169,7 @@ HELP: dict[str, str] = {
                   "予想と答え合わせが自動実行で出たか・erume への知らせが届いたか。何も書き換えない。結果は out/doctor.log。",
     "btn.stop": "流している処理を止める。",
     # 予想のトリガー・オプション機能（config/control.toml。メニュー「設定」で切り替え）
-    "btn.force_predict": "強制的に予想を出す: 必須のデータが足りなくても代わりのもので済ませ、_READY が無くても読み、"
+    "btn.force_predict": "強制的に予想を出す: 必須のデータが足りなくても代わりのもので済ませ、集め終わっていなくても読み、"
                          "予想信頼度の基準（outputs.toml の min_confidence）でも止めずに _DONE を置く（predict --force）。"
                          "status.json に forced が残る。erume に送るかは「設定」→「オプション機能」。",
     "btn.stop_analysis": "分析の中断: この画面で流している処理と、自動読み込み（ファイルが入った時・時刻トリガー）が流している"
@@ -1232,7 +1234,7 @@ HELP: dict[str, str] = {
                          "印を外すと、足りないときは今までどおり止まる。",
     "opt.dry_run": "ファイルを書かずに、何ができるかだけ見る（--dry-run）。",
     "opt.strict": "警告が1つでもあれば止める（--strict）。「足りなくても代用して予想する」と一緒には使えない。",
-    "opt.force": "手で置いたフォルダ（collect.json が無い）も、抽出ロイド君の取得から集め直す（collect --force）。",
+    "opt.force": "手でそろえたフォルダ（collect.json が無い）も、抽出ロイド君の取得から集め直す（collect --force）。",
     "opt.wait": "抽出ロイド君の取得がまだ終わっていなければ、最大この分数だけ待つ（collect --wait-min）。0 は待たない。",
     # タブ
     "tab.preview": "提供スペースと同じ列で描いた予想の見本。答え合わせ後は結果つき。配信する画像そのものは erume が作る。",

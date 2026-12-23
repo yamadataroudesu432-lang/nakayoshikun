@@ -253,7 +253,7 @@ def assess(raw_dir: str | Path, target_date: date, root: str | Path, *, cal=None
     can_sub = st.get("quote_today") in ("ok", "fallback", "substitute") or night_ok
     sc = score(st, req, info, can_sub, keeps)
     ready, why = ready_state(raw, root / "config" / "sources.toml")
-    note = "" if ready else ("まだ読めない: " + (why if "_READY" in why else f"_READY なし・{why}"))
+    note = "" if ready else f"まだ読めない: {why}"
     return Readiness(target_date, trade, raw, True, ready, rows, sc["coverage"], sc["confidence"],
                      sc["level"], sc["level_text"], can_predict and ready, can_sub, note)
 

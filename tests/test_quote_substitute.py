@@ -13,6 +13,7 @@ from stoppred.contracts import MissingInputError
 from stoppred.core.calendar import Calendar
 from stoppred.core.readiness import assess, load_info
 from stoppred.gui import state as S
+from synth import settle
 
 NOW = datetime(2026, 12, 7, 17, 10, tzinfo=timezone.utc)      # 2026-12-08 02:10 JST
 T = date(2026, 12, 8)
@@ -46,6 +47,7 @@ def _write_json(raw: Path, q: pd.DataFrame, zxd: str = "2026/12/08") -> None:
                "ZXD": zxd, "DPP": "-", "PRP": "-", "A_HISTDAYL": hist}
         (raw / f"JPX株価_{r.コード}.json").write_text(
             json.dumps({"section1": {"data": {f"{r.コード}/T": rec}}}, ensure_ascii=False), encoding="utf-8")
+    settle(raw)
 
 
 def _write_jquote(raw: Path, q: pd.DataFrame, *, time: str = "15:30", day: str = "2026/12/07",
@@ -55,6 +57,7 @@ def _write_jquote(raw: Path, q: pd.DataFrame, *, time: str = "15:30", day: str =
                        "現在値": q["現在値"], "前日比": q["前日比"]})
     with pd.ExcelWriter(raw / name) as w:
         df.to_excel(w, sheet_name="JPXクオート", index=False)
+    settle(raw)
 
 
 def _item(res) -> dict:

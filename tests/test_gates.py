@@ -7,6 +7,7 @@ import pytest
 from stoppred.contracts import DateGateError, MissingInputError, SameDayLeakError
 from stoppred.core.gates import assert_forward, classify_quote, double_band_gate, match_rate
 from stoppred.core.price_limit import stop_prices
+from synth import settle
 
 
 def master(n=300, mult=1.0):
@@ -49,6 +50,7 @@ def test_stale_quote_stops_exit2(tmp_path):
     m["min_px"] = m["min_px"] + 3
     m.to_csv(raw / "jax_全銘柄_デイ.csv", index=False, encoding="utf-8-sig")
     (raw / "jax_全銘柄_デイ (1).csv").unlink()
+    settle(raw)
     with pytest.raises(DateGateError) as e:
         build("2026-12-08", raw, history_dir=tmp_path / "h")
     assert e.value.exit_code == 2
@@ -61,6 +63,7 @@ def test_corrupt_ranking_like_code_column(tmp_path):
     raw = make_raw(tmp_path / "r")
     pd.DataFrame({"コード": ["10135", "27600", "9999"] * 5, "理由": ["x"] * 15}).to_csv(
         raw / "jax_PTS信用取引禁止銘柄.csv", index=False, encoding="cp932")
+    settle(raw)
     fs = build("2026-12-08", raw, history_dir=tmp_path / "h")
     assert any("lending_restriction" in w and "不使用" in w for w in fs.warnings)
 

@@ -223,9 +223,9 @@ pre{background:var(--well);padding:10px 14px;border-radius:8px;overflow:auto;fon
     <tr><td><code>2026\12\14</code>（フォルダの中にフォルダ）</td><td>年・月・日で入れ子にしても OK</td></tr>
     <tr><td><code>12月14日</code>・<code>1214</code></td><td>年が無いときは、今日にいちばん近い日と考えます</td></tr>
   </table>
-  <h3>_READY はもう置かなくてよい</h3>
-  <p>前は最後に <code>_READY</code> という空のファイルを置く必要がありましたが、今は要りません。ファイルのコピーが終わって<b>60秒たつ</b>と、書き終わったと判断して読み込みます。コピー中のファイル（<code>.tmp</code>・<code>.crdownload</code> など）があるうちは待ちます。</p>
-  <div class="note"><b>ヒント</b>すぐに読ませたいときは、今までどおり <code>_READY</code> を置くと待たずに読みます。</div>
+  <h3>置くだけで自動で読み込む</h3>
+  <p>合図のファイルを置く必要はありません。ファイルのコピーが終わって<b>60秒たつ</b>と、書き終わったと判断して読み込みます。コピー中のファイル（<code>.tmp</code>・<code>.crdownload</code> など）があるうちは待ちます。</p>
+  <div class="note"><b>ヒント</b>前の版で使っていた <code>_READY</code> という空のファイルは、もう使いません。過去のフォルダに残っていても、そのままで大丈夫です。</div>
   <div class="warn"><b>注意</b>同じ日付のフォルダが2つあると、どちらか1つだけを使います。名前の違う同じ日のフォルダは作らないようにしてください。</div>
 </section>
 
@@ -611,7 +611,7 @@ pre{background:var(--well);padding:10px 14px;border-radius:8px;overflow:auto;fon
     <tr><td>毎日の自動実行の時刻</td><td><code>setup.toml</code>（変えたら <code>setup.bat</code> をもう一度）</td></tr>
     <tr><td>メイン画面の初めの状態（代用の印・画像のフォルダ・下の欄と受け口のオン／オフ）</td><td><code>gui.toml</code>（画面から変えた分・配置は <code>gui.local.toml</code>）</td></tr>
     <tr><td>画面の文字の大きさ（表示倍率 50〜200%）</td><td>メイン画面右上の <b>−</b>・<b>＋</b>（保存先 <code>gui.local.toml</code> の <code>zoom</code>。<a href="#zoom">表示倍率</a>）</td></tr>
-    <tr><td>_READY を待つか・書き終わりの待ち時間</td><td><code>sources.toml</code> の <code>ready_mode</code>・<code>settle_sec</code></td></tr>
+    <tr><td>書き終わりの待ち時間</td><td><code>sources.toml</code> の <code>settle_sec</code></td></tr>
     <tr><td>予想する銘柄数（上昇・下落 0〜10）</td><td><b class="menu">設定</b> → <b>予想する銘柄数…</b>（保存先 <code>control.local.toml</code> の <code>[count]</code>。<a href="#pick-counts">銘柄数を変える</a>）</td></tr>
     <tr><td>画像の列・画像の文字と色</td><td><b class="menu">設定</b> → <b>画像の列…</b>・<b>画像の文字と色…</b>（保存先 <code>control.local.toml</code>。<a href="#image-style">画像の文字と色を変える</a>）</td></tr>
     <tr><td>読み込んだデータをデータベースにしまうか・場所・圧縮の強さ</td><td><code>store.toml</code>（<a href="#store-sql">データベース（SQL）</a>）</td></tr>

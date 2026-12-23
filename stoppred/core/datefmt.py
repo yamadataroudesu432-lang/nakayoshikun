@@ -1,4 +1,4 @@
-"""フォルダ名・ファイル名の日付をどんな書き方でも読む（data/raw/<日付>/ を _READY なしで見つける土台）。
+"""フォルダ名・ファイル名の日付をどんな書き方でも読む（data/raw/<日付>/ を見つける土台）。
 
 読める書き方の例（全角の数字・記号も同じに読む）:
   2026-01-01 / 2026_01_01 / 2026＿01＿01 / 2026.01.01 / 2026 01 01 / 2026-1-1 / 20260101
@@ -129,15 +129,13 @@ def scan_date_dirs(raw_root: str | Path, *, max_depth: int = 3, ref: date | None
 
 
 def _rank(p: Path, d: date) -> tuple:
-    try:
-        names = [c.name for c in p.iterdir() if c.is_file()]
-    except OSError:
-        names = []
-    return ("_READY" in names, "collect.json" in names, p.name == d.isoformat(), len(names))
+    from stoppred.core.ready import DONE, collect_state, input_files
+    n, state = len(input_files(p)), collect_state(p)
+    return (n > 0, state == DONE, state != "", p.name == d.isoformat(), n)
 
 
 def pick_dir(cands: list[Path], d: date) -> Path:
-    """同じ日付のフォルダが何個もあるとき: _READY あり → collect が作った → 2026-01-01 の形 → ファイルの多い方。"""
+    """同じ日付のフォルダが何個もあるとき: ファイルがある → collect が集め終わった → collect が作った → 2026-01-01 の形 → ファイルの多い方。"""
     return max(cands, key=lambda p: _rank(p, d))
 
 

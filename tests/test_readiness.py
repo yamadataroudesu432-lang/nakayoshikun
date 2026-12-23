@@ -1,5 +1,6 @@
 """データの集まり具合・信用度（core/readiness.py）と、足りなくても代用して予想する（predict --allow-missing）。"""
 import json
+import os
 import tomllib
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -85,7 +86,7 @@ def test_assess_full_synthetic(synth_raw):
 
 
 def test_assess_missing_and_wrong_day(synth_raw):
-    _drop(synth_raw, "*FSA四本値_夜.csv", "_READY")
+    _drop(synth_raw, "*FSA四本値_夜.csv")
     (synth_raw / "pts_Japannext_2026-12-03_FSA四本値_昼.csv").write_bytes(b"x")
     _drop(synth_raw, "pts_Japannext_20261207_FSA四本値_昼.csv")
     r = assess(synth_raw, T, ROOT, cal=_cal())
@@ -93,7 +94,7 @@ def test_assess_missing_and_wrong_day(synth_raw):
     assert rows["pts_night"].status == "missing" and rows["pts_night"].mark == "✗"
     assert rows["pts_day"].status == "wrongday" and "12/07" in rows["pts_day"].note
     assert not r.can_predict and r.can_substitute and not r.ready
-    assert "_READY" in r.note
+    assert "書き込み中" in r.note
     info = load_info(ROOT)
     assert r.confidence == pytest.approx(info["pts_night"]["keep"] * info["pts_day"]["keep"], abs=0.02)
     assert 1 <= r.level <= 3
@@ -133,8 +134,10 @@ def test_allow_missing_predicts_without_night_pts(synth_raw, tmp_path):
 def test_unreadable_recommended_file_is_reported_after_predict(synth_raw, tmp_path):
     """予想の前の見積もりはファイルの有無だけを見るので「あり」。読んでみて使えなかった推奨データは
     data_quality に dropped とわけ（reason）で残り、画面（level_view）は「足りない」側に数える。"""
+    from synth import settle
     from stoppred.gui.state import level_view
     (synth_raw / "jpx_注意喚起情報.csv").write_text("foo,bar\n1,2\n", encoding="utf-8")   # 見出しの読めない表
+    settle(synth_raw)
     r = assess(synth_raw, T, ROOT, cal=_cal())
     assert next(x for x in r.rows if x.logical == "alert").status == "ok"        # 見積もりでは「あり」
     res = _predict(synth_raw, tmp_path, write=False)
@@ -166,10 +169,10 @@ def test_allow_missing_computes_limits_without_master(synth_raw, tmp_path):
 
 
 def test_allow_missing_without_ready(synth_raw, tmp_path):
-    _drop(synth_raw, "_READY")
+    os.utime(next(synth_raw.glob("*.csv")))                  # いま書いたばかり
     res = _predict(synth_raw, tmp_path, allow_missing=True, write=False)
     assert res.payload["data_quality"]["ready"] is False
-    assert any("_READY" in w for w in res.payload["warnings"])
+    assert any("集め終わったか" in w for w in res.payload["warnings"])
 
 
 def test_full_data_quality_is_level_4_or_5(synth_raw, tmp_path):

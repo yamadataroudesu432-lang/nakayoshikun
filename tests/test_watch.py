@@ -1,4 +1,5 @@
-"""自動読み込み（python -m stoppred watch）: _READY なしで、書き終わったら分析→予想→erume。"""
+"""自動読み込み（python -m stoppred watch）: 書き終わったら分析→予想→erume。"""
+import json
 import os
 import shutil
 import time
@@ -61,14 +62,18 @@ def test_ready_without_marker_after_files_settle(tmp_path):
     assert not ok and "crdownload" in why
 
 
-def test_marker_mode_still_needs_ready(tmp_path, world):
+def test_old_marker_and_setting_are_ignored(tmp_path, world):
+    """前の版の _READY を置いてもすぐには読まない。古い設定 ready_mode = "marker" が残っていても、_READY を待たない。"""
     from synth import make_raw
     raw = make_raw(tmp_path / "r", ready=False)
+    (raw / "_READY").touch()
+    assert not ready_state(raw)[0]
+    (raw / "_READY").unlink()
     _age(raw)
     src = world / "config" / "sources.toml"
-    src.write_text(src.read_text(encoding="utf-8").replace('ready_mode = "auto"', 'ready_mode = "marker"'),
-                   encoding="utf-8")
-    assert not ready_state(raw, src)[0]
+    src.write_text(src.read_text(encoding="utf-8").replace(
+        "settle_sec = 60", 'settle_sec = 60\nready_marker = "_READY"\nready_mode = "marker"'), encoding="utf-8")
+    assert ready_state(raw, src)[0] and discover(raw, src).missing_required() == []
 
 
 @pytest.mark.parametrize("level,send,predicted", [(1, False, False), (2, False, True), (3, True, True)])
@@ -104,6 +109,20 @@ def test_does_not_repredict_when_done_or_late(world):
     assert len(calls) == 2                                 # _DONE があるので予想し直さない（タイプも流さない）
 
 
+def test_starts_when_collect_finishes(world):
+    """collect が集めている間・取得を待っている間は動かず、集め終わったら同じファイルのままでも動く。"""
+    from synth import make_raw
+    raw = make_raw(world / "data" / "raw" / "2026-12-08")
+    rec = raw / "collect.json"
+    w, logs, calls = _watcher(world, 2)
+    for state in ("collecting", "waiting"):
+        rec.write_text(f'{{"state": "{state}", "seen": {json.dumps([p.name for p in raw.iterdir()])}}}', encoding="utf-8")
+        assert [w.poll() for _ in range(3)] == [[], [], []] and calls == []
+    rec.write_text('{"state": "done"}', encoding="utf-8")
+    assert w.poll() == [] and "analyze 2026-12-08" in w.poll()
+    assert calls
+
+
 def test_old_folders_are_ignored(world):
     from synth import make_raw
     raw = make_raw(world / "data" / "raw" / "2026-12-08", ready=False)
@@ -113,7 +132,7 @@ def test_old_folders_are_ignored(world):
 
 
 def test_real_predict_from_japanese_folder(world):
-    """本物の predict まで: 「2026年12月8日」フォルダ・_READY なし → out/2026-12-08/stop_next_day/_DONE。"""
+    """本物の predict まで: 「2026年12月8日」フォルダ → out/2026-12-08/stop_next_day/_DONE。"""
     from synth import make_raw
     from stoppred.watch import Watcher
     raw = make_raw(world / "data" / "raw" / "2026" / "12月" / "8日", ready=False, with_result_quote=True)

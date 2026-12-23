@@ -186,7 +186,7 @@ def test_force_predict_ignores_min_confidence(synth_raw, tmp_path):
     for d in ("config", "strategies", "schemas", "plugins"):
         shutil.copytree(ROOT / d, root / d)
     (root / "config" / "outputs.local.toml").write_text("[predict]\nmin_confidence = 100\n", encoding="utf-8")
-    (synth_raw / "_READY").unlink(missing_ok=True)
+    os.utime(next(synth_raw.glob("*.csv")))                  # 書いたばかり（ふつうの予想なら待つ）でも出す
     now = datetime(2026, 12, 8, 7, 0, tzinfo=JST)
     res = api.run_predict("2026-12-08", raw_dir=synth_raw, root=root, out_root=tmp_path / "o1", now=now,
                           history_dir=tmp_path / "h", force=True, notify=False)

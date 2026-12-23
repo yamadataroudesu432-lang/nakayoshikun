@@ -54,7 +54,7 @@
 | 当日の4本値が無いとき別のデータで代わりを作る（途中までの JPX株価 → JPX株価の日足 → JPXクオート。--allow-missing のときは JAX・PTS も） | 実装済み（設定で切れる） | 自動（control.toml `[substitute]`）・設定 → オプション機能 | loaders/substitute.py | 自動テストのみ（test_quote_substitute） |
 | 足りない・読めない入力を、取り込んだほかのファイルの中身（見出し・シート名）から自動で探して代用し、何を何で代用したかを記録する（out/substitute/代用の記録.csv ほか）。代用したデータで出せた予想タイプ・新しい予想タイプの候補も記録 | 実装済み（設定で切れる） | 自動（control.toml `[substitute] auto_files`・`auto_types`）・設定 → オプション機能 | core/autosub.py・loaders/__init__.py・ptypes/runner.py | 自動テストのみ（test_autosub） |
 | どんな書き方の日付フォルダも読む（全角・和暦・12月12日など） | 実装済み | 自動 | core/datefmt.py | 自動テストのみ |
-| _READY なしで「書き終わったら読む」 | 実装済み | 自動（sources.toml `settle_sec`） | core/ready.py | 自動テストのみ |
+| 置くだけで「書き終わったら読む」（合図のファイルなし） | 実装済み | 自動（sources.toml `settle_sec`） | core/ready.py | 自動テストのみ |
 | zip のまま置いて読む（入れ子3段・日本語名） | 実装済み | 自動 | core/unzip.py | 自動テストのみ |
 | メイン画面の左下にファイルをドラッグ＆ドロップ | 実装済み（tkinterdnd2 が無ければクリックで選ぶ） | 画面左下 | gui/dropzone.py・core/intake.py | 自動テストのみ |
 | 入力ファイルの検査（check-layout。JPX株価_<コード>.json は日付ごとの表にまとめて調べる） | 実装済み | `check-layout`・保守「入力の検査」 | core/check_layout.py | R-19・TEST-EXTRACT-RUN |
@@ -112,6 +112,6 @@
 
 | もの | 状態 | 根拠 |
 |---|---|---|
-| `_READY` を必ず置く運用 | 任意になった（置けばすぐ読む。`ready_mode = "marker"` で前の動きに戻せる） | README 2章 |
+| `_READY`（入力の合図の空ファイル）・設定 `ready_mode`・`ready_marker` | 廃止（2026-12-23、D-34）。作らない・見ない。過去のフォルダや古い sources.toml に残っていても無視する | README 2章 |
 | 名証・札証・福証、2倍値幅帯（DAYU・銘柄ディレクトリ_昼）などのデータ | 読まない（不採用） | docs/設計書.md 4章-9 |
 | PR #10（自動実行の別案） | マージされずに閉じた | GitHub の PR 記録 |

@@ -1,4 +1,6 @@
+import os
 import sys
+import time
 from datetime import date
 from pathlib import Path
 
@@ -22,6 +24,15 @@ def _no_store_in_repo(monkeypatch):
 def _no_real_tne(monkeypatch, tmp_path_factory):
     """デスクトップに本物の T_N_E があっても、テストは読まない・書かない（無い場所を指す。tests/test_tne.py は自分で決める）。"""
     monkeypatch.setenv("STOPPRED_TNE_ROOT", str(tmp_path_factory.getbasetemp() / "no_T_N_E"))
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _fixtures_are_settled():
+    """git から取り出した直後でも、実データの見本を「書き終わってから時間がたった」形にする（core/ready.py）。"""
+    for p in (FIXTURES / "2026-12-07").iterdir():
+        if time.time() - p.stat().st_mtime < 600:
+            old = time.time() - 600
+            os.utime(p, (old, old))
 
 
 @pytest.fixture

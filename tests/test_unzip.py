@@ -116,7 +116,7 @@ def test_zip_at_root_without_date_is_reported(tmp_path):
 
 
 def test_predict_from_zip_at_raw_root(tmp_path):
-    """data/raw/2026-12-08.zip を置くだけで、_READY なしで予想まで読める。"""
+    """data/raw/2026-12-08.zip を置くだけで、予想まで読める。"""
     import shutil
 
     from synth import make_raw
@@ -139,7 +139,7 @@ def test_discover_reports_every_file(tmp_path):
     (raw / "空.csv").write_bytes(b"")
     (raw / "なにかのメモ.txt").write_text("x", encoding="utf-8")
     _zip(raw / "おまけ.zip", {"jindex_市場指数.csv": (raw / "jindex_市場指数.csv").read_bytes()})
-    inv = discover(raw)
+    inv = discover(raw, require_ready=False)
     lines = "\n".join(inv.summary_lines())
     assert "空のファイル 空.csv" in lines and any("空のファイル" in w for w in inv.warnings)
     assert "未使用 なにかのメモ.txt" in lines

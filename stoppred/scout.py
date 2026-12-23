@@ -302,7 +302,7 @@ def run_scout(target_date: date | str, *, root: str | Path, raw_dir: str | Path 
         from stoppred.features import build
         fs = build(t, raw_dir, root=root, allow_missing=True)
         table = fs.table
-        notes += [w for w in fs.warnings if "_READY" in w or "代用" in w]
+        notes += [w for w in fs.warnings if "集め終わったか" in w or "代用" in w]
     out_day = Path(out_root or root / "out") / t.isoformat()
     exclude = predicted_codes(out_day) if sc.get("exclude_predicted", True) else set()
     df = screen(table, sc, exclude)

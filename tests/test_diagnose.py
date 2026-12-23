@@ -6,6 +6,7 @@ import pytest
 
 from stoppred.core.diagnose import diagnose_file, diagnose_folder, failed_logicals, render_prompt, write_reports
 from conftest import FIXTURES
+from synth import settle
 
 L = FIXTURES / "layouts"
 DAY = "2026-12-08"
@@ -147,6 +148,7 @@ def test_predict_writes_repair_prompt_only_when_broken(tmp_path, synth_raw):
     m.write_text(m.read_text(encoding="utf-8-sig").replace("base_px", "基準値", 1), encoding="utf-8")
     for p in synth_raw.glob("jax_全銘柄_デイ (*).csv"):          # 同じ中身の写しも壊す
         p.write_text(m.read_text(encoding="utf-8"), encoding="utf-8")
+    settle(synth_raw)
     res = run_predict(DAY, raw_dir=synth_raw, out_root=out, history_dir=tmp_path / "hist")
     assert res.exit_code == 5
     files = sorted(p.name for p in (out / "errors" / DAY).iterdir())

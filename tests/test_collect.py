@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -17,6 +18,7 @@ from conftest import ROOT
 from stoppred.collect import base_name, latest_files, read_manifests, run_collect
 from stoppred.contracts import HolidayError
 from stoppred.core.discover import discover
+from stoppred.core.ready import DONE, WAITING, collect_state, ready_state
 
 T = "2026-12-08"           # 予想日（火）
 D = "2026-12-07"           # 前営業日（月）
@@ -106,7 +108,8 @@ def test_window_and_latest_version(world):
 def test_collect_builds_the_folder_and_ready(world):
     res = _collect(world)
     raw = world["root"] / "data" / "raw" / T
-    assert res.exit_code == 0 and res.ready and (raw / "_READY").exists()
+    assert res.exit_code == 0 and res.ready and ready_state(raw)[0] and collect_state(raw) == DONE
+    assert not (raw / "_READY").exists()                   # 合図のファイルは作らない
     names = {p.name for p in raw.iterdir()}
     assert "pts_Japannext_20261207_FSA四本値_昼.csv" in names
     assert "jax_JAX_全銘柄_ナイト.csv" in names
@@ -173,12 +176,19 @@ def test_judge_does_not_overwrite_files_used_for_the_prediction(world):
     assert (raw / "jpx_日報_株式相場表.csv").read_text(encoding="utf-8") == "予想に使った日報"
 
 
-def test_missing_pre_batch_means_no_ready(world):
+def test_missing_pre_batch_is_not_read_yet(world):
     for p in (world["out"] / "manifest").glob("*batch_stop_pre.json"):
         p.unlink()
     res = _collect(world)
     assert res.exit_code == 1 and not res.ready
-    assert not (world["root"] / "data" / "raw" / T / "_READY").exists()
+    raw = world["root"] / "data" / "raw" / T
+    assert collect_state(raw) == WAITING and not ready_state(raw)[0]
+    # このあと人がファイルを足したら、書き終わりを確かめて読む
+    (raw / "pts_Japannext_20261207_FSA四本値_夜.csv").write_bytes(
+        next(world["hand"].glob("*FSA四本値_夜.csv")).read_bytes())
+    ok, why = ready_state(raw)
+    assert not ok and "書き込み中" in why
+    assert ready_state(raw, now=time.time() + 61)[0]
     assert any("batch_stop_pre の取得記録が無い" in w for w in res.warnings)
 
 
@@ -205,6 +215,53 @@ def test_hand_made_folder_is_left_alone(world):
     assert sorted(p.name for p in raw.iterdir()) == before
     res = _collect(world, force=True)
     assert (raw / "collect.json").exists()
+
+
+def test_incomplete_hand_folder_is_filled(world):
+    raw = world["root"] / "data" / "raw" / T
+    shutil.copytree(world["hand"], raw)
+    for p in raw.glob("*FSA四本値_*.csv"):
+        p.unlink()
+    res = _collect(world)
+    assert res.ready and not res.missing and (raw / "collect.json").exists()
+
+
+def test_not_read_while_collecting_or_after_a_crash(world, monkeypatch):
+    """コピーの途中は読ませない。途中で止まってもそのままで、もう一度集めれば読める。"""
+    from stoppred import collect as M
+    raw = world["root"] / "data" / "raw" / T
+    real, seen = M._copy, []
+
+    def copy(src, dst):
+        seen.append(ready_state(raw, now=time.time() + 3600))
+        if len(seen) == 3:
+            raise OSError("途中で止まった")
+        return real(src, dst)
+    for first in (True, False):                              # 初めて集めるときも、集め直すときも
+        seen.clear()
+        monkeypatch.setattr(M, "_copy", copy)
+        with pytest.raises(OSError):
+            _collect(world)
+        assert [ok for ok, _ in seen] == [False] * 3 and "集めている途中" in seen[0][1]
+        assert not ready_state(raw, now=time.time() + 3600)[0]
+        monkeypatch.setattr(M, "_copy", real)
+        assert _collect(world).ready and ready_state(raw)[0]
+
+
+def test_folder_made_by_the_previous_version(world):
+    """前の版が集めたフォルダ（collect.json に state が無く _READY がある）も、_READY を消しても読める。"""
+    _collect(world)
+    raw = world["root"] / "data" / "raw" / T
+    rec = json.loads((raw / "collect.json").read_text(encoding="utf-8"))
+    del rec["state"]
+    (raw / "collect.json").write_text(json.dumps(rec, ensure_ascii=False, indent=1), encoding="utf-8")
+    (raw / "_READY").touch()
+    assert ready_state(raw)[0] and discover(raw).missing_required() == []
+    (raw / "_READY").unlink()
+    assert ready_state(raw)[0]
+    (raw / "_READY").touch()
+    _collect(world)                                          # 集め直すと、残っていた _READY は片付く
+    assert ready_state(raw)[0] and not (raw / "_READY").exists()
 
 
 def test_no_manifest_folder_does_nothing(world, tmp_path):
@@ -241,7 +298,7 @@ def test_cli(world, capsys):
 
 def test_tdnet_disclosure_is_read(tmp_path):
     """抽出ロイド君の TDnet 原本（tdnet_YYYYMMDD.csv）を適時開示として読む。開示日時＝公開日＋時刻。"""
-    from synth import make_raw
+    from synth import make_raw, settle
     from stoppred.features import build
     raw = make_raw(tmp_path / "raw" / T, with_result_quote=False)
     for p in raw.glob("抽出roid君1号_jpxdetail_*.xlsx"):
@@ -253,6 +310,7 @@ def test_tdnet_disclosure_is_read(tmp_path):
         "会社名": ["A社", "B社"], "表題": ["業績予想の上方修正に関するお知らせ", "役員人事"],
         "XBRL": ["", ""], "取引所": ["東", "東"], "更新履歴": ["", ""],
     }).to_csv(raw / "tdnet_20261207.csv", index=False, encoding="utf-8")
+    settle(raw)
     fs = build(T, raw, root=ROOT, history_dir=tmp_path / "h")
     row = fs.table.loc[fs.table["code"] == code].iloc[0]
     assert row["material_good"]

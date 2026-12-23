@@ -10,11 +10,11 @@ Windows では `.venv\Scripts\python -m stoppred …`。
 | コマンド | 引数 | 中身 | 書くもの |
 |---|---|---|---|
 | `predict` | `--date` `--raw` `--n` `--dry-run` `--notify` `--force` `--strict` `--allow-missing` | 予想を作る | out/<日付>/<パターン>/・SQLite・out/errors/ |
-| `readiness` | `--date` `--raw` `--json` | 集まり具合と信用度（終了コード 0 予想できる／4 代用すれば／1 できない） | なし |
+| `readiness` | `--date` `--raw` `--json` `--start-ok` | 集まり具合と信用度（終了コード 0 予想できる／4 代用すれば／1 できない）。`--start-ok` は朝の自動実行用で、collect が集め終わっていれば必須が欠けていても 0 | なし |
 | `judge` | `--date` `--raw` `--dry-run` `--skip-missing` | 答え合わせ | judge.*・_JUDGED・records.csv |
 | `backtest` | `--from` `--to` `--raw` | 期間の検証 | out/ |
 | `calibrate` | `--from` `--to` `--min-n` `--records` `--backtest-rows` | 到達率表の更新案（設定は書き換えない） | out/calibrate_*.toml・*_compare.csv |
-| `collect` | `--date` `--for predict\|judge` `--extractor-out` `--raw` `--wait-min` `--dry-run` `--force` `--auto-extract` `--no-auto-extract` | 抽出ロイド君の取得記録（T_N_E/抽出ロイド君out があればそこ）と、data・output・T_N_E の日付フォルダ（D と T だけ）から日付フォルダ | data/raw/<日付>/・collect.json・_READY |
+| `collect` | `--date` `--for predict\|judge` `--extractor-out` `--raw` `--wait-min` `--dry-run` `--force` `--auto-extract` `--no-auto-extract` | 抽出ロイド君の取得記録（T_N_E/抽出ロイド君out があればそこ）と、data・output・T_N_E の日付フォルダ（D と T だけ）から日付フォルダ | data/raw/<日付>/・collect.json |
 | `daycheck` | `--date`（必須） `--raw` | 予想の前の前日/当日確認（足りないと 1）。predict の前にも自動で流れる（`[folders] daycheck`） | なし（標準出力だけ） |
 | `tne` | `status\|show\|setup\|set\|root` `[場所]` `--path` | T_N_E の場所と使っているかを見る／フォルダを作る（足りない分だけ、既存は消さない・上書きしない）／場所を変える（`""` で既定） | setup: T_N_E/ の中のフォルダ。root: config/control.local.toml |
 | `extractor` | `show\|find\|inspect\|on\|off\|auto-on\|auto-off\|set\|run` `--mode` `--date` `--no-collect` `--path` `--deep` `--time-limit` `--all` `--save` `--days` `--json` | 抽出ロイド君を探す・調べる・設定・抽出 | config/collect.local.toml |
@@ -55,7 +55,7 @@ Windows では `.venv\Scripts\python -m stoppred …`。
 | コード | 意味 |
 |---|---|
 | 0 | 正常 |
-| 1 | 必須ファイルが無い・壊れている・_READY が無い・想定外のエラー（`__main__.py` は想定外の例外も 1 で返す） |
+| 1 | 必須ファイルが無い・壊れている・まだ集め終わっていない・想定外のエラー（`__main__.py` は想定外の例外も 1 で返す） |
 | 2 | 日付照合に失敗 |
 | 3 | 休場日 |
 | 4 | 候補不足（出力はされる）／readiness では「代用すれば予想できる」 |

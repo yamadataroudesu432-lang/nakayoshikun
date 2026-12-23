@@ -6,6 +6,7 @@ import pytest
 
 from conftest import ROOT
 from stoppred.core.price_limit import stop_prices
+from synth import settle
 
 
 def _wrong_master(path):
@@ -34,6 +35,7 @@ def _raw_with_masters(tmp_path, *, day_ok: bool | None, night_ok: bool | None):
     if night_ok is not None:
         (good_df if night_ok else bad_df).to_csv(raw / "jax_JAX_全銘柄_ナイト.csv", index=False,
                                                  encoding="utf-8-sig")
+    settle(raw)
     return raw, good_df
 
 

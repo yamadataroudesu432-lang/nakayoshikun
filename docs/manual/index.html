@@ -267,7 +267,7 @@ dl.gl dt{border-bottom:0;padding-bottom:0}
     <ol class="stn">
       <li class="ex-c"><time>17:30</time><i></i><b>大引け後の取得（D）</b><span>抽出ロイド君 <code>batch_stop</code></span></li>
       <li class="ex-c"><time>5:30</time><i></i><b>予想直前の取得</b><span>夜間PTSを 6:15 まで待つ</span></li>
-      <li class="me-c"><time>6:00</time><i></i><b>collect</b><span><code>data/raw/T/</code> と <code>_READY</code></span></li>
+      <li class="me-c"><time>6:00</time><i></i><b>collect</b><span><code>data/raw/T/</code></span></li>
       <li class="me-c"><time>6:00</time><i></i><b>predict</b><span><code>predict.json</code> と <code>_DONE</code></span></li>
       <li class="er-c"><time>6:50</time><i></i><b>erume</b><span><code>_DONE</code> を最大30分待って画像を作り配信</span></li>
     </ol></div>
@@ -286,7 +286,7 @@ dl.gl dt{border-bottom:0;padding-bottom:0}
   <li><b>決定的。</b>判定は if 文と四則演算だけです。機械学習のライブラリも外部 API も使いません。</li>
   <li><b>ストップに届くかで並べる。</b>上がるかどうかではなく、実測のストップ到達率（◎＋☆）の見積りで順位を付けます。</li>
   <li><b>数字は設定ファイルに置く。</b>閾値・到達率表・業種上限は <code>strategies/stop_next_day.toml</code>、入力側の閾値は <code>config/features.toml</code> にあり、コードには 0.90 のような値を書きません。</li>
-  <li><b>ファイルだけでつながる。</b>前後のツールのコードは呼びません。入口は <code>_READY</code>、出口は <code>_DONE</code> と <code>_JUDGED</code> です。</li>
+  <li><b>ファイルだけでつながる。</b>前後のツールのコードは呼びません。入口は <code>collect.json</code> の <code>state</code>、出口は <code>_DONE</code> と <code>_JUDGED</code> です。</li>
   <li><b>間違えるより止まる。</b>日付やレイアウトが合わなければ <code>_DONE</code> を置かずに止まります。間違った20銘柄を配信するより、配信しないほうが安全だからです。</li>
 </ul>
 
@@ -339,7 +339,7 @@ dl.gl dt{border-bottom:0;padding-bottom:0}
   <dt>代用</dt><dd>必須の入力が足りないとき、<code>--allow-missing</code> で代わりのもので済ませること。predict.json の <code>data_quality</code> に残る。</dd>
   <dt>メイン画面</dt><dd>ボタンで collect・predict・judge などを流し、状態と結果を見る画面（<code>main.bat</code>）。<a href="#gui">使い方</a></dd>
   <dt>universe</dt><dd>予想の対象にする銘柄の集まり。東証プライム・スタンダード・グロースの内国普通株。</dd>
-  <dt>_READY・_DONE・_JUDGED</dt><dd>書き終わりを知らせる空ファイル。入力の準備完了、予想の書き終わり、答え合わせの書き終わり。</dd>
+  <dt>_DONE・_JUDGED</dt><dd>書き終わりを知らせる空ファイル。予想の書き終わり、答え合わせの書き終わり。</dd>
   <dt>抽出ロイド君</dt><dd>公開データを集めるツール（抽出roid君1号、extractor-droid-no1）。実行ごとに取得記録（manifest）を残す。</dd>
   <dt>erume</dt><dd>配信ツール。predict.json と judge.json を読んで的中記録ブックと画像を作り、配信する。</dd>
   <dt>JAX 全銘柄マスター</dt><dd><code>jax_JAX_全銘柄_デイ.csv</code>／<code>_ナイト.csv</code>。翌日の基準値段とストップ値段の元。</dd>
@@ -384,7 +384,7 @@ dl.gl dt{border-bottom:0;padding-bottom:0}
 </ol>
 <div class="note"><b class="k">注:</b>xlrd が入っていないと、12/07 の実データのテスト（<code>tests/test_real_1207.py</code>）の一部が落ちます。<code>pip install -e ".[dev]"</code> で入れてください。</div>
 <h2 id="qs-first">最初の予想を画面に出す</h2>
-<p><code>data/raw/&lt;予想する日&gt;/</code> に入力ファイルと <code>_READY</code> がある状態で、<code>--dry-run</code> を付けて実行します。ファイルは書かず、predict.json と同じ中身を画面に出します。</p>
+<p><code>data/raw/&lt;予想する日&gt;/</code> に入力ファイルがある状態で、<code>--dry-run</code> を付けて実行します。ファイルは書かず、predict.json と同じ中身を画面に出します。</p>
 <div class="cb" data-lab="shell"><pre>python -m stoppred predict --date 2026-12-08 --dry-run</pre></div>
 <p>入力の置き方は <a href="#contract">ファイル契約</a>、何が必要かは <a href="#inputs">入力データ</a> にあります。</p>
 <div class="caution"><b class="k">注意:</b>同梱の <code>tests/fixtures/2026-12-07/</code> は日中PTSの日付が違うので、これで predict を動かすと終了コード 2 で止まります。これが正しい動きです。</div>
@@ -420,7 +420,7 @@ dl.gl dt{border-bottom:0;padding-bottom:0}
 <h2 id="gui-layout">画面の見方</h2>
 <div class="tw"><table class="stack"><thead><tr><th>場所</th><th>中身</th></tr></thead><tbody>
   <tr><td class="k">上</td><td>日付（◀ ▶・今日）と予想パターン。開いたときは今日（休場日なら次の営業日）</td></tr>
-  <tr><td class="k">左</td><td>日付の一覧。入力（<code>_READY</code>）・予想（<code>_DONE</code>）・答え合わせ（<code>_JUDGED</code>）を ✓ 済み／⚠ 警告つき／✗ 止まった（数字は <a href="#exit-codes">終了コード</a>）で並べる</td></tr>
+  <tr><td class="k">左</td><td>日付の一覧。入力（読み込めるか）・予想（<code>_DONE</code>）・答え合わせ（<code>_JUDGED</code>）を ✓ 済み／⚠ 警告つき／✗ 止まった（数字は <a href="#exit-codes">終了コード</a>）で並べる</td></tr>
   <tr><td class="k">右上のカード</td><td>入力データ（ファイル数・collect した時刻・必須の欠け）、予想（作成時刻・銘柄数・止まった理由と対応・代用したときはレベルと信用度）、答え合わせ（◎☆〇× の数と到達率）、毎日の自動実行（登録の有無・次に動く時刻・<code>out/daily.log</code> の最後の結果）</td></tr>
   <tr><td class="k">データの集まり具合</td><td>レベル 0〜5 の目盛りと、今の入力で予想したときの信用度（%）・足りない必須の名前（<a href="#readiness">データが足りないとき</a>）</td></tr>
   <tr><td class="k">操作</td><td>朝・夜・保守のボタンと、代用・試し実行などのチェック（<a href="#gui-buttons">下の表</a>）</td></tr>
@@ -473,7 +473,7 @@ dl.gl dt{border-bottom:0;padding-bottom:0}
 <div class="tw"><table class="stack"><thead><tr><th>時刻</th><th>誰が</th><th>操作</th><th>コマンド</th></tr></thead><tbody>
   <tr><td class="t">前営業日 17:30</td><td class="t">抽出ロイド君</td><td>「ストップ予想 大引け後」（自動）</td><td>—</td></tr>
   <tr><td class="t">5:30</td><td class="t">抽出ロイド君</td><td>「ストップ予想 予想直前」（自動。前営業日の夜間PTSが出るまで 6:15 まで待つ）</td><td>—</td></tr>
-  <tr><td class="t">6:00</td><td class="t">仲良し君</td><td>取得記録から <code>data/raw/&lt;予想する日&gt;/</code> を作り <code>_READY</code> を置く</td><td><code>collect --date T</code></td></tr>
+  <tr><td class="t">6:00</td><td class="t">仲良し君</td><td>取得記録から <code>data/raw/&lt;予想する日&gt;/</code> を作る</td><td><code>collect --date T</code></td></tr>
   <tr><td class="t">6:00</td><td class="t">仲良し君</td><td>予想を作る</td><td><code>predict --date T</code></td></tr>
   <tr><td class="t">6:50</td><td class="t">erume</td><td><code>_DONE</code> を最大30分待って予想記録と画像を作り、確認・承認のうえ配信を登録</td><td>—</td></tr>
   <tr><td class="t">17:30</td><td class="t">抽出ロイド君</td><td>「ストップ予想 大引け後」（当日の4本値）</td><td>—</td></tr>
@@ -496,7 +496,7 @@ python -m stoppred judge --date 2026-12-08</pre></div>
 <p>calibrate は貯まった答え合わせから更新案を出すだけで、設定ファイルは書き換えません。<code>out/calibrate_*_compare.csv</code> の更新前・更新後・件数を見て、採るなら人が <code>strategies/stop_next_day.toml</code> に写します。件数が10未満の行は「据え置き」になります。</p>
 <div class="cb" data-lab="shell"><pre>python -m stoppred calibrate</pre></div>
 <h2 id="d-manual">手でファイルを置く場合</h2>
-<p>必須のファイルが欠けている日にどうするかは <a href="#readiness">データが足りないとき</a> にあります。抽出ロイド君とつながずに動かすときは、<code>data/raw/&lt;予想する日&gt;/</code> にファイルを置き、最後に空の <code>_READY</code> を置けば collect は要りません。collect は手で置いたフォルダ（<code>collect.json</code> が無い）には触りません。作り直したいときだけ <code>--force</code> を付けます。</p>
+<p>必須のファイルが欠けている日にどうするかは <a href="#readiness">データが足りないとき</a> にあります。抽出ロイド君とつながずに動かすときは、<code>data/raw/&lt;予想する日&gt;/</code> にファイルを置くだけで、collect は要りません（書き終わって 60 秒たつと読みます）。collect は手で置いたフォルダ（<code>collect.json</code> が無い）には触りません。作り直したいときだけ <code>--force</code> を付けます。</p>
 <div class="caution"><b class="k">注意:</b>上の時刻は予定です。実際に何時に何が入ったかは <code>docs/データ棚卸し_2026-12-08.md</code>（最後の章が最新）に記録しています。前営業日の夜間PTSは、12/09 は 0:30 の取得には無く 18:47 の取得にあり、12/10 は 2:19 の取得には無く 18:58 と 21:06 の取得にありました。6:00 の時点で前営業日の夜間PTSが無いと、predict は終了コード 1（古い日の夜間PTSだけがあれば 2）で止まります。</div>
 </article>
 
@@ -513,7 +513,7 @@ python -m stoppred judge --date 2026-12-08</pre></div>
 </tbody></table></div>
 <div class="note"><b class="k">注:</b>信用度は当たる確率ではありません。「全部そろったときと同じ20銘柄がどれだけ残るか」の目安です。</div>
 <div class="cb" data-lab="shell"><pre>python -m stoppred readiness --date 2026-12-04
-2026-12-04 の入力（data/raw/2026-12-04）: レベル 2/5（代用あり・信用度 40〜70%）・集まり具合 76%・信用度 48%　※ _READY が無い（データを取り込み終わっていない）
+2026-12-04 の入力（data/raw/2026-12-04）: レベル 2/5（代用あり・信用度 40〜70%）・集まり具合 76%・信用度 48%　※ まだ読めない: 抽出ロイド君の取得がまだそろっていない
   ✗ 夜間PTS（Japannext FSA四本値_夜）（必須）: 別の日のファイルしか無い — 相場日 12/03 の分が無い（あるのは 12/02）
       取得元: ジャパンネクスト証券（Japannext PTS）  https://www.japannext.co.jp/pub_data/fsa_daily_reports/jnx_daily_stock_quotation_NGHT_2026-12-03.csv
       ファイル名: pts_Japannext_2026-12-03_FSA四本値_夜.csv
@@ -524,7 +524,7 @@ python -m stoppred judge --date 2026-12-08</pre></div>
 <p>◎＋☆の到達率は、全部そろって 20%、当日の4本値を JAX ナイトから作ると 9%、夜間PTSなしで 16% でした。日数が少ないので、データが増えたら <code>python -m stoppred.tools.measure_confidence --raw-root &lt;日付フォルダの親&gt; --write</code> で測り直します。取得元・無いときの扱い・重み・掛け率は <code>config/source_info.toml</code> にあります。</p>
 <p>まだ予想していない日は「ファイルがあるか」と PTS のファイル名の日付だけで見積もります。予想を流したあと入力が変わっていなければ、予想で実際に使った値（predict.json の <code>data_quality</code>）を出します。ファイルはあっても中身が読めなかった入力は、流してみないと分からないためです。</p>
 <span id="ms-substitute"></span><h2 id="rd-substitute">足りなくても代用して予想する</h2>
-<p><code>predict --allow-missing</code>（メイン画面の「足りなくても代用して予想する」）は、必須の入力が無い・別の日のものしか無い・中身が読めないときも止めずに、代わりのもので済ませて予想します。<code>_READY</code> が無くても流します。</p>
+<p><code>predict --allow-missing</code>（メイン画面の「足りなくても代用して予想する」）は、必須の入力が無い・別の日のものしか無い・中身が読めないときも止めずに、代わりのもので済ませて予想します。集め終わっていなくても流します。</p>
 <div class="cb" data-lab="shell"><pre>python -m stoppred predict --date 2026-12-08 --allow-missing</pre></div>
 <div class="tw"><table class="stack"><thead><tr><th>足りない入力</th><th>代わり</th></tr></thead><tbody>
   <tr><td>当日の4本値（JPX株価）</td><td>jpx 日報。それも無ければ JAX 全銘柄_ナイトの基準値段（＝当日終値）を終値、日中PTSの前日終値を前日終値にする（高値・安値が分からないので一時ストップは見ない。名前・市場・業種は値幅表と <code>config/stock_reference.csv</code>）</td></tr>
@@ -569,9 +569,9 @@ schtasks /Create /TN "仲良し君 答え合わせ" /TR "C:\path\to\nakayoshikun
 <h3 id="au-env">環境変数</h3>
 <div class="tw"><table><thead><tr><th>名前</th><th>既定</th><th>説明</th></tr></thead><tbody>
   <tr><td class="k">STRATEGIES</td><td class="k">stop_next_day hold_1week long_term</td><td>流すパターン（空白区切り）。終了コードは一番大きいものを返す。</td></tr>
-  <tr><td class="k">WAIT_MIN</td><td class="k">30</td><td>朝の collect と <code>_READY</code> を待つ分数。</td></tr>
+  <tr><td class="k">WAIT_MIN</td><td class="k">30</td><td>朝の collect と入力がそろうのを待つ分数。</td></tr>
   <tr><td class="k">JUDGE_WAIT_MIN</td><td class="k">200</td><td>夜の collect が4本値を待つ分数（19:00 から 22:20 まで。erume の夜の配信が <code>_JUDGED</code> を 22:00 から30分待つのに間に合う最後）。</td></tr>
-  <tr><td class="k">COLLECT</td><td class="k">1</td><td>0 にすると collect を飛ばし、<code>_READY</code> だけを待つ（手で置く運用）。</td></tr>
+  <tr><td class="k">COLLECT</td><td class="k">1</td><td>0 にすると collect を飛ばし、ファイルを書き終わるのを待つ（手で置く運用）。</td></tr>
   <tr><td class="k">ALLOW_MISSING</td><td class="k">0</td><td>1 にすると、必須データが足りなくても代用して予想する（<a href="#rd-substitute">代わりの一覧</a>）。</td></tr>
   <tr><td class="k">PYTHON</td><td>.venv の Python</td><td>使う Python（<code>.venv</code> が無ければ <code>python3</code>、Windows は <code>python</code>）。</td></tr>
 </tbody></table></div>
@@ -771,7 +771,7 @@ r_min = <span class="c-n">0.5</span></pre></div>
 <h1>CLI の概要</h1>
 <p class="lead">入口は <code>python -m stoppred &lt;コマンド&gt;</code> です。コマンドは11あります。</p>
 <div class="tw"><table class="stack"><thead><tr><th>コマンド</th><th>何をするか</th><th>いつ</th></tr></thead><tbody>
-  <tr><td class="k"><a href="#cli-collect">collect</a></td><td>抽出ロイド君の取得記録から <code>data/raw/&lt;日付&gt;/</code> を作り <code>_READY</code> を置く</td><td>6:00・19:00</td></tr>
+  <tr><td class="k"><a href="#cli-collect">collect</a></td><td>抽出ロイド君の取得記録から <code>data/raw/&lt;日付&gt;/</code> を作る</td><td>6:00・19:00</td></tr>
   <tr><td class="k"><a href="#cli-predict">predict</a></td><td>予想20銘柄を作る</td><td>6:00</td></tr>
   <tr><td class="k"><a href="#cli-judge">judge</a></td><td>当日の4本値で答え合わせをする</td><td>19:00〜</td></tr>
   <tr><td class="k"><a href="#cli-backtest">backtest</a></td><td>期間を通して予想と答え合わせを繰り返す</td><td>必要なとき</td></tr>
@@ -800,7 +800,7 @@ r_min = <span class="c-n">0.5</span></pre></div>
 <article class="page" id="cli-collect" data-tab="ref" data-title="collect" hidden>
 <h1>collect</h1>
 <div class="sig"><span class="badge">CLI</span>python -m stoppred collect --date YYYY-MM-DD [--for predict|judge] [--extractor-out DIR] [--raw DIR] [--wait-min N] [--dry-run] [--force]</div>
-<p class="lead">抽出ロイド君が実行ごとに残す取得記録 <code>output/manifest/&lt;開始日時&gt;_&lt;モード&gt;.json</code> だけを頼りに、予想日のフォルダを作って <code>_READY</code> を置きます。原本のフォルダ名（保存した瞬間の日付）は見ないので、0時をまたいだ取得も1回分として扱えます。</p>
+<p class="lead">抽出ロイド君が実行ごとに残す取得記録 <code>output/manifest/&lt;開始日時&gt;_&lt;モード&gt;.json</code> だけを頼りに、予想日のフォルダを作ります。原本のフォルダ名（保存した瞬間の日付）は見ないので、0時をまたいだ取得も1回分として扱えます。</p>
 <p>あわせて、抽出ロイド君のフォルダの <code>data</code>・<code>output</code>（<code>[folders].dirs</code>）の下の日付フォルダ・日付名の zip のうち、前営業日 D と T の分からも読みます（<code>stoppred/core/dayfolders.py</code>。フォルダ名は <code>core/datefmt.py</code> でどの書き方でも読む）。D は <code>[predict].from</code> 以降の保存を優先し、T は <code>[predict].until</code> までの保存だけ。取得記録で集めた論理名はそちらが優先。取得記録が無くても、日付フォルダから必須がそろえば <code>_READY</code> を置きます。<code>[folders].enabled = false</code> で止まります。</p>
 <p>予想（<code>predict</code>）の前に、D・T の日付のフォルダ・ファイルの有無と足りない入力のファイル名（<code>source_info.toml</code> の <code>file</code>）を標準エラーに出します（止めない。<code>[folders].daycheck</code>）。単独では <code>python -m stoppred daycheck --date T</code>（終了コード 0 そろっている / 1 足りない）。</p>
 <h2 id="co-args">引数</h2>
@@ -818,11 +818,11 @@ r_min = <span class="c-n">0.5</span></pre></div>
   <li>前営業日 D の 15:30 以降に始まり、T の 8:30 までに終わった取得を使います（<code>config/collect.toml</code> の <code>[predict]</code>）。</li>
   <li>同じファイルの版違い（<code>__HHMMSS_xxxxxxxx</code> 付き）は新しい方だけ。<code>config/sources.toml</code> の論理名に当たるものだけをコピーします。</li>
   <li>D の 16:30 以降に取った <code>jax_JAX_全銘柄_ナイト.csv</code> は基準値段＝D の終値なので、T のマスターに固定します（<code>collect.json</code> の <code>pins</code>）。</li>
-  <li>「ストップ予想 予想直前」（<code>batch_stop_pre</code>）の取得記録が無ければ <code>_READY</code> を置きません。必須ファイルが欠けていても <code>_READY</code> は置き、predict に理由を書かせます。</li>
+  <li>「ストップ予想 予想直前」（<code>batch_stop_pre</code>）の取得記録が無ければ <code>collect.json</code> の <code>state</code> を <code>waiting</code> にし、予想には読ませません。必須ファイルが欠けていても集め終わったら <code>done</code> にし、predict に理由を書かせます。</li>
   <li><code>--for judge</code> は T の 15:30 以降の「大引け後」（<code>batch_stop</code>）から <code>quote_today</code> と <code>labels_daily</code> だけを足します。同じ名前のファイルは上書きせず <code>__judge</code> を付けます（<code>JPX株価_&lt;コード&gt;__judge.json</code> も当日の4本値として読む）。</li>
 </ul>
 <h2 id="co-out">出力と終了コード</h2>
-<p><code>data/raw/&lt;date&gt;/</code> に入力ファイル、<code>collect.json</code>（どの取得記録のどのファイルを使ったか、抽出ロイド君の警告）、<code>_READY</code> を置きます。終了コードは <span class="ex g">0</span> 正常、<span class="ex r">1</span> 必要な取得が無いなどです。</p>
+<p><code>data/raw/&lt;date&gt;/</code> に入力ファイル、<code>collect.json</code>（どの取得記録のどのファイルを使ったか、抽出ロイド君の警告。<code>state</code> が集め終わりの印）を置きます。終了コードは <span class="ex g">0</span> 正常、<span class="ex r">1</span> 必要な取得が無いなどです。</p>
 </article>
 
 <article class="page" id="cli-predict" data-tab="ref" data-title="predict" hidden>
@@ -836,11 +836,11 @@ r_min = <span class="c-n">0.5</span></pre></div>
   <tr><td class="k">--n<span class="ty">int</span></td><td class="k">10</td><td>各方向の銘柄数（toml の <code>n</code> を上書き）。</td></tr>
   <tr><td class="k">--dry-run<span class="ty">flag</span></td><td>off</td><td>predict.json と同じ中身を画面に出すだけで、ファイルを書かない。</td></tr>
   <tr><td class="k">--strict<span class="ty">flag</span></td><td>off</td><td>警告（日付照合・カバー率不足）も停止扱いにする。</td></tr>
-  <tr><td class="k">--allow-missing<span class="ty">flag</span></td><td>off</td><td>必須データが足りなくても代用して予想する（<a href="#rd-substitute">代わりの一覧</a>）。<code>_READY</code> が無くても流す。<code>--strict</code> とは一緒に使えない。</td></tr>
+  <tr><td class="k">--allow-missing<span class="ty">flag</span></td><td>off</td><td>必須データが足りなくても代用して予想する（<a href="#rd-substitute">代わりの一覧</a>）。集め終わっていなくても流す。<code>--strict</code> とは一緒に使えない。</td></tr>
 </tbody></table></div>
 <h2 id="pr-flow">処理の順番</h2>
 <ol>
-  <li><code>_READY</code> と休場日を確かめる（<code>--allow-missing</code> なら <code>_READY</code> が無くても進む）。</li>
+  <li>入力を集め終わったかと休場日を確かめる（<code>--allow-missing</code> なら集め終わっていなくても進む）。</li>
   <li>入力を読み、日付照合とレイアウト検査（ゲート）を通す。外れたら止まる（<code>--allow-missing</code> なら代わりのもので続け、<code>data_quality</code> に残す）。</li>
   <li>対象銘柄を絞り、r 値 → 条件①〜④ → 確度 → 到達率見積りを計算する（<a href="#calc">銘柄の選び方</a>）。</li>
   <li>各方向の上位10を選び、足りなければ「参考」で補う。</li>
@@ -899,7 +899,7 @@ r_min = <span class="c-n">0.5</span></pre></div>
 <article class="page" id="cli-check-layout" data-tab="ref" data-title="check-layout" hidden>
 <h1>check-layout</h1>
 <div class="sig"><span class="badge">CLI</span>python -m stoppred check-layout --raw DIR [--date YYYY-MM-DD]</div>
-<p class="lead">抽出ロイド君の新しい出力を本番の前に検査し、必須列の有無や見出しのずれを一覧で出します。<code>_READY</code> が無くても検査します。</p>
+<p class="lead">抽出ロイド君の新しい出力を本番の前に検査し、必須列の有無や見出しのずれを一覧で出します。集め終わっていなくても検査します。</p>
 <h2 id="cl-args">引数</h2>
 <div class="tw"><table><thead><tr><th>引数</th><th>既定</th><th>説明</th></tr></thead><tbody>
   <tr><td class="k">--raw<span class="rq">必須</span></td><td>—</td><td>検査するフォルダ。</td></tr>
@@ -1117,7 +1117,7 @@ r_min = <span class="c-n">0.5</span></pre></div>
 <p class="lead">仲良し君は「抽出ロイド君 → 仲良し君 → erume」の中間に置かれ、前後とはファイルだけでつながります。この契約を守っていれば、前後のツールを差し替えても仲良し君は設定ファイルを書き換えるだけで動きます。</p>
 <h2 id="ct-in">入力の契約</h2>
 <ul>
-  <li>置き場所は <code>data/raw/YYYY-MM-DD/</code>（予想する日）。最後に空ファイル <code>_READY</code> を置き、仲良し君は <code>_READY</code> があるときだけ読み始めます。</li>
+  <li>置き場所は <code>data/raw/YYYY-MM-DD/</code>（予想する日）。collect が置いたものは <code>collect.json</code> の <code>state</code> が <code>done</code> になったら、手で置いたものは書き終わって 60 秒たったら読み始めます。</li>
   <li>置くのは <a href="#cli-collect">collect</a> か人です。抽出ロイド君は実行ごとに取得記録 <code>output/manifest/&lt;開始日時&gt;_&lt;モード&gt;.json</code>（schema <code>extractor-manifest/1</code>）を残します。</li>
   <li>どのファイルをどのデータとして読むかは <code>config/sources.toml</code> の論理名、列名の対応は <code>config/layouts/*.toml</code> が決めます。抽出ロイド君の出力名や列名が変わっても、直すのはこの2か所だけです。</li>
   <li>ローダーは論理名ごとに1つで、必ず同じ形の表（列名は内部の名前）を返します。</li>
@@ -1129,8 +1129,7 @@ r_min = <span class="c-n">0.5</span></pre></div>
 ├── pts_Japannext_2026-12-07_FSA四本値_昼.csv
 ├── jax_JAX_空売り規制トリガー抵触_ナイト.csv
 ├── tdnet_20261207.csv
-├── collect.json                    <span class="c-c"># どの取得記録のどのファイルを使ったか</span>
-└── _READY</pre></div>
+└── collect.json                    <span class="c-c"># どの取得記録のどのファイルを使ったか・集め終わったか（state）</span></pre></div>
 <h2 id="ct-out">出力の契約</h2>
 <ul>
   <li>出力先は <code>out/YYYY-MM-DD/&lt;パターン&gt;/</code>（翌日パターンは <code>stop_next_day</code>）。predict.json・predict.xlsx・run.log・status.json を書き、最後に <code>_DONE</code> を置きます。</li>
@@ -1160,7 +1159,7 @@ r_min = <span class="c-n">0.5</span></pre></div>
 └── _JUDGED</pre></div>
 <h2 id="ct-signals">合図ファイル</h2>
 <div class="tw"><table class="stack"><thead><tr><th>ファイル</th><th>置く人</th><th>置くとき</th><th>待つ人</th></tr></thead><tbody>
-  <tr><td class="k">_READY</td><td>collect か人</td><td>入力をそろえ終わったとき（「予想直前」の取得記録があるとき）</td><td>predict</td></tr>
+  <tr><td class="k">collect.json（<code>state: done</code>）</td><td>collect</td><td>入力をそろえ終わったとき（「予想直前」の取得記録があるとき）</td><td>predict</td></tr>
   <tr><td class="k">_DONE</td><td>predict</td><td>終了コード 0 か 4 で書き終わったとき</td><td>erume（朝）</td></tr>
   <tr><td class="k">_JUDGED</td><td>judge</td><td>答え合わせを書き終わったとき</td><td>erume（夜）</td></tr>
 </tbody></table></div>
@@ -1210,7 +1209,7 @@ r_min = <span class="c-n">0.5</span></pre></div>
   <tr><td class="k">rule_version<span class="rq">必須</span><span class="ty">string</span></td><td>例 <code>"v4"</code>。</td></tr>
   <tr><td class="k">warnings<span class="rq">必須</span><span class="ty">string[]</span></td><td>⚠ の内容。例「適時開示のカバー率 2.7%」。</td></tr>
   <tr><td class="k">exit_code<span class="ty">integer</span></td><td>この実行の終了コード（0 か 4）。</td></tr>
-  <tr><td class="k">data_quality<span class="ty">object</span></td><td>使ったデータの集まり具合。<code>level</code>（0〜5）・<code>level_text</code>・<code>confidence</code>（信用度 0〜1）・<code>coverage</code>（集まり具合 0〜1）・<code>ready</code>（<code>_READY</code> があったか）・<code>substituted</code>（代用した論理名）・<code>items</code>（足りない・代用した入力ごとの label・status・reason・how・site・url・file）。<a href="#readiness">意味</a></td></tr>
+  <tr><td class="k">data_quality<span class="ty">object</span></td><td>使ったデータの集まり具合。<code>level</code>（0〜5）・<code>level_text</code>・<code>confidence</code>（信用度 0〜1）・<code>coverage</code>（集まり具合 0〜1）・<code>ready</code>（予想のときに集め終わっていたか）・<code>substituted</code>（代用した論理名）・<code>items</code>（足りない・代用した入力ごとの label・status・reason・how・site・url・file）。<a href="#readiness">意味</a></td></tr>
   <tr><td class="k">stop_high / stop_low<span class="rq">必須</span><span class="ty">Pick[]</span></td><td>S高・S安の予想。順位順。</td></tr>
 </tbody></table></div>
 <h2 id="pj-pick">Pick オブジェクト</h2>
@@ -1425,7 +1424,7 @@ no_pts             = <span class="c-s">"PTS約定なし"</span></pre></div>
 <p class="lead">predict と judge の終了コードです。同じ値を status.json の <code>exit_code</code> にも書きます。</p>
 <div class="tw"><table class="stack"><thead><tr><th>コード</th><th>意味</th><th>_DONE</th><th>対応</th></tr></thead><tbody>
   <tr><td><span class="ex g">0</span></td><td>正常</td><td>置く</td><td>—</td></tr>
-  <tr><td><span class="ex r">1</span></td><td>必須ファイルが無い・壊れている・<code>_READY</code> が無い（前営業日の夜間PTSがまだ出ていない日など。想定外のエラーも）</td><td>置かない</td><td>ログの ✗ 行のファイルを取り直す</td></tr>
+  <tr><td><span class="ex r">1</span></td><td>必須ファイルが無い・壊れている・まだ集め終わっていない（前営業日の夜間PTSがまだ出ていない日など。想定外のエラーも）</td><td>置かない</td><td>ログの ✗ 行のファイルを取り直す</td></tr>
   <tr><td><span class="ex r">2</span></td><td>日付照合に失敗（別営業日のデータ。夜間・日中PTSのファイル名の日付が前営業日でないときも）</td><td>置かない</td><td>正しい日のファイルに差し替える</td></tr>
   <tr><td><span class="ex y">3</span></td><td>休場日</td><td>置かない</td><td>何もしなくてよい</td></tr>
   <tr><td><span class="ex y">4</span></td><td>条件該当が10未満（参考で補った20銘柄は出ている）</td><td>置く</td><td>参考の行を確かめ、必要なら手で差し替える</td></tr>
@@ -1459,7 +1458,7 @@ no_pts             = <span class="c-s">"PTS約定なし"</span></pre></div>
 <h2 id="ts-cases">よくある止まり方</h2>
 <div class="tw"><table class="stack"><thead><tr><th>症状</th><th>原因</th><th>すること</th></tr></thead><tbody>
   <tr><td>終了コード 1、✗ が夜間PTS</td><td>6:00 の時点で前営業日の夜間PTSがまだ出ていない</td><td>出たあとに collect と predict をやり直す。待てないなら <code>--allow-missing</code> で代用して出す（<a href="#rd-substitute">代わりの一覧</a>）</td></tr>
-  <tr><td>終了コード 1、<code>_READY</code> が無い</td><td>「予想直前」の取得記録が無い、または 30 分待っても終わらない</td><td>抽出ロイド君の取得を確かめる。手で置くなら最後に <code>_READY</code></td></tr>
+  <tr><td>終了コード 1、まだ集め終わっていない</td><td>「予想直前」の取得記録が無い、または 30 分待っても終わらない</td><td>抽出ロイド君の取得を確かめる。手で置くなら、足りないファイルを同じフォルダに入れるだけ</td></tr>
   <tr><td>終了コード 2</td><td>別の営業日のファイル。PTS のファイル名の日付が前営業日でない</td><td>正しい日のファイルに差し替える</td></tr>
   <tr><td>終了コード 4</td><td>条件該当が10未満で参考を補った</td><td>参考の行を確かめる。配信はされる</td></tr>
   <tr><td>終了コード 5</td><td>抽出ロイド君の列名や見出しが変わった</td><td><a href="#cli-check-layout">check-layout</a> で差分を見て、<code>config/layouts/</code> に別名を足す</td></tr>

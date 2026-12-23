@@ -18,7 +18,7 @@
 - 抽出ロイド君の日付フォルダ（`config/collect.toml [folders]`、既定オン。core/dayfolders.py）: 取得記録（output/manifest）に加えて、抽出ロイド君のフォルダの中の `dirs`（data・output）の下を深さ `max_depth`（4）まで探し、日付の名前のフォルダ・zip のうち **D と T の2つだけ**を使う。D のフォルダは D の 15:30 以降の保存を先に使い、足りない入力だけそれより前の分も使う。T のフォルダは T の 8:30 までの保存だけ。同じ入力を取得記録で集めていればそちらが優先。コピーは大きさと更新時刻が同じなら飛ばす。抽出ロイド君のフォルダには書かない。
 - T_N_E から読む（`config/control.toml [tne]`、T_N_E のフォルダがあるときだけ）: `T_N_E/抽出ロイド君out/manifest/` があれば collect はそこを抽出ロイド君の出力として読む。`抽出ロイド君out/Raw/<日付>原本・<日付>加工`（read_raw）と `仲良し君in/<日付>/`（read_in）も日付フォルダとして見る（D と T だけ）。
 - 予想の前の確認（`[folders] daycheck`、既定オン）: predict の前に D・T の日付フォルダとファイルがあるか、`data/raw/<T>/` に入力がそろっているかを標準エラーに出す。足りないものは `config/source_info.toml` の file の名前（`<相場日>`・YYYYMMDD・MMDD を D に置き換え）。**予想は止めない**。単独では `python -m stoppred daycheck [--date]`（足りないと終了コード 1）。
-- 読んでよいかの判定: `_READY` があればすぐ、無ければ書きかけ（.tmp・.crdownload 等）が無く最後の変更から `settle_sec`（60 秒）たったら（`config/sources.toml`）。
+- 読んでよいかの判定: collect が作ったフォルダは `collect.json` の `state` が `done` ならすぐ（`collecting`・`waiting` は待つ）。手で置いたフォルダは書きかけ（.tmp・.crdownload 等）が無く最後の変更から `settle_sec`（60 秒）たったら（`config/sources.toml`）。
 
 ## 2. 翌日ストップ高・ストップ安（stop_next_day、rule_version v4）
 
@@ -57,7 +57,7 @@
 | コード | 意味 | _DONE |
 |---|---|---|
 | 0 | 正常 | 置く |
-| 1 | 必須ファイルが無い・壊れている・_READY が無い（想定外のエラーもここ） | 置かない |
+| 1 | 必須ファイルが無い・壊れている・まだ集め終わっていない（想定外のエラーもここ） | 置かない |
 | 2 | 日付照合に失敗（別営業日・PTS の日付違い） | 置かない |
 | 3 | 休場日 | 置かない |
 | 4 | 条件該当が足りない（参考で補って出力する） | 置く（`done_on_few_candidates = true`） |

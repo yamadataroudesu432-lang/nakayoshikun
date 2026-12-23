@@ -50,7 +50,7 @@
 | `scripts/crontab.example` | cron の見本 | 平日 6:00/19:00・土曜 9:00 | scripts/*.sh | ふつうは setup が登録する | 実装済み |
 | `scripts/daily_judge.bat` | 夜の答え合わせ（平日 19:00） | collect --for judge（最大 JUDGE_WAIT_MIN=200 分）→ judge --skip-missing → types judge | out/daily.log | erume の夜 22:00〜22:30 の待ちに合わせた時刻 | 実装済み |
 | `scripts/daily_judge.sh` | 夜の答え合わせ（cron） | daily_judge.bat と同じ流れ | out/daily.log | LF | 実装済み |
-| `scripts/daily_predict.bat` | 毎朝の予想（タスク スケジューラ 平日 6:00） | calendar --quiet → collect（最大 WAIT_MIN=30 分）→ _READY/readiness 待ち → predict（STRATEGIES 全部）→ types run | out/daily.log | UTF-8・CRLF。環境変数 PYTHON/WAIT_MIN/COLLECT/ALLOW_MISSING/STRATEGIES/TYPES | 実装済み |
+| `scripts/daily_predict.bat` | 毎朝の予想（タスク スケジューラ 平日 6:00） | calendar --quiet → collect（最大 WAIT_MIN=30 分）→ readiness --start-ok 待ち → predict（STRATEGIES 全部）→ types run | out/daily.log | UTF-8・CRLF。環境変数 PYTHON/WAIT_MIN/COLLECT/ALLOW_MISSING/STRATEGIES/TYPES | 実装済み |
 | `scripts/daily_predict.sh` | 毎朝の予想（cron） | daily_predict.bat と同じ流れ | out/daily.log | LF | 実装済み |
 | `scripts/weekly_calibrate.bat` | 週1回の較正（土曜 9:00） | calibrate（更新案を出すだけ） | out/daily.log |  | 実装済み |
 | `scripts/weekly_calibrate.sh` | 週1回の較正（cron） | 同上 | out/daily.log | LF | 実装済み |
@@ -142,10 +142,10 @@
 | `stoppred/core/calendar.py` | 営業日・休場日の判定（設計書 E15）。外部ライブラリに頼らず config/holidays.csv を読む。 | 120 行 | 内部: contracts | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
 | `stoppred/core/autosub.py` | 取り込んだファイルの中身（先頭の見出し・シート名）を自動で調べて、足りない入力の代わりを探す。見た結果のキャッシュ（入力フォルダの .autosub.json）と、代用の記録（out/<予想日>/substitutes.json・out/substitute/代用の記録.csv）。名前・シート名の日付で別の日のものを取り違えない（取得日とデータの日を分ける）。pandas を読まない | 468 行 | 内部: control・core.io_utils<br>外部: openpyxl・xlrd（あれば） | 入力の読み方・記録の形が変わる。loaders/__init__.py の _auto・ptypes/runner.py と合わせ、tests/test_autosub.py で確かめる | 実装済み |
 | `stoppred/core/check_layout.py` | check-layout（設計書 14.3）: 抽出roid君1号の新しい出力を本番の前に検査する。 | 66 行 | 内部: contracts・core.calendar・core.discover・core.layout・loaders | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
-| `stoppred/core/datefmt.py` | フォルダ名・ファイル名の日付をどんな書き方でも読む（data/raw/<日付>/ を _READY なしで見つける土台）。 | 178 行 | 内部: core.store・core.unzip | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
+| `stoppred/core/datefmt.py` | フォルダ名・ファイル名の日付をどんな書き方でも読む（data/raw/<日付>/ を見つける土台）。 | 178 行 | 内部: core.store・core.unzip | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
 | `stoppred/core/dayfolders.py` | 抽出ロイド君のフォルダの中の日付フォルダ（data・output）から、予想用のデータを読む・確かめる。 | 371 行 | 内部: collect・core.calendar・core.datefmt・core.discover・core.readiness・extractor・tne | 予想日 T には前営業日 D と T のフォルダだけ、T は 8:30 までの保存だけを使う（答えが混ざらない）決まりを守る。抽出ロイド君のフォルダに書かない | 実装済み |
 | `stoppred/core/diagnose.py` | 入力ファイルの中身の判定と、別の AI に貼れば直せる「修復プロンプト」の書き出し。 | 843 行 | 内部: core.calendar・core.datefmt・core.discover・core.io_utils・core.layout<br>外部: pandas | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
-| `stoppred/core/discover.py` | 入力フォルダの探索: 読んでよいかの確認（_READY か、書き終わったかの自動判定）、論理名ごとのファイル選択、md5 重複排除（E09）。 | 244 行 | 内部: contracts・core.io_utils・core.ready・core.unzip | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
+| `stoppred/core/discover.py` | 入力フォルダの探索: 読んでよいかの確認（集め終わったか・書き終わったかの自動判定）、論理名ごとのファイル選択、md5 重複排除（E09）。 | 244 行 | 内部: contracts・core.io_utils・core.ready・core.unzip | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
 | `stoppred/core/gates.py` | 照合ゲート（設計書 4章・6章 E01 E02 E05 E20）。 | 90 行 | 内部: contracts・core.price_limit<br>外部: numpy・pandas | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
 | `stoppred/core/intake.py` | メイン画面の左下に落とした（ドラッグ＆ドロップ）ファイルを、入力フォルダ data/raw に入れる。 | 233 行 | 内部: core.datefmt・core.unzip | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
 | `stoppred/core/io_utils.py` | 読み込みの土台: 文字コード判定・空行除去・証券コード正規化・数値/日付変換・md5。 | 244 行 | 外部: openpyxl・pandas・xlrd | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
@@ -154,11 +154,11 @@
 | `stoppred/core/marks.py` | オリジナルの的中記号（ユーザーが記号と式を決める）。 | 268 行 | 標準ライブラリのみ | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
 | `stoppred/core/price_limit.py` | 制限値幅とストップ値段（設計書 3.1、E03・E04）。 | 72 行 | 外部: numpy・pandas | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
 | `stoppred/core/readiness.py` | 入力データの集まり具合と、今のデータで予想したときの信用度（目安）。 | 261 行 | 内部: core.discover・loaders._pts | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
-| `stoppred/core/ready.py` | 入力フォルダを読んでよいかの判定（_READY か、書き終わったかの自動判定）。 | 92 行 | 内部: core.unzip | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
+| `stoppred/core/ready.py` | 入力フォルダを読んでよいかの自動判定（合図のファイルは使わない）。 | 92 行 | 内部: core.unzip | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
 | `stoppred/core/reference.py` | 銘柄の参照表（コード → 市場区分・33業種・銘柄名）。 | 106 行 | 内部: core.io_utils<br>外部: pandas | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
 | `stoppred/core/store.py` | 読み込んだデータを SQLite（data/store/nakayoshi.sqlite）に圧縮してしまっておく。 | 295 行 | 内部: core.calendar・core.datefmt・core.ready・features<br>外部: pandas | SQLite の files / loads / t_<表> を作る。表の形を変えたら DATABASE.md・MIGRATIONS.md | 実装済み |
 | `stoppred/core/universe.py` | 対象銘柄の絞り込み（設計書 2.4・v3.2・v3.5）。 | 62 行 | 内部: core.calendar・core.io_utils<br>外部: pandas | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
-| `stoppred/core/unzip.py` | zip で届いた入力を展開する（_READY なしの自動読み込み・手で置いたときの両方）。 | 353 行 | 内部: core.datefmt・core.ready | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
+| `stoppred/core/unzip.py` | zip で届いた入力を展開する（自動読み込み・手で置いたときの両方）。 | 353 行 | 内部: core.datefmt・core.ready | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
 | `stoppred/errorcodes.py` | エラーコードの一覧（意味・原因・対処）。メイン画面の「エラーコード」タブと `python -m stoppred codes` が読む。 | 172 行 | 標準ライブラリのみ | コードを足したらここにも1行。抜けは tests/test_intake_dock_codes.py が見張る（docstring も 2026-12-13 に直した。KI-05） | 実装済み |
 | `stoppred/evaluate/__init__.py` | （モジュールの説明なし） | 0 行 | 標準ライブラリのみ | 答え合わせ・較正の結果が変わる。calibrate は設定を書き換えない決まりを守る | 実装済み |
 | `stoppred/evaluate/backtest.py` | バックテスト（設計書 8章 工程6）: 日付別フォルダを順に流し、前日情報 → 翌日結果で到達率を集計。 | 311 行 | 内部: contracts・core.calendar・core.datefmt・core.discover・core.gates・core.io_utils・core.layout・core.price_limit…<br>外部: pandas | 答え合わせ・較正の結果が変わる。calibrate は設定を書き換えない決まりを守る | 実装済み |
@@ -242,7 +242,7 @@
 | `stoppred/tools/plan_compose.py` | バックテスト用の組み合わせ表（config/backtest_compose.toml）を、届いた zip フォルダの中身から作る。 | 204 行 | 内部: core.calendar・core.discover・core.io_utils・evaluate.calibrate・features<br>外部: pandas・xlrd | 運用の入口（BAT・setup）から呼ばれる。Windows 実機で動作確認してからリリースする | 実装済み |
 | `stoppred/tools/setup_env.py` | 一括セットアップ（python -m stoppred setup）。setup.bat / setup.command / setup.sh から呼ばれる。 | 1013 行 | 内部: stoppred・api・collect・core.calendar・core.jp_calendar・extractor・tools.launcher・watch | タスク スケジューラ・crontab・デスクトップのショートカットを作る。何度流しても同じ結果（冪等）を保つ | 実装済み |
 | `stoppred/urls.py` | 取得できなかった URL の一括解析・一括抽出。 | 249 行 | 内部: stoppred・collect・core.calendar・core.datefmt・core.readiness | 変えたら関係する資料（PROJECT_RULES.md の対応表）を確認する | 実装済み |
-| `stoppred/watch.py` | 自動読み込み（python -m stoppred watch）。_READY を手で置かなくても、data/raw にファイルが入ったら動く。 | 615 行 | 内部: stoppred・core.calendar・core.datefmt・core.ready・core.unzip・monitor・ptypes | 常駐する見張り役。pandas を読まない・30秒ごと・重い処理は低優先度の別プロセス、の軽さの決まりを守る | 実装済み |
+| `stoppred/watch.py` | 自動読み込み（python -m stoppred watch）。data/raw にファイルが入ったら動く。 | 615 行 | 内部: stoppred・core.calendar・core.datefmt・core.ready・core.unzip・monitor・ptypes | 常駐する見張り役。pandas を読まない・30秒ごと・重い処理は低優先度の別プロセス、の軽さの決まりを守る | 実装済み |
 | `stoppred/writers/__init__.py` | 書き出し（B）。設計書 2.3・11.2。形式ごとに1ファイル（json / xlsx / status / log）。 | 85 行 | 内部: strategies.base<br>外部: pandas | erume が読む出力の形に関わる。predict.json は schemas/predict.schema.json に通ること。_DONE/_JUDGED は最後に置く順序を崩さない | 実装済み |
 | `stoppred/writers/factcheck.py` | 答え合わせのたびの結果配信のファクトチェック（stoppred/factcheck.py の 1〜4。入力は読み直さないので軽い）。 | 35 行 | 内部: control・factcheck・writers.json | erume が読む出力の形に関わる。predict.json は schemas/predict.schema.json に通ること。_DONE/_JUDGED は最後に置く順序を崩さない | 実装済み |
 | `stoppred/writers/image.py` | 予想・答え合わせのたびに提供スペースの画像（PNG）を書く（stoppred/imaging.py）。 | 26 行 | 内部: control・imaging・writers.json | erume が読む出力の形に関わる。predict.json は schemas/predict.schema.json に通ること。_DONE/_JUDGED は最後に置く順序を崩さない | 実装済み・既定オフ（[image] auto=false） |
@@ -337,7 +337,7 @@
 | `tests/test_tne.py` | T_N_E（3つのツールの受け渡しフォルダ。stoppred/tne.py）。 | 323 行 | 内部: stoppred・collect・control・extractor・ptypes.runner<br>外部: pandas・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_triggers_options.py` | 予想のトリガーとオプション機能（docs/トリガーとオプション機能.md）。 | 612 行 | 内部: stoppred・__main__・cleanup・core.datefmt・evaluate.judge・factcheck・gui・gui.app…<br>外部: PIL・pytest・tkinter | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_unzip.py` | zip で届いた入力を展開して読む（stoppred/core/unzip.py）と、細部まで読む（タブ区切り・UTF-16・空のファイル）。 | 163 行 | 内部: core.datefmt・core.discover・core.io_utils・core.ready・core.unzip<br>外部: pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
-| `tests/test_watch.py` | 自動読み込み（python -m stoppred watch）: _READY なしで、書き終わったら分析→予想→erume。 | 177 行 | 内部: stoppred・core.datefmt・core.discover・watch<br>外部: pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
+| `tests/test_watch.py` | 自動読み込み（python -m stoppred watch）: 書き終わったら分析→予想→erume。 | 177 行 | 内部: stoppred・core.datefmt・core.discover・watch<br>外部: pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_writers.py` | 書き出し・CLI・api（B）。A の合成データ（tests/synth.py）を通して out/ に書くところまで確かめる。 | 113 行 | 内部: stoppred・__main__・contracts・writers<br>外部: openpyxl・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_zoom.py` | 画面の表示倍率（stoppred/gui/zoom.py と、メイン画面の「−」「100%」「＋」・Ctrl+＋/−/0）。 | 141 行 | 内部: gui・gui.app・gui.zoom<br>外部: pytest・tkinter | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 
