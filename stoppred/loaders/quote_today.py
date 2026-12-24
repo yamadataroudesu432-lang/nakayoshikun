@@ -13,7 +13,7 @@ from dataclasses import replace
 import pandas as pd
 
 from stoppred.contracts import DateGateError, LayoutError, SummaryBookError, UnreadableFileError
-from stoppred.core.gates import classify_quote, date_gate
+from stoppred.core.gates import classify_quote, date_gate, match_rate
 from stoppred.core.layout import apply_layout
 from stoppred.core.reference import apply_reference, canonical_sector, load_reference
 
@@ -112,11 +112,33 @@ def _role_by_pts(ctx, df: pd.DataFrame) -> str:
     return "result" if near_prev < near_close and near_prev <= lim else "input"
 
 
-def _classify(ctx, named, groups, rates) -> None:
+def _classify(ctx, named, groups, rates, *, undated: bool = False, logical_name: str = "quote_today") -> None:
     master = ctx.extra.get("limit_master_df")
     g = ctx.cfg["gates"]
+    ref = None
+    if undated:
+        from stoppred.loaders.day_ref import reference
+        ref = reference(ctx)
+        if ref is None and named and not ctx.extra.get("labels_only"):
+            unsure = ctx.extra.get("undated_unsure")
+            if unsure:
+                ctx.extra.setdefault("stale_quotes", []).append(unsure)
+                return
+            ctx.warnings.append(f"[{logical_name}] {'・'.join(n for n, _ in named)} には日付が無く、比べられる日付入りのデータも無いので、"
+                                f"相場日 {ctx.trade_date} のものか確かめていない")
     for name, df in named:
-        if master is not None:
+        if ref is not None:
+            # 日報 CSV には日付が無いので、日付の入ったデータと比べる（loaders/day_ref.py）。分かった日付も知らせる
+            from stoppred.loaders.day_ref import quote_day, text
+            day = quote_day(ctx, df, ref)
+            role = {ctx.trade_date: "input", ctx.target_date: "result"}.get(day, "unknown")
+            cr, pr = (match_rate(df, c, ref.df.rename(columns={"close": "base_px"}), "base_px",
+                                 g["price_match_tolerance"])[0] for c in ("close", "prev_close"))
+            if role == "unknown":
+                why = f"{name} は {text(day)}で、相場日 {ctx.trade_date} の相場ではない（{ref.name} と比べた）"
+                ctx.warnings.append(f"[{logical_name}] {why}。使わない")
+                ctx.extra.setdefault("stale_quotes", []).append(why)
+        elif master is not None:
             role, cr, pr = classify_quote(df, master, min_rate=g["date_match_min"],
                                           tol=g["price_match_tolerance"])
         else:
@@ -144,7 +166,7 @@ def load(ctx, logical: str) -> pd.DataFrame:
         # 予想側の jpxquote が無い日は jpx 日報で代用する（4本値・前日比・代金・業種がそろう）。
         # 日報も中身で照合し、予想側と判定されたものだけを使う。
         n_input = len(groups["input"])
-        _classify(ctx, _read_files(ctx, logical, fallback, None), groups, rates)
+        _classify(ctx, _read_files(ctx, logical, fallback, None), groups, rates, undated=True, logical_name=fallback)
         if len(groups["input"]) > n_input:
             used_fallback = True
             spec = ctx.layout(fallback)
@@ -161,6 +183,8 @@ def load(ctx, logical: str) -> pd.DataFrame:
         if broken and not rates:                # 照合する表が1つも読めなかった。日付違いではなく壊れたファイルが原因
             raise UnreadableFileError(str(broken[0]) + (f"（ほか {len(broken) - 1} 本も開けない）" if len(broken) > 1 else ""),
                                       logical=logical, file=broken[0].file)
+        if ctx.extra.get("stale_quotes"):
+            raise DateGateError("・".join(ctx.extra["stale_quotes"]), logical=logical)
         best = max((cr for _, _, cr, _ in rates), default=0.0)
         date_gate(best, min_rate=g["date_match_min"],
                   what="jpxquote の当日終値と翌日マスター base_px")
