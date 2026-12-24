@@ -4,6 +4,8 @@ min_rows = 0
 # 日々の件数が大きく変わる一覧なので、前営業日比の行数チェック（L5）はしない
 row_warn_ratio = 0
 row_stop_ratio = 0
+# JAX が扱わない外国株（9399・4875 など）が載る。数件しか無い日は1銘柄で存在する率（E05）の下限を割るので、2銘柄までは止めない
+unknown_codes_ok = 2
 header_search_rows = 15
 skip_rows_after_header = 1   # 見出しの次の行は英語見出し（Code of Stock …）
 

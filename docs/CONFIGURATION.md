@@ -143,7 +143,7 @@ formats=[xlsx]・items=[prediction, overview, features]・dest=""（＝out/<日�
 
 ### config/features.toml
 
-`[gates]` date_match_min=0.5・price_match_tolerance=0.5・known_code_min=0.9・double_band_ratio=2.0 ほか ／ `[price]` pts_price_field="close" ／ `[material]` window_start="15:00"・window_end="08:00"・coverage_min=0.5 ／ `[sector]` top_n=3 ／ `[supply]` lending_keywords ／ `[backtest]` r_bands
+`[gates]` date_match_min=0.5・price_match_tolerance=0.5・known_code_min=0.9（config/layouts の `unknown_codes_ok` に書いた数までは、率が下回っても止めずに注意だけ出す。short_sale_jpx と limit_hits が 2、ほかは 0）・double_band_ratio=2.0 ほか ／ `[price]` pts_price_field="close" ／ `[material]` window_start="15:00"・window_end="08:00"・coverage_min=0.5 ／ `[sector]` top_n=3 ／ `[supply]` lending_keywords ／ `[backtest]` r_bands
 
 ## 4. 予想の閾値（strategies/stop_next_day.toml）
 
