@@ -16,7 +16,7 @@
 |---|---|---|---|
 | `config/sources.toml` | ★ 入力の契約（論理名・ファイル名パターン・必須/推奨・`settle_sec`・`[ignore]`・`summary_sheets`＝このシートだけの冊は中身なしとして飛ばす） | — | core/discover.py |
 | `config/layouts/*.toml`（20本） | 入力ごとの列名の別名・値の検証 | — | core/layout.py |
-| `config/source_info.toml` | 入力ごとの取得元・代用・重み・信用度の掛け率（判定には使わない。quote_today の keep_daybar=1.0・keep_jquote=0.19 は 2026-12-13 追加・未計測） | — | core/readiness.py |
+| `config/source_info.toml` | 入力ごとの取得元・代用・重み・信用度の掛け率（判定には使わない。quote_today の keep_daybar=1.0・keep_jquote=0.19 は 2026-12-13 追加・未計測。pts_night の keep_board=0.9 は 2026-12-25 追加、4日分で計測） | — | core/readiness.py |
 | `config/features.toml` | 入力側の閾値（照合ゲート・材料の時間帯・業種の上位数） | — | features/・core/gates.py |
 | `config/material_keywords.toml` | 材料のキーワード辞書 | — | features/material.py |
 | `strategies/stop_next_day.toml` | 条件①〜④・確度・到達率表・業種上限・補助スコア（rule_version v4） | — | strategies/stop_next_day/ |
