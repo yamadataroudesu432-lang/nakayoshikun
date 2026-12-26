@@ -119,6 +119,9 @@ def build(target_date: date | str, raw_dir: str | Path | None = None, *,
     from stoppred.core.readiness import data_quality
     dq = data_quality(inv, ctx.extra.get("substitutes", []), ctx.extra.get("dropped", []), root,
                       ready=not no_ready, dropped_why=ctx.extra.get("dropped_why"))
+    from stoppred.core.freshness import data_notes
+    from stoppred.core.readiness import load_info
+    notes = data_notes(ctx, inv, dq, load_info(root))       # 古い・無いデータ。予想の警告の先頭に書く
     meta = {
         "files": ctx.files,
         "inventory": inv.summary_lines(),
@@ -132,7 +135,7 @@ def build(target_date: date | str, raw_dir: str | Path | None = None, *,
         **mat_meta,
     }
     return FeatureSet(target_date=t.isoformat(), trade_date=ctx.trade_date.isoformat(),
-                      table=feat, warnings=list(dict.fromkeys(ctx.warnings)), meta=meta)
+                      table=feat, warnings=list(dict.fromkeys(notes + ctx.warnings)), meta=meta)
 
 
 def load_labels(target_date: date | str, raw_dir: str | Path | None = None, *,
