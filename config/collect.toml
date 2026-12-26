@@ -107,6 +107,18 @@ lending_restriction = "batch_stop:jax"
 # 答え合わせ（--for judge）のときだけ上を上書きする（当日の大引け後に取るもの）
 labels_daily = "batch_stop:jpx"
 
+[koyashi]
+# 抽出ロイド君のファイルを、どこから受け取るか（stoppred/koyashi.py）。
+#   files … 今までどおり、抽出ロイド君の output か T_N_E のファイル（既定）
+#   auto … 同じ PC の「貯めて溜めて肥し」の窓口から受け取る。使えない・足りないときは files と同じ
+#   koyashi … 肥しだけ（使えなければ集めない。確かめる用）
+# ふだんはメイン画面の「設定」→「抽出ロイド君」か python -m stoppred extractor koyashi-auto / koyashi-off で切り替える
+# （config/collect.local.toml）。窓口の住所と鍵は肥しが自動で置くファイルから読むので、ここには書かない。
+mode = "files"
+# 最初の返事を待つ秒数・まとめて受け取るときに待つ秒数
+connect_sec = 5
+transfer_sec = 300
+
 [folders]
 # 「予想用のデータを取り込む」で、取得記録（output/manifest）に加えて、抽出ロイド君のフォルダの中の
 # 日付の名前のフォルダ（と日付名の zip）からも読む（stoppred/core/dayfolders.py）。

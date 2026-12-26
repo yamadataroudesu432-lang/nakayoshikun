@@ -102,6 +102,7 @@
 | `[auto_extract]` enabled ほか | false・command=[{python}, cli.py, run, --mode, {mode}]・timeout_min=240 | 足りない分の自動抽出 |
 | `[gapfill]` enabled / wait_running / wait_max_min | true / true / 30 | 自動抽出で取りに行くとき、足りないデータだけにする（一括を丸ごと流さない）。抽出ロイド君が取得中なら終わるまで待つ（最大30分）。自動抽出が切・抽出ロイド君の本体が無いときは取りに行かず、何を取ればよいかだけを collect の表示と data/raw/<予想日>/.gapfill.json に残す。画面は 設定 → 抽出ロイド君、`extractor gap-on` / `gap-off` |
 | `[gapfill.parts]`・`[gapfill.judge_parts]` | 論理名 → "<一括>:<取得>"（例 pts_night = "batch_stop_pre:jpts"） | 足りない入力ごとに、抽出ロイド君のどの一括のどの取得で取れるか。表に無い入力は [auto_extract.modes] の一括を丸ごと |
+| `[koyashi]` mode / connect_sec / transfer_sec | files / 5 / 300 | 抽出ロイド君のファイルの受け取り方。files＝今までどおり、auto＝肥しの窓口から（使えない・足りないときは files）、koyashi＝肥しだけ。最初の返事を待つ秒数・まとめて受け取るときに待つ秒数。画面は 設定 → 抽出ロイド君、`extractor koyashi-auto` / `koyashi-only` / `koyashi-off`。窓口の住所と鍵はここに書かず、肥しが置く `%LOCALAPPDATA%\tamete\mado.json` を読む（場所は環境変数 `TAMETE_MADO_FILE` で変えられる） |
 | `[folders]` enabled | true | 抽出ロイド君のフォルダの中の日付フォルダからも読む（前営業日 D と当日 T だけ） |
 | `[folders]` dirs | ["data", "output"] | 抽出ロイド君のフォルダ（[auto_extract].app_dir、空なら output の1つ上）の中で見るフォルダ |
 | `[folders]` max_depth | 4 | 日付フォルダを探す深さ（output/raw/2026/12/13 は4段） |

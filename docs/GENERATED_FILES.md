@@ -100,8 +100,9 @@
 |---|---|---|---|---|
 | `data/raw/<予想日>/<元の名前>` | `collect`（抽出ロイド君の取得記録・T_N_E から写す）、zip の展開、SQLite からの戻し、左下の受け口へのドロップ | 入力ファイル。名前は**元のまま**（抽出ロイド君の名前。4章） | collect.local.toml・`[tne] read_raw / read_in` | 実 |
 | `data/raw/<予想日>/<名前>__<zip名>.<拡張子>` | zip を展開したとき、同じ名前で中身が違うファイルがあったとき | 展開したファイル（どちらも消さない） | — | コ |
-| `data/raw/<予想日>/collect.json`・`collect_judge.json` | collect（judge は `--for judge`） | 何をどこから写したか、limit_master の固定 pins、集め終わったか（collect.json の先頭の `state`） | — | 実 |
+| `data/raw/<予想日>/collect.json`・`collect_judge.json` | collect（judge は `--for judge`） | 何をどこから写したか、limit_master の固定 pins、集め終わったか（collect.json の先頭の `state`）、読んだ所（`source`。ファイル／肥し） | — | 実 |
 | `data/raw/<予想日>/.gapfill.json` | collect（足りない入力があったとき。[gapfill] が入のとき） | 足りない入力・取りに行かせた一括と取得・終了コード・秒数、取りに行かなかったときはその理由（note）。毎回上書き | [gapfill] enabled | 実 |
+| `data/koyashi_cache/<予想日>/` | collect（`[koyashi] mode` が auto か koyashi のとき） | 肥しから受け取ったファイルの置き場所（抽出ロイド君の output と同じ並び）。使うものは data/raw に写すので、消しても困らない。新しい3日分だけ残して自動で消す。Git に入れない | `[koyashi] mode` | 実 |
 | `data/raw/.zips.json`・`data/raw/<予想日>/.zips.json` | zip を展開したとき | 展開済みの zip（同じ zip を二度展開しない） | — | 実 |
 | `data/raw/<予想日>/.autosub.json` | 中身から代用を探したとき | 見たファイルの結果（同じファイルを二度読まない） | `[substitute] auto_files` | 実 |
 | `data/store/nakayoshi.sqlite`（と `-wal`・`-shm`） | 予想が入力を読み終えたとき、`store import`、予想タイプ | 入力ファイルの圧縮コピー（files）・読み取った表（t_<表>）・予想タイプ（ptype_*）・日足（bars）。表は [DATABASE.md](DATABASE.md) | config/store.toml `[store] enabled`・store.local.toml。cleanup `store_keep_days` | 実 |

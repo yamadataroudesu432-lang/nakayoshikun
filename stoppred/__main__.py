@@ -7,7 +7,7 @@
   python -m stoppred calibrate [--from D1] [--to D2]
   python -m stoppred check-layout --raw DIR [--date YYYY-MM-DD]
   python -m stoppred collect  --date 2026-12-08 [--for predict|judge] [--extractor-out DIR] [--wait-min N] [--auto-extract]
-  python -m stoppred extractor show|find [--deep]|inspect|on|off|auto-on|auto-off|gap-on|gap-off|set --path DIR
+  python -m stoppred extractor show|find [--deep]|inspect|on|off|auto-on|auto-off|gap-on|gap-off|koyashi-auto|koyashi-only|koyashi-off|koyashi-check|set --path DIR
   python -m stoppred diagnose --raw DIR | --file PATH [--logical NAME] [--date YYYY-MM-DD]（悪いファイルの修復プロンプト）
   python -m stoppred calendar [--years 2026 2027] [--refresh] [--check] [--source auto|cao|rules]
   python -m stoppred setup    [--extractor-out DIR] [--no-schedule] [--test]（初回の準備を全部やる）
@@ -127,10 +127,12 @@ def parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("extractor", help="抽出ロイド君を PC の中から探す・出力を調べる・使うかどうかを設定する")
     p.add_argument("action", choices=["show", "find", "inspect", "on", "off", "auto-on", "auto-off", "gap-on", "gap-off",
-                                       "set", "run"],
+                                       "koyashi-auto", "koyashi-only", "koyashi-off", "koyashi-check", "set", "run"],
                    help="show=いまの設定／find=探す／inspect=出力を調べる／on・off=データを使う・使わない／"
                         "auto-on・auto-off=足りない分を自動で抽出させる・させない／"
-                        "gap-on・gap-off=足りないデータだけを取らせる・させない／set=output の場所を保存（--path）／"
+                        "gap-on・gap-off=足りないデータだけを取らせる・させない／"
+                        "koyashi-auto・koyashi-only・koyashi-off=肥しの窓口から受け取る・肥しだけ・受け取らない／"
+                        "koyashi-check=肥しの窓口につながるか調べる／set=output の場所を保存（--path）／"
                         "run=抽出ロイド君で抽出する（--mode。終わったら集める）")
     p.add_argument("--mode", default=None, help="run: 抽出ロイド君のモード（既定は config/control.toml の [extract].mode か時刻で決める）")
     p.add_argument("--date", default=None, help="run: 集める日（既定は予想する日。config/control.toml の [target]。15:30 より後は次の営業日）")
