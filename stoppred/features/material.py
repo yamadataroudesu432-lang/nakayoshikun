@@ -7,6 +7,7 @@ import pandas as pd
 
 from stoppred.core.calendar import Calendar
 from stoppred.core.io_utils import nfkc
+from stoppred.features.news import summarize
 
 
 def _hm(s: str) -> pd.Timedelta:
@@ -29,6 +30,7 @@ def build_material(codes: pd.Series, disclosure: pd.DataFrame, events: pd.DataFr
     good: dict[str, list[str]] = {}
     bad: dict[str, list[str]] = {}
     tob: set[str] = set()
+    titles: dict[str, tuple[list[str], list[str], list[str]]] = {}      # 銘柄 → (好材料, 悪材料, その他) の表題
 
     if disclosure is not None and len(disclosure):
         d = disclosure.copy()
@@ -45,6 +47,11 @@ def build_material(codes: pd.Series, disclosure: pd.DataFrame, events: pd.DataFr
             for k in bad_kw:
                 if k in title:
                     bad.setdefault(code, []).append(k)
+        for code, title in win.sort_values("disclosed_at", ascending=False, kind="stable")[["code", "title_n"]] \
+                .itertuples(index=False):
+            g, b, o = titles.setdefault(code, ([], [], []))
+            is_good, is_bad = any(k in title for k in good_kw), any(k in title for k in bad_kw)
+            (g if is_good else b if is_bad else o).append(title)      # 両方に当たる表題は好材料の側に1回だけ
 
     halted: set[str] = set()
     if events is not None and len(events):
@@ -88,5 +95,8 @@ def build_material(codes: pd.Series, disclosure: pd.DataFrame, events: pd.DataFr
     n_cov = disclosure["code"].nunique() if disclosure is not None and len(disclosure) else 0
     coverage = n_cov / max(len(codes), 1)
     meta = {"material_coverage": float(coverage),
-            "material_incomplete": bool(coverage < float(mc["coverage_min"]))}
+            "material_incomplete": bool(coverage < float(mc["coverage_min"])),
+            # 銘柄 → ニュースの要約（表題まで入れた文）。api.run_predict が予想の material に入れる。判定には使わない
+            "news": {c: s for c in sorted(set(good) | set(bad) | set(titles))
+                     if (s := summarize(uniq(good.get(c, [])), uniq(bad.get(c, [])), *titles.get(c, ([], [], []))))}}
     return out, meta

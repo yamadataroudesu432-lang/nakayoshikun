@@ -16,6 +16,7 @@ from stoppred.contracts import EXIT_OK, MissingInputError, StopPredError
 from stoppred.core.calendar import Calendar, to_date
 from stoppred.core.gates import assert_forward
 from stoppred.core.io_utils import write_csv
+from stoppred.strategies.base import drop_repeated_codes
 from stoppred.strategies.registry import load_strategy
 from stoppred.writers import WriteContext, load_outputs, write_all
 from stoppred.writers.json import payload, read_prediction
@@ -94,6 +95,7 @@ def run_judge(target_date: date | str, strategy: str = "stop_next_day",
         if not pj.exists():
             raise MissingInputError(f"予想がありません: {pj}", file=str(pj))
         meta, pred = read_prediction(pj)
+        pred = drop_repeated_codes(pred, ctx.warnings, renumber=False)       # 直す前に出した予想に重複があるとき
         ctx.trade_date = meta.get("trade_date")
         lab = load_labels(t, raw_dir, root=root)
         if lab.empty:

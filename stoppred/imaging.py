@@ -44,6 +44,7 @@ DIRECTIONS = (("up", "上昇", RED), ("down", "下落", BLUE))
 HEAD_H, ROW_H = 120, 62               # 見出し行・銘柄の行の高さ
 OUTER_W, GRID_W = 4, 2
 PAD = 16                              # 左寄せ・右寄せの余白
+REMARK_SMALL = 24                     # 備考が1行に入らないとき、2行に分ける字の大きさ
 NOTE_LH, NOTE_SIZE, NOTE_PAD = 56, 36, (18, 28, 20)   # 注釈: 行の高さ・文字・余白（上・左・下）
 NOTE_H = OUTER_W + NOTE_PAD[0] + NOTE_LH * len(FOOTNOTE) + NOTE_PAD[2] + 2           # = 156
 HEAD_SIZE, BLOCK_SIZE = 78, 62        # 見出し（Noto Black）・上昇／下落（Noto Black）
@@ -226,11 +227,10 @@ def spec_return(v: Any) -> tuple[str, str]:
 
 
 def spec_remark(r: dict[str, Any]) -> str:
-    """備考: ストップが解除された時刻（データにあればそれ）。☆ で時刻が分からないときは「解除の時刻は未確認」。"""
-    own = r.get("remark")
-    if isinstance(own, str) and own.strip():
-        return own.strip()
-    return "解除の時刻は未確認" if r.get("mark") == "☆" else ""
+    """備考: ストップが解除された時刻（データにあればそれ）とニュースの内容（material）。
+    ☆ で時刻が分からないときは「解除の時刻は未確認」と書く（推測で埋めない）。"""
+    own, news = (str(v).strip() if isinstance(v, str) else "" for v in (r.get("remark"), r.get("material")))
+    return "・".join(x for x in (own or ("解除の時刻は未確認" if r.get("mark") == "☆" else ""), news) if x)
 
 
 def cell_values(r: dict[str, Any], judged: bool, keys: list[str]) -> list[tuple[str, str]]:
@@ -365,6 +365,28 @@ def _draw_text(dr, fonts: Fonts, text: str, kind: str, size: int, box: tuple[flo
         x += dr.textlength(t, font=f)
 
 
+def _draw_remark(dr, fonts: Fonts, text: str, kind: str, size: int, box: tuple[float, float, float, float],
+                 anchor: str, fill, own: str = "") -> None:
+    """備考: 1行に入れば仕様どおり。入らないときだけ小さい字にし、それでも入らなければ2行に分ける。"""
+    x0, y0, x1, y1 = box
+
+    def fits(t: str, sz: int) -> bool:
+        runs = [("file:" + own, t)] if own else _runs(t, kind)
+        return sum(dr.textlength(s, font=fonts.get(role, sz)) for role, s in runs) <= x1 - x0 - PAD - 4
+
+    if not text or fits(text, size):
+        return _draw_text(dr, fonts, text, kind, size, box, anchor, fill, own)
+    small = min(size, REMARK_SMALL)
+    if fits(text, small):
+        return _draw_text(dr, fonts, text, kind, small, box, anchor, fill, own)
+    n = len(text)
+    while n > 1 and not fits(text[:n], small):
+        n -= 1
+    mid = (y0 + y1) / 2
+    _draw_text(dr, fonts, text[:n], kind, small, (x0, y0 + 2, x1, mid + 1), anchor, fill, own)
+    _draw_text(dr, fonts, text[n:], kind, small, (x0, mid - 1, x1, y1 - 2), anchor, fill, own)
+
+
 def _hex_rgb(h: str) -> tuple[int, int, int]:
     return int(h[1:3], 16), int(h[3:5], 16), int(h[5:7], 16)
 
@@ -461,8 +483,9 @@ def render(body: dict[str, Any], *, judged: bool, spec: list[tuple[str, str, flo
                 text, fg = r.values[i]
                 # ふつうの黒い文字だけ「そのほかのセル」の文字の色に（的中記号・騰落率のプラス赤／マイナス青は意味があるので残す）
                 fill = body_fg if fg in ("black", BLACK) else _rgb(fg)
-                _draw_text(dr, fonts, text, c[3], st["body_size"] or c[4], (xs[i], y, xs[i + 1], y + ROW_H), c[5],
-                           fill, ff["body"])
+                draw = _draw_remark if c[0] == "remark" else _draw_text
+                draw(dr, fonts, text, c[3], st["body_size"] or c[4], (xs[i], y, xs[i + 1], y + ROW_H), c[5],
+                     fill, ff["body"])
             y += ROW_H
         for i, c in enumerate(cols):            # 日付・予想（上昇／下落）は10行を縦に1つのセルに
             if c[0] == "date":
