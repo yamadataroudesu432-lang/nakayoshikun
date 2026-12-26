@@ -172,6 +172,7 @@
 | `stoppred/export.py` | 予想で使ったデータのダウンロード（項目別・一括、Excel / CSV）。 | 555 行 | 内部: stoppred・contracts・core.calendar・core.io_utils・core.store・features・ptypes・strategies.registry…<br>外部: openpyxl・pandas | 変えたら関係する資料（PROJECT_RULES.md の対応表）を確認する | 実装済み |
 | `stoppred/extractor.py` | 抽出ロイド君（extractor-droid-no1）とのつながり: PC の中から探す・出力を調べる・使うかどうかの設定。 | 665 行 | 内部: collect・core.discover・tne・tools.setup_env | 変えたら関係する資料（PROJECT_RULES.md の対応表）を確認する | 実装済み |
 | `stoppred/gapfill.py` | 予想・答え合わせに足りないデータだけを抽出ロイド君に取らせる（足りない入力→一括のうちその取得、取得中なら待つ、.gapfill.json に記録）。2026-12-20 | 約 210 行 | 内部: extractor・trio・appwatch | [gapfill.parts] の取得の名前は抽出ロイド君の core/settings.py の batch_modes に合わせる。tests/test_gapfill.py | 実装済み |
+| `stoppred/handoff.py` | 肥しの受け渡しファイル（tamete_handoff.sqlite）から、予想タイプの足りない過去の日足だけを補う。 | 約 150 行 | 内部: tne・control・ptypes.bars<br>外部: なし | 形式の正本は rxo-1-2-3/tamete の docs/HANDOFF_FORMAT.md | 実装済み（既定オフ） |
 | `stoppred/koyashi.py` | 肥し（貯めて溜めて肥し）の窓口から、取得記録とファイルを受け取る。collect の「どこから読むか」（FileSource・KoyashiSource）、中身の確認、受け取り場所の片付け、つながるかの確認。2026-12-26 | 約 300 行 | 標準ライブラリだけ。内部: collect | 窓口の約束（tamete-mado/1）は rxo-1-2-3/tamete の docs/API_REFERENCE.md。鍵をログ・記録に出さない。tests/test_koyashi.py | 実装済み |
 | `stoppred/extract_plan.py` | 「抽出ロイド君で抽出」のあと、どの日に集めるか（時計だけで決める）・結果を 0／4／1 のどれで知らせるか。2026-12-22 | 約 140 行 | 内部: collect・gapfill・core.calendar・core.layout | 変えたら SPECIFICATION 1章・トリガーとオプション機能.md | 本体 |
 | `stoppred/factcheck.py` | 結果配信のファクトチェック。erume が配信する前に、答え合わせ（judge.json）の数字が正しいかを確かめる。 | 223 行 | 内部: core.calendar・features | 変えたら関係する資料（PROJECT_RULES.md の対応表）を確認する | 実装済み |
@@ -317,6 +318,7 @@
 | `tests/test_gui.py` | メイン画面（stoppred/gui）。中身を集める state.py は tkinter なしで確かめる。 | 633 行 | 内部: stoppred・__main__・core.readiness・gui・gui.app・tools.setup_env<br>外部: pytest・tkinter | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_change_rules.py` | 改修の決まり（PROJECT_RULES 5章・6章）と PR の雛形がそろっていること（指示書03の全項目・報告の6欄・未確認の欄）。 | 61 行 | 外部: 標準ライブラリだけ | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_guide.py` | 操作ガイド（docs/guide/index.html）がメニューから開けて、章の形がそろっていること。 | 22 行 | 標準ライブラリのみ | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
+| `tests/test_handoff.py` | 肥しの受け渡しファイルから足りない過去の日足を補う。 | 約 180 行 | 内部: handoff・ptypes・core.calendar<br>外部: pandas・pytest | テストを消す・飛ばして緑にするのは禁止（DEVELOPMENT 2章） | 実装済み |
 | `tests/test_hold_1week.py` | 1週間保有パターン（B）。設計書 13章。見本の特徴量（b_sample）と合成データで確かめる。 | 117 行 | 内部: stoppred・strategies.base・strategies.hold_1week・strategies.registry<br>外部: pandas・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_image_style.py` | 画像の文字と色（[image_style]・「設定」→「画像の文字と色」）。 | 170 行 | 内部: stoppred・gui.settings<br>外部: PIL・pytest・tkinter | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_intake_dock_codes.py` | ドラッグ＆ドロップで入れる（core/intake.py）・下の欄の配置（gui/dock.py）・エラーコードの一覧（errorcodes.py）。 | 142 行 | 内部: stoppred・__main__・core・gui・gui.dock<br>外部: pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |

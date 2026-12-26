@@ -66,8 +66,9 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     "tne": {"enabled": True, "root": "", "read_raw": True, "read_in": True, "save_types": True, "save_images": True,
             "auto_images": True},
     # 統合自動運転との受け渡し。ticket = 運転の札がある間は予約を見送る（core/runticket.py）、
-    # lock = 同じ予想日・同じパターンは1度に1つだけ（core/runlock.py）
-    "link": {"ticket": True, "lock": True},
+    # lock = 同じ予想日・同じパターンは1度に1つだけ（core/runlock.py）、
+    # handoff = 足りない過去の日足を肥しの受け渡しファイルから補う（stoppred/handoff.py。既定オフ）
+    "link": {"ticket": True, "lock": True, "handoff": False, "handoff_file": ""},
 }
 MAX_COUNT = 10          # 1方向の上限（strategies/*.toml の n。今までの「上昇10・下落10」）
 

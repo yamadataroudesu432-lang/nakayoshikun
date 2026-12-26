@@ -27,6 +27,7 @@
 | 照合ゲート（別営業日・2倍値幅帯・コード破損など E01〜E21） | 実装済み | predict の中で自動 | core/gates.py・core/layout.py | R-07（E10 で停止を確認） |
 | 補助スコア（新A 業種・新C 取組比率・新D 貸株・新E 前日S高） | 実装済み・既定オフ（加点幅すべて 0） | strategies/stop_next_day.toml `[scorers]` | plugins/ | 自動テストのみ |
 | 予想タイプ一覧（短期1〜16・長期L1〜L11を毎回流して SQLite に残す、G1〜G11 はデータが増えたら） | 一部実装（タイプごとの状態は config/predict_types.toml の `status` 列。「稼働」「部品あり」「未着手」などが混在） | `types list/run/judge/stats/data`・ツール → 予想タイプ | ptypes/ | R-15（list のみ） |
+| 足りない過去の日足を肥しの受け渡しファイルから補う | 実装済み（既定オフ） | control.toml `[link] handoff`・`handoff` | handoff.py | 自動テスト（test_handoff）。本物のファイルは未確認 |
 | 新しい銘柄を探す（scout、予想とは別の参考一覧） | 実装済み | `scout`・保守「新しい銘柄を探す」 | scout.py | R-16 |
 | ローカルAIの解説（Ollama / LM Studio） | 実装済み・既定オフ | ツール → ローカルAIの設定・`ai` | ai/ | R-21（オフ表示のみ。AI 接続は NOT TESTED） |
 

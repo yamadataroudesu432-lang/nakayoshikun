@@ -29,6 +29,7 @@
   python -m stoppred erume    --kind morning|result --date D [--mode register|draft|check] [--timing 07:00] [--test]（erume に配信予約を頼む）
   python -m stoppred erume-settings show|set [--morning-time 07:00] [--result-tags "a,b"] …（erume の配信の時刻・タイトル・配信先のタグ）
   python -m stoppred ticket   （統合運転の札を見る。0 = 今までどおり動く、7 = 予約を見送る。毎日の BAT が使う）
+  python -m stoppred handoff  （肥しの受け渡しファイルが使えるかを見る。何も書かない）
   共通: --strategy stop_next_day（予想パターン）
 
 終了コード: 0 正常 / 1 必須ファイル欠落・破損 / 2 日付照合失敗 / 3 休場日 / 4 候補不足（出力はされる）/
@@ -328,6 +329,9 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
     p = sub.add_parser("ticket", help="統合運転の札（T_N_E/連携/運転の札.json）を見る。0 = 今までどおり動く、7 = 予約を見送る")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+
+    p = sub.add_parser("handoff", help="貯めて溜めて肥しの受け渡しファイル（過去の日足）が使えるかを見る。何も書かない")
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
     p = sub.add_parser("codes", help="エラーコードの一覧（終了コード・E01〜E21・入力の診断・起動の BAT）。言葉かコードで絞り込める")
@@ -740,6 +744,28 @@ def cmd_ticket(args) -> int:
     return 0
 
 
+def cmd_handoff(args) -> int:
+    """終了コード: 0 使える / 1 使えない（無い・壊れた・知らない形式）。"""
+    from stoppred.control import load_control
+    from stoppred.handoff import HandoffError, find, read_info
+    from stoppred.tne import _flag
+    root = _root(args)
+    ctl = load_control(root)
+    on = _flag((ctl.get("link") or {}).get("handoff", False))
+    print(f"・足りない過去の日足を肥しから補う: {'オン' if on else 'オフ（config/control.local.toml の [link] handoff = true でオン）'}")
+    p = find(root, ctl)
+    if p is None:
+        print("✗ 受け渡しファイルが無い", file=sys.stderr)
+        return 1
+    try:
+        i = read_info(p)
+    except HandoffError as e:
+        print(f"✗ {p}: {e}", file=sys.stderr)
+        return 1
+    print(f"✓ {p}: 形式 {i.version}・日足は {i.last_date or '？'} まで・書き出し {i.exported_at or '？'}")
+    return 0
+
+
 def cmd_codes(args) -> int:
     from stoppred import errorcodes as E
     c = E.lookup(args.query) if args.query else None
@@ -985,7 +1011,7 @@ def cmd_export(args) -> int:
 COMMANDS = {"predict": cmd_predict, "readiness": cmd_readiness, "daycheck": cmd_daycheck, "judge": cmd_judge, "backtest": cmd_backtest,
             "calibrate": cmd_calibrate, "check-layout": cmd_check_layout, "collect": cmd_collect,
             "calendar": cmd_calendar, "setup": cmd_setup, "gui": cmd_gui, "doctor": cmd_doctor,
-            "extractor": cmd_extractor, "watch": cmd_watch, "store": cmd_store, "codes": cmd_codes, "ticket": cmd_ticket, "diagnose": cmd_diagnose, "export": cmd_export,
+            "extractor": cmd_extractor, "watch": cmd_watch, "store": cmd_store, "codes": cmd_codes, "ticket": cmd_ticket, "handoff": cmd_handoff, "diagnose": cmd_diagnose, "export": cmd_export,
             "calendar-html": cmd_calendar_html, "stop": cmd_stop,
             "cleanup": cmd_cleanup, "urls": cmd_urls, "factcheck": cmd_factcheck,
             "image": cmd_image, "fonts": cmd_fonts, "scout": cmd_scout, "ai": cmd_ai,

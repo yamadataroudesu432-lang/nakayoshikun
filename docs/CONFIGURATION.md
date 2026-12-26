@@ -79,6 +79,7 @@
 | `[trio]` | 3アプリを一緒に起動（2026-12-15 追加。stoppred/trio.py・「設定 → 一緒に起動」）: enabled=true・extractor=true・nakayoshi=true（抽出ロイド君・erume が起動したらメイン画面も開く）・erume=true・follow=true（自動読み込みが動いている間、抽出ロイド君・erume の起動を見て残りを起動）・check_sec=10（5〜300）・open_browser=true・wait_sec=120（30〜900）・stop_together=true（stop_all.bat で一緒に起動したものも止める）・erume_port=5152。フォルダは `[links]` と同じ決め方 |
 | `[tne]` | enabled=true（T_N_E のフォルダがあるときだけ使う。false なら読みも書きもしない）・root=""（空＝デスクトップの T_N_E。環境変数 STOPPRED_TNE_ROOT が次の候補）・read_raw=true・read_in=true・save_types=true・save_images=true |
 | `[link]` | ticket=true（統合運転の札 T_N_E/連携/運転の札.json がある間は予約を見送る。false なら札を見ない）・lock=true（同じ予想日と同じパターンを1度に1つだけにする） |
+| `[link]`（過去の日足） | handoff=false（足りない過去の日足を肥しの受け渡しファイルから補う）・handoff_file=""（空なら T_N_E/貯めて溜めて肥しout/tamete_handoff.sqlite） |
 
 ### config/outputs.toml
 
