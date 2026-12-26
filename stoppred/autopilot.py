@@ -30,6 +30,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
+from stoppred import link
 from stoppred.control import JST
 from stoppred.core.calendar import Calendar, to_date
 
@@ -54,11 +55,11 @@ STALE_RUN_HOURS = 6                                 # 取得中の記録がこ�
 
 
 class Hold(Exception):
-    """この工程で止める。state は次にどう扱うか（STATE_TEXT）。"""
+    """この工程で止める。state は次にどう扱うか（STATE_TEXT）。code は異常の番号（docs/API_REFERENCE.md の表）。"""
 
-    def __init__(self, state: str, why: str):
+    def __init__(self, state: str, why: str, code: str = ""):
         super().__init__(why)
-        self.state, self.why = state, why
+        self.state, self.why, self.code = state, why, code
 
 
 # ---------------------------------------------------------------------------
@@ -260,11 +261,15 @@ class Flight:
         self.st["updated_at"] = self.clock().isoformat(timespec="seconds")
         _write_json(self.path, self.st)
 
-    def mark(self, name: str, state: str, why: str = "") -> None:
+    def mark(self, name: str, state: str, why: str = "", code: str = "") -> None:
         s = self.step(name)
+        s.pop("code", None)
+        if code:
+            s["code"] = code
         changed = (s["state"], s["why"]) != (state, why)
         s.update(state=state, why=why, at=self.clock().isoformat(timespec="seconds"))
         self.save()
+        link.write(self, name)
         if not changed:
             return
         print(f"[{self.clock():%H:%M:%S}] {SLOTS[self.slot]} {STEPS[name]}: {STATE_TEXT[state]}" + (f" — {why}" if why else ""),
@@ -276,6 +281,11 @@ class Flight:
             self.mon.state["last_error"] = info
         self.mon.write()
         self.mon.event(f"autopilot_{state}", **info)
+
+    def partial(self, name: str, notes: list[str]) -> None:
+        """進めてよいが、できなかったものがある。"""
+        if notes:
+            self.step(name)["partial"] = True
 
     # ---- コマンド ----
     def call(self, cmd: list[str], cwd: Path, minutes: float) -> tuple[int, str]:
@@ -304,7 +314,7 @@ class Flight:
                 return "blocked"
             if s["state"] == "running":                # 前の運転がこの工程の途中で切れた
                 if name == "deliver" and s.get("mode"):
-                    self.mark(name, "confirm", "erume を動かしている途中で運転が切れた。エルメで配信されたか確かめる")
+                    self.mark(name, "confirm", "erume を動かしている途中で運転が切れた。エルメで配信されたか確かめる", "E16")
                     return "blocked"
                 s["state"] = "retry"
                 s.pop("next_at", None)
@@ -315,6 +325,7 @@ class Flight:
             before = s["attempts"]
             s["attempts"] += 1
             s.pop("next_at", None)
+            s.pop("partial", None)
             self.mark(name, "running")
             try:
                 try:
@@ -335,7 +346,7 @@ class Flight:
                         state = "failed"
                     else:
                         s["next_at"] = (self.clock() + timedelta(minutes=self.cfg["run"]["retry_wait_min"])).isoformat()
-                self.mark(name, state, h.why)
+                self.mark(name, state, h.why, h.code)
                 if state in PASSED:
                     continue
                 return "halted" if halted(self.root) else ("blocked" if state in BLOCKED else "waiting")
@@ -347,9 +358,9 @@ class Flight:
         self.st["versions"] = {"抽出ロイド君": _version(self.extractor), "仲良し君": _version(self.root),
                                "erume": _version(self.erume), "肥し": _version(self.koyashi)}
         if not (self.extractor / "cli.py").is_file():
-            raise Hold("failed", f"抽出ロイド君が見つからない: {self.extractor}（python -m stoppred extractor find --save）")
+            raise Hold("failed", f"抽出ロイド君が見つからない: {self.extractor}（python -m stoppred extractor find --save）", "E22")
         if self.erume is None:
-            raise Hold("failed", f"{self.erume_how}（config/control.toml の [links] erume_dir）")
+            raise Hold("failed", f"{self.erume_how}（config/control.toml の [links] erume_dir）", "E22")
         notes = []
         if self.cfg["koyashi"]["start"] and self.koyashi:
             code, out = self.call([self.koyashi_python(), "-m", "app.ops", "start", "--no-browser"], self.koyashi, 10)
@@ -359,6 +370,7 @@ class Flight:
             code, out = self.stoppred("trio", "start", minutes=20)
             if code != 0:
                 notes.append(f"抽出ロイド君・erume を起動できなかった（{_reason(out, code)}）")
+        self.partial("check", notes)
         return "・".join(notes)
 
     # ---- 2. 取得 ----
@@ -389,15 +401,20 @@ class Flight:
                 out.append({**r, "_at": at, "_file": p.name})
         return sorted(out, key=lambda r: r["_at"])
 
+    def usable_runs(self) -> list[dict[str, Any]]:
+        return [r for r in self.runs() if r.get("finished_at") and r.get("state") in ("done", "partial")]
+
     def do_extract(self) -> str:
         from stoppred.gapfill import active_job
         from stoppred.tools.launcher import is_alive
 
         def usable() -> dict[str, Any] | None:
-            good = [r for r in self.runs() if r.get("finished_at") and r.get("state") in ("done", "partial")]
+            good = self.usable_runs()
             return good[-1] if good else None
 
         def text(r: dict[str, Any]) -> str:
+            if r["state"] == "partial":
+                self.step("extract")["partial"] = True
             return f"{r['_file']}（{r['state']}）" + (f" {r['note'][:200]}" if r.get("note") else "")
 
         got = usable()
@@ -410,9 +427,9 @@ class Flight:
         if active_job(self.extractor):
             raise Hold("waiting", "抽出ロイド君がほかの取得をしている")
         if any(r.get("state") == "blocked" for r in self.runs()):
-            raise Hold("failed", "取得元にアクセスを断られている。続けて取りに行かない")
+            raise Hold("failed", "取得元にアクセスを断られている。続けて取りに行かない", "E12")
         if now > _at(self.day, self.win["extract_until"]):
-            raise Hold("failed", f"{self.need_mode()} の取得記録が無いまま {self.win['extract_until']} を過ぎた")
+            raise Hold("failed", f"{self.need_mode()} の取得記録が無いまま {self.win['extract_until']} を過ぎた", "E01")
         if now < _at(self.day, self.win["extract_from"]):
             raise Hold("waiting", f"取得は {self.win['extract_from']} から")
         from stoppred.extractor import extractor_python
@@ -421,7 +438,7 @@ class Flight:
         got = usable()
         if code == 0 and got:
             return text(got)
-        raise Hold("retry", _reason(out, code) if code else "取得は終わったが、使える取得記録が無い")
+        raise Hold("retry", _reason(out, code) if code else "取得は終わったが、使える取得記録が無い", "E01")
 
     # ---- 3. 取得データの確認 ----
     def do_collect(self) -> str:
@@ -438,7 +455,7 @@ class Flight:
         self.st["collected_at"] = time.time()
         if self.slot == "close":
             if not rec.get("names"):
-                raise Hold("retry", "当日の4本値が1つも無い")
+                raise Hold("retry", "当日の4本値が1つも無い", "E02")
             return f"{len(rec['names'])} ファイル"
         code, out = self.stoppred("readiness", "--date", self.day.isoformat(), "--json")
         try:
@@ -448,7 +465,7 @@ class Flight:
         sub = not r["can_predict"] and r["can_substitute"] and self.cfg["run"]["allow_substitute"]
         if not r["can_predict"] and not sub:
             lack = [x["label"] for x in r["inputs"] if x["required"] and x["status"] != "ok"]
-            raise Hold("retry", f"必須データが足りない（{'・'.join(lack) or r['note']}）")
+            raise Hold("retry", f"必須データが足りない（{'・'.join(lack) or r['note']}）", "E02")
         self.st["substitute"] = sub
         return f"{r['level_text']}・信用度 {r['confidence']:.0%}" + ("（代用して予想する）" if sub else "")
 
@@ -466,7 +483,7 @@ class Flight:
                 if key and d and Path(str(f["path"])).name in used:
                     days[key] = max(days.get(key, ""), d)
         if days and max(days.values()) < want:
-            raise Hold("retry", f"データが古い（要る相場日 {want}・取れたのは {'・'.join(f'{k} {v}' for k, v in days.items())}）")
+            raise Hold("retry", f"データが古い（要る相場日 {want}・取れたのは {'・'.join(f'{k} {v}' for k, v in days.items())}）", "E03")
 
     # ---- 4・6・9. 肥しに保存 ----
     def koyashi_python(self) -> str:
@@ -488,13 +505,13 @@ class Flight:
 
     def store(self, step: str) -> str:
         if self.koyashi is None:
-            raise Hold("spooled", "肥しのフォルダが見つからない（config/autopilot.toml の [koyashi] dir）")
+            raise Hold("spooled", "肥しのフォルダが見つからない（config/autopilot.toml の [koyashi] dir）", "E17")
         since = self.window()[0].date().isoformat()
         for src, paths in self.sources(step):
             code, out = self.call([self.koyashi_python(), "-m", "app.cli", "import-source", src, *paths, "--since", since],
                                   self.koyashi, self.cfg["timeout"]["step_min"])
             if code != 0:
-                raise Hold("spooled", f"{src}: {_reason(out, code)}")
+                raise Hold("spooled", f"{src}: {_reason(out, code)}", "E17")
         return "・".join(s for s, _ in self.sources(step))
 
     def do_store(self, step: str) -> str:
@@ -528,7 +545,7 @@ class Flight:
             try:
                 self.mark(x["step"], "done", self.do_store(x["step"]))
             except Hold as h:
-                self.mark(x["step"], "spooled", h.why)
+                self.mark(x["step"], "spooled", h.why, h.code)
 
     # ---- 5・10. 予想・答え合わせ ----
     def artifact(self) -> Path:
@@ -538,12 +555,12 @@ class Flight:
         """配信に使う予想・答え合わせが出来ていて、この日のものか。"""
         d, body, status = self.artifact().parent, _json(self.artifact()), _json(self.artifact().parent / "status.json")
         if not body or not status:
-            raise Hold("retry", f"{self.artifact().name} が無いか読めない")
+            raise Hold("retry", f"{self.artifact().name} が無いか読めない", "E13")
         if body.get("target_date") != self.day.isoformat():
-            raise Hold("failed", f"{self.artifact().name} の日付が違う（{body.get('target_date')}）")
+            raise Hold("failed", f"{self.artifact().name} の日付が違う（{body.get('target_date')}）", "E07")
         if not status.get("ok") or not (d / ("_DONE" if self.slot == "morning" else "_JUDGED")).exists():
             err = (status.get("error") or {}).get("message", "")
-            raise Hold("retry", status.get("held") or err or "終わりの合図が無い")
+            raise Hold("retry", status.get("held") or err or "終わりの合図が無い", "E13")
         fc = status.get("factcheck") or {}
         if self.slot == "close" and fc and not fc.get("ok"):
             raise Hold("held", f"ファクトチェックで食い違いが {fc.get('problems')} 件ある")
@@ -579,6 +596,7 @@ class Flight:
                 notes.append(f"予想タイプは失敗（終了コード {code}）")
         self.check_artifact()
         self.st["seal"] = {"artifact": _sha(self.artifact())}
+        self.partial("predict", notes)
         return "・".join(notes)
 
     # ---- 7. 配信準備 ----
@@ -613,7 +631,7 @@ class Flight:
     def check_seal(self) -> None:
         self.check_artifact()
         if _sha(self.artifact()) != self.st["seal"].get("artifact"):
-            raise Hold("held", f"運転のあとで {self.artifact().name} が変わった（retry --step predict でやり直す）")
+            raise Hold("held", f"運転のあとで {self.artifact().name} が変わった（retry --step predict でやり直す）", "E06")
 
     def check_time(self) -> None:
         now = self.clock()
@@ -636,14 +654,14 @@ class Flight:
         rows = [m for m in _json(self.erume_file(), list) or []
                 if m.get("variant") == VARIANT[self.slot] and m.get("date") == self.day.isoformat()]
         if len(rows) != 1:
-            raise Hold("failed", "erume が取り込んだ画像の記録が合わない")
+            raise Hold("failed", "erume が取り込んだ画像の記録が合わない", "E14")
         img = self.erume / rows[0]["imagePath"]        # 絶対パスならそのまま
         if not img.is_file() or _sha(img) != rows[0]["sha256"]:
-            raise Hold("failed", f"erume の画像が記録と違う: {img}")
+            raise Hold("failed", f"erume の画像が記録と違う: {img}", "E06")
         src = self.erume / rows[0]["source"]
         mine = "提供画像" in src.parts
         if mine and src.stat().st_mtime < self.artifact().stat().st_mtime - 600:
-            raise Hold("held", f"画像が {self.artifact().name} より古い: {src}")
+            raise Hold("held", f"画像が {self.artifact().name} より古い: {src}", "E14")
         self.st["seal"].update(image=rows[0]["sha256"], image_path=str(img))
         return "仲良し君の画像" if mine else f"手で置いた画像を使う: {src.name}"
 
@@ -657,13 +675,14 @@ class Flight:
         self.check_time()
         self.check_seal()
         if _sha(Path(self.st["seal"]["image_path"])) != self.st["seal"]["image"]:
-            raise Hold("held", "確認のあとで erume の画像が変わった")
+            raise Hold("held", "確認のあとで erume の画像が変わった", "E06")
         if mode == "register":
             from stoppred.erume_deliver import erume_screen_up
             if not erume_screen_up(self.root):
                 raise Hold("held", "erume の操作画面が開いていないので承認できない（起動してから retry）")
         self.step("deliver")["mode"] = mode
         self.save()
+        link.write(self, "deliver")
         try:
             code, out = self.stoppred("erume", "--kind", KIND[self.slot], "--date", self.day.isoformat(), "--mode", mode,
                                       minutes=self.cfg["deliver"]["timeout_min"])
@@ -671,19 +690,20 @@ class Flight:
             code, out = EXIT_STOPPED, ""
         if mode == "draft":
             if code != 0:
-                raise Hold("held", _reason(out, code))
+                raise Hold("held", _reason(out, code), "E15")
+            self.partial("deliver", ["下書きまで"])
             return "下書きを保存した"
         try:
             if self.registered():
                 return "配信登録した"
         except Hold as h:
-            raise Hold("confirm", h.why) from None
+            raise Hold("confirm", h.why, "E16") from None
         if code == 4:
             raise Hold("held", "承認されなかったので配信していない")
         if code == 0:
-            raise Hold("held", "erume は終わったが、配信登録の記録が無い（下書きのまま）")
+            raise Hold("held", "erume は終わったが、配信登録の記録が無い（下書きのまま）", "E15")
         # erume が登録のボタンを押したあとに落ちたかもしれない
-        raise Hold("confirm", f"配信されたか分からない（{_reason(out, code)}）。エルメで確かめてから resolve")
+        raise Hold("confirm", f"配信されたか分からない（{_reason(out, code)}）。エルメで確かめてから resolve", "E16")
 
 
 # ---------------------------------------------------------------------------
@@ -703,6 +723,7 @@ def fly(root: Path, slot: str, day: date, *, dry_run: bool = False, only_spool: 
         f = Flight(root, slot, day, dry_run=dry_run, **kw)
         res = "spool" if only_spool else f.go()
         f.drain()
+        link.sync(f, halted(root))
         return res
     finally:
         lk.fh.close()
@@ -870,8 +891,10 @@ def cli(args: Any, root: Path) -> int:
             return 1
         return edit(root, args.slot, day, _resolve(args.result))
     if args.json:
-        print(json.dumps({"date": day.isoformat(), "halted": halted(root),
-                          "slots": {s: _json(state_path(root, day, s)) for s in SLOTS}}, ensure_ascii=False, indent=1))
+        body = {"date": day.isoformat(), "halted": halted(root), "slots": {s: _json(state_path(root, day, s)) for s in SLOTS}}
+        if load_config(root).get("link", {}).get("enabled"):
+            body["link"] = {s: link.statuses(state_path(root, day, s)) for s in SLOTS}
+        print(json.dumps(body, ensure_ascii=False, indent=1))
     else:
         print("\n".join(status_lines(root, day)))
     return 0

@@ -130,6 +130,41 @@ URL は `url_env`（環境変数の名前）か git に入らない `config/outp
 - 相手に流すもの: 抽出ロイド君 `cli.py run --mode batch_stop_pre|batch_stop`、肥し `-m app.ops start --no-browser`・`-m app.cli import-source extractor_files|extractor|nakayoshikun|erume … --since`、erume `scripts/import_images.py`・`plan_delivery.py`（`node scripts/py.mjs` 経由）と `python -m stoppred erume`。
 - 相手から読むもの: 抽出ロイド君 `output/manifest/*.json`、erume の `output/manifest.json`・`registered.json`（配信登録したかは registered.json で決める）。
 - 記録 `out/autopilot/<日付>/<slot>.json`（`schema: nakayoshi-autopilot/1`）: `steps.<工程>.{state,attempts,why,at}`・`versions`・`seal`（予想と画像の sha256）・`spool`（肥しに入れ直す工程）。state は pending・running・done・waiting・retry・failed・held・confirm（配信したか不明）・off・spooled。
+- `steps.<工程>.code` は異常の番号、`partial` は「進めてよいが、できなかったものがある」（どちらも当てはまるときだけ付く）。
+
+### 共通の受け渡し情報 link/1.0（stoppred/link.py、2026-12-26）
+
+- `[link] enabled = true` のときだけ、工程ごとに `out/autopilot/<日付>/<時間帯>/<工程>.link.json` を書く。形は [schemas/link.schema.json](../schemas/link.schema.json)。分からない値は null。`autopilot status --json` には `link.<時間帯>.<工程>` で状態が付く。
+- `run_id` は `<対象日>-<時間帯>-<開始日時>`、`task_id` は `<run_id>/<工程>`。`file_path` は各ツールのフォルダからの場所（PC の絶対パスは書かない）。
+- `revision` は、出来上がったファイルの場所かハッシュが前と変わったときに1つ上がる。前の版は `<工程>.r<版>.link.json` に残す。
+- `quality_status`: OK=元の記録のハッシュと全部合った／NG=合わない・データが古い／WARN=一部だけできた／NOT_CHECKED=比べる記録が無い。NG でも、ここからは運転を止めない（止めるのは autopilot.py の今の検査だけ）。
+
+| processing_status | 統合自動運転の state |
+|---|---|
+| PENDING・RUNNING・WAITING_DATA・RETRYING・FAILED・UNKNOWN | pending・running・waiting・retry・failed・confirm |
+| VALIDATING | check・collect・prepare の running |
+| WAITING_APPROVAL | deliver を `register` で running（erume の画面の承認待ち。承認の後の登録中も含む） |
+| SUCCESS・PARTIAL_SUCCESS | done・一部だけできた done（下書きまで、も含む）と spooled（肥しに入れ直す） |
+| BLOCKED | held と、取得元に断られた failed（E12） |
+| PAUSED・CANCELLED | 一時停止・緊急停止の間のまだ／待ち・off（配信しない設定） |
+| QUEUED | まだ使わない（順番待ちの仕組みが無い） |
+
+| 番号 | 意味 |
+|---|---|
+| E01 | 取得できなかった |
+| E02 | 必須データが足りない |
+| E03 | データが古い |
+| E06 | ファイルが元の記録・前に見たものと違う |
+| E07 | 日付が違う |
+| E12 | 取得元に断られた（やり直さない） |
+| E13 | 予想・答え合わせが出来ていない |
+| E14 | 配信用の画像が無い・古い |
+| E15 | 配信登録まで進まなかった |
+| E16 | 配信されたか分からない（自動でやり直さない） |
+| E17 | 肥しに入れられなかった（後で入れ直す） |
+| E22 | 相手のフォルダの設定が違う |
+
+番号の無い異常は `error_code` が null で、理由は `error_message` に入る。ほかの番号（E04 など）はまだ使わない。
 
 ## erume に配信予約を頼む（stoppred/erume_deliver.py、2026-12-15）
 

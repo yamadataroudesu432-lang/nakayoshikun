@@ -43,5 +43,8 @@ step_min = 60
 dir = ""                   # 貯めて溜めて肥し（tamete）のフォルダ。空なら隣のフォルダから探す
 start = true               # 運転の始めに肥し（PostgreSQL とアプリ）を起動する（動いていれば何もしない）
 
+[link]                     # 4ツールの共通の受け渡し情報（schemas/link.schema.json）
+enabled = false            # true にすると、工程ごとに out/autopilot/<日付>/<時間帯>/<工程>.link.json を書く。false なら何も書かない
+
 [apps]
 start = false              # 運転の始めに抽出ロイド君・erume の画面も起動する（trio start）

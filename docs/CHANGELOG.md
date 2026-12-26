@@ -17,6 +17,7 @@
 
 | PR | マージ（JST） | 内容（PR の題名のまま） |
 |---|---|---|
+| （この PR） | — | 統合自動運転に、4ツールの共通の受け渡し情報（link/1.0。工程ごとの版・ハッシュ・件数・状態14種類・異常の番号）を足した（stoppred/link.py、schemas/link.schema.json、autopilot.toml `[link] enabled`）。既定は「書かない」。版の判定: 副 |
 | （この PR） | — | 統合自動運転: 抽出ロイド君 → 肥し → 仲良し君 → erume を順番と条件を守って流す（stoppred/autopilot.py、config/autopilot.toml、`autopilot` コマンド、autopilot.bat）。配信は既定で「しない」。版の判定: 副 |
 | （この PR） | — | 抽出ロイド君のファイルを、同じ PC の「貯めて溜めて肥し」（v0.9.25 以降）の窓口から受け取れるようにした（stoppred/koyashi.py、collect.toml `[koyashi]`、設定 → 抽出ロイド君の「受け取り方」、`extractor koyashi-auto`／`koyashi-only`／`koyashi-off`／`koyashi-check`）。既定は「ファイルだけ」で、今までと同じ。「自動」では、肥しが使えない・足りないときはその回の全部を今までどおりファイルから集める。時間の範囲・ファイル選び・予想の計算は変えていない。版の判定: 副 |
 | （この PR・資料だけ） | — | ストップ高・安の検証に 12/23 の相場を足す（夜間PTS 95%以上 6/9。外れ3件はどれも開示なし・PTS の売買代金 50万円未満）。版の判定: なし |

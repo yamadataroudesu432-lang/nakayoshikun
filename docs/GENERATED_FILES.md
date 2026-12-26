@@ -142,6 +142,7 @@ Git に入っているファイルを書き換えるもの（どれも明示的�
 | `logs/run/trio.json`・`trio.lock` | 3アプリを一緒に起動したとき（[trio]） | 何をいつ起動したか | 実 |
 | `logs/run/appmonitor.lock` | 見守りモニターを開いている間 | — | コ |
 | `out/autopilot/<日付>/<morning\|close>.json`・`.log` | 統合自動運転（`autopilot`）を流したとき | 工程ごとの状態・回数・理由、4ツールの版、配信する予想と画像のハッシュ、肥しに入れ直す予定／各ツールの出力。消すと続きから流せない | 実 |
+| `out/autopilot/<日付>/<morning\|close>/<工程>.link.json`・`<工程>.r<版>.link.json` | `[link] enabled = true` で統合自動運転を流したとき（既定は作らない） | 4ツールの共通の受け渡し情報（link/1.0）／中身が変わる前の版。消しても運転には影響しない | 実 |
 | `out/autopilot/PAUSE`・`STOP`・`run.lock`・`serve.lock` | 一時停止・緊急停止／運転中・見張り中 | PAUSE・STOP は `autopilot resume` で消える | 実 |
 | `out/monitor/autopilot.json`（出来事は `events.jsonl`） | 統合自動運転 | 今の工程・最後のエラー | 実 |
 | `logs/trio_<extractor\|erume>.out.log` | Mac/Linux で抽出ロイド君・erume を一緒に起動したときの相手の出力 | — | 実 |

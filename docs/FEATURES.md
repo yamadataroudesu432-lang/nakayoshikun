@@ -111,6 +111,7 @@
 | 3アプリの見守りモニター（抽出ロイド君・仲良し君・erume をロボットのアニメで見る。進み具合・残り時間・エラーの吹き出し・各アプリの今の設定・デモ） | 実装済み（2026-12-14） | appwatch.py・gui/monitor_window.py（表示メニュー・monitor.bat・`appmonitor`。control.toml `[appmonitor]`） | 自動テスト（test_appmonitor 20件）・本物の抽出ロイド君（release 20261213_2100 を Linux で起動）と erume の daily.mjs のログで確認（TEST-MON）。Windows 実機は未確認 |
 | 3アプリを一緒に起動（抽出ロイド君・仲良し君・erume のどれかを起動すると残りも起動。動いているものは起動しない・一緒に起動したものだけ一緒に止める） | 実装済み（2026-12-15） | trio.py（start_all.bat・stop_all.bat・main.bat／メイン画面・自動読み込みの見張り・「設定 → 一緒に起動」・`trio`。control.toml `[trio]`） | 自動テスト（test_trio 8件）・release 20261213_2100 の本物の抽出ロイド君・erume を Linux で起動して確認（TEST-TRIO）。Windows 実機は未確認（TD-21） |
 | 統合自動運転（抽出ロイド君 → 肥し → 仲良し君 → erume を、寄り前と大引け後の2回、順番と条件を守って流す。続きから・やり直し・緊急停止・ドライラン・配信したか不明のときの人の判断） | 実装済み（2026-12-26）。配信は既定で「しない」。画面・外への通知・前場／後場／夜間の運転は未実装 | autopilot.py（autopilot.bat・`autopilot`。config/autopilot.toml） | 自動テスト（test_autopilot 35件）・4ツールの実コードを見本データで通した（TEST-AUTOPILOT）。Windows 実機・本物の取得・本物の配信は未確認（TD-30） |
+| 4ツールの共通の受け渡し情報（統合自動運転の工程ごとに、どのツールのどの版が何を作り、どこまで進んだかを同じ形で残す。作り直したら前の版も残す） | 実装済み（2026-12-26）。既定は「書かない」。読む側（各ツール）はまだ無い | link.py（autopilot.toml `[link] enabled`） | 自動テスト（test_link 21件）。Windows 実機・本物のデータは未確認（TD-30） |
 
 ## 7. 廃止・使わないもの
 
