@@ -4,6 +4,7 @@
   - 抽出ロイド君のデータを使う／使わない
   - 足りないデータは抽出ロイド君に自動で取らせる（collect の [auto_extract]）
   - output フォルダの場所（PC の中から探す・ドライブ全体を深く探す・参照）
+  - 受け取り方（ファイルだけ／肥しから・使えなければファイル／肥しだけ。stoppred/koyashi.py）・肥しにつながるか調べる
   - 出力を調べる（取得記録・データのフォルダ・予想に使う入力の揃い具合）
   - 保存（config/collect.local.toml。この PC だけの設定で、次に開いたときも同じ状態になる）
 
@@ -48,6 +49,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from stoppred import control as C
 from stoppred import extractor as X
+from stoppred import koyashi as K
 
 DIM = "#6B6B6B"
 
@@ -139,13 +141,22 @@ class SettingsWindow:
             variable=self.daycheck_var)
         self.daycheck_chk.grid(row=5, column=0, columnspan=4, sticky="w")
 
-        ttk.Label(f, text="output フォルダ:").grid(row=6, column=0, sticky="w", pady=(12, 0))
+        # どこから受け取るか（stoppred/koyashi.py・collect.toml の [koyashi]）
+        kf = ttk.Frame(f)
+        kf.grid(row=6, column=0, columnspan=4, sticky="w", pady=(6, 0))
+        ttk.Label(kf, text="受け取り方:").pack(side="left")
+        self.koyashi_cb = ttk.Combobox(kf, state="readonly", width=38, values=[K.MODE_TEXT[m] for m in K.MODES])
+        self.koyashi_cb.pack(side="left", padx=4)
+        self.koyashi_btn = ttk.Button(kf, text="肥しにつながるか調べる", command=self.check_koyashi)
+        self.koyashi_btn.pack(side="left")
+
+        ttk.Label(f, text="output フォルダ:").grid(row=7, column=0, sticky="w", pady=(12, 0))
         e = ttk.Entry(f, textvariable=self.path_var)
-        e.grid(row=6, column=1, columnspan=2, sticky="ew", pady=(12, 0), padx=4)
-        ttk.Button(f, text="参照…", command=self.browse).grid(row=6, column=3, sticky="e", pady=(12, 0))
+        e.grid(row=7, column=1, columnspan=2, sticky="ew", pady=(12, 0), padx=4)
+        ttk.Button(f, text="参照…", command=self.browse).grid(row=7, column=3, sticky="e", pady=(12, 0))
 
         btns = ttk.Frame(f)
-        btns.grid(row=7, column=0, columnspan=4, sticky="w", pady=6)
+        btns.grid(row=8, column=0, columnspan=4, sticky="w", pady=6)
         self.find_btn = ttk.Button(btns, text="PC の中から探す", command=lambda: self.find(deep=False))
         self.find_btn.pack(side="left")
         self.deep_btn = ttk.Button(btns, text="ドライブ全体を深く探す（最大1分）", command=lambda: self.find(deep=True))
@@ -153,22 +164,22 @@ class SettingsWindow:
         self.inspect_btn = ttk.Button(btns, text="出力を調べる", command=self.inspect)
         self.inspect_btn.pack(side="left", padx=4)
 
-        ttk.Label(f, text="見つかった候補（ダブルクリックで使う）:").grid(row=8, column=0, columnspan=4, sticky="w")
+        ttk.Label(f, text="見つかった候補（ダブルクリックで使う）:").grid(row=9, column=0, columnspan=4, sticky="w")
         self.lb = tk.Listbox(f, height=4, activestyle="dotbox")
-        self.lb.grid(row=9, column=0, columnspan=4, sticky="ew")
+        self.lb.grid(row=10, column=0, columnspan=4, sticky="ew")
         self.lb.bind("<Double-Button-1>", self.pick)
         self.lb.bind("<Return>", self.pick)
 
-        ttk.Label(f, text="調べた結果:").grid(row=10, column=0, columnspan=4, sticky="w", pady=(8, 0))
+        ttk.Label(f, text="調べた結果:").grid(row=11, column=0, columnspan=4, sticky="w", pady=(8, 0))
         box = ttk.Frame(f)
-        box.grid(row=11, column=0, columnspan=4, sticky="nsew")
+        box.grid(row=12, column=0, columnspan=4, sticky="nsew")
         self.out = tk.Text(box, height=10, wrap="none", font=self.fonts.get("mono"))
         sy = ttk.Scrollbar(box, orient="vertical", command=self.out.yview)
         self.out.configure(yscrollcommand=sy.set, state="disabled")
         self.out.pack(side="left", fill="both", expand=True)
         sy.pack(side="right", fill="y")
         f.columnconfigure(1, weight=1)
-        f.rowconfigure(11, weight=1)
+        f.rowconfigure(12, weight=1)
         self.loaders.append(self._load_extractor)
         self.savers.append(self._save_extractor)
 
@@ -1287,6 +1298,7 @@ class SettingsWindow:
         self.use_var.set(st.use_extractor)
         self.auto_var.set(st.auto_extract)
         self.gap_var.set(st.gapfill)
+        self.koyashi_cb.set(K.MODE_TEXT[st.koyashi])
         try:
             from stoppred.collect import load_collect_config
             from stoppred.core.dayfolders import folders_config
@@ -1316,6 +1328,7 @@ class SettingsWindow:
                 return False
         p = X.save_settings(self.root_dir, use_extractor=self.use_var.get(), auto_extract=self.auto_var.get(),
                             gapfill=self.gap_var.get(),
+                            koyashi=K.MODES[max(0, self.koyashi_cb.current())],
                             extractor_out=out if out is not None else None,
                             folders={"enabled": bool(self.folders_var.get()), "daycheck": bool(self.daycheck_var.get())})
         if out is not None:
@@ -1345,7 +1358,7 @@ class SettingsWindow:
 
     def _set_busy(self, on: bool) -> None:
         self.busy = on
-        for b in (self.find_btn, self.deep_btn, self.inspect_btn):
+        for b in (self.find_btn, self.deep_btn, self.inspect_btn, self.koyashi_btn):
             b.state(["disabled"] if on else ["!disabled"])
 
     def _write(self, text: str, append: bool = False) -> None:
@@ -1394,6 +1407,13 @@ class SettingsWindow:
             except Exception as e:  # noqa: BLE001
                 self.q.put(("inspected", [f"✗ 調べられなかった: {e}"]))
         threading.Thread(target=work, daemon=True).start()
+
+    def check_koyashi(self) -> None:
+        if self.busy:
+            return
+        self._set_busy(True)
+        self._write("肥しの窓口を調べています …")
+        threading.Thread(target=lambda: self.q.put(("inspected", K.check())), daemon=True).start()
 
     def _poll(self) -> None:
         try:

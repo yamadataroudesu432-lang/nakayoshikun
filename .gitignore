@@ -6,6 +6,7 @@ __pycache__/
 /data/raw/
 /data/history/
 /data/store/
+/data/koyashi_cache/
 !/data/raw/.gitkeep
 !/data/history/.gitkeep
 /.venv/

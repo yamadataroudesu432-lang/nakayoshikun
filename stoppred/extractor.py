@@ -5,6 +5,8 @@
   python -m stoppred extractor on|off                   抽出ロイド君のデータを使う／使わない（設定に保存）
   python -m stoppred extractor set --path DIR           output フォルダの場所を設定に保存
   python -m stoppred extractor auto-on|auto-off         集めても必須が足りないとき、抽出ロイド君に足りない分を自動で取らせる
+  python -m stoppred extractor koyashi-auto|koyashi-only|koyashi-off   肥しの窓口から受け取る（使えなければファイル）／肥しだけ／受け取らない
+  python -m stoppred extractor koyashi-check            肥しの窓口につながるか調べる
   python -m stoppred extractor show                     いまの設定
 
 設定は config/collect.local.toml（この PC だけの設定。git に入れない）に保存する:
@@ -50,6 +52,7 @@ class LinkSettings:
     extractor_out: str = ""          # 空なら config/collect.toml の既定（../extractor-droid-no1/output）
     auto_extract: bool = False       # 集めても必須が足りないとき、抽出ロイド君に足りない分を取らせる
     gapfill: bool = True             # 予想・答え合わせに足りないデータだけを取らせる（一括を丸ごとにしない。stoppred/gapfill.py）
+    koyashi: str = "files"           # どこから受け取るか files / auto / koyashi（stoppred/koyashi.py）
 
 
 def _local_path(root: Path) -> Path:
@@ -69,6 +72,7 @@ def _read_local(root: Path) -> dict[str, Any]:
 
 def load_settings(root: Path) -> LinkSettings:
     """いまの設定。use_extractor は collect.local.toml → collect.toml の順に見る（無ければ使う）。"""
+    from stoppred import koyashi as K
     from stoppred.collect import load_collect_config
     try:
         cfg = load_collect_config(Path(root))
@@ -77,7 +81,8 @@ def load_settings(root: Path) -> LinkSettings:
     return LinkSettings(use_extractor=bool(cfg.get("use_extractor", True)),
                         extractor_out=str(cfg.get("extractor_out", "") or ""),
                         auto_extract=bool((cfg.get("auto_extract") or {}).get("enabled", False)),
-                        gapfill=bool((cfg.get("gapfill") or {}).get("enabled", True)))
+                        gapfill=bool((cfg.get("gapfill") or {}).get("enabled", True)),
+                        koyashi=K.settings(cfg)["mode"])
 
 
 def _toml_value(v: Any) -> str:
@@ -93,7 +98,7 @@ def _toml_value(v: Any) -> str:
 
 def save_settings(root: Path, *, use_extractor: bool | None = None, extractor_out: str | Path | None = None,
                   auto_extract: bool | None = None, folders: dict[str, Any] | None = None,
-                  gapfill: bool | None = None) -> Path:
+                  gapfill: bool | None = None, koyashi: str | None = None) -> Path:
     """config/collect.local.toml に書く。渡した項目だけ変え、ほかの項目（手で足した上書きなど）は残す。"""
     data = _read_local(root)
     if use_extractor is not None:
@@ -110,6 +115,12 @@ def save_settings(root: Path, *, use_extractor: bool | None = None, extractor_ou
     if gapfill is not None:
         sec = data.get("gapfill") if isinstance(data.get("gapfill"), dict) else {}
         data["gapfill"] = {**sec, "enabled": bool(gapfill)}
+    if koyashi is not None:
+        from stoppred.koyashi import MODES
+        if koyashi not in MODES:
+            raise ValueError(f"koyashi は {' / '.join(MODES)}（{koyashi}）")
+        sec = data.get("koyashi") if isinstance(data.get("koyashi"), dict) else {}
+        data["koyashi"] = {**sec, "mode": koyashi}
     if folders:
         sec = data.get("folders") if isinstance(data.get("folders"), dict) else {}
         data["folders"] = {**sec, **folders}
@@ -119,6 +130,7 @@ def save_settings(root: Path, *, use_extractor: bool | None = None, extractor_ou
             "#   extractor_out … 抽出ロイド君の output フォルダ",
             "#   [auto_extract] enabled … 集めても必須が足りないとき、抽出ロイド君に足りない分を自動で取らせるか",
             "#   [gapfill] enabled … 予想・答え合わせに足りないデータだけを抽出ロイド君に取らせるか（一括を丸ごと流さない）",
+            "#   [koyashi] mode … 抽出ロイド君のファイルを files（今までどおり）・auto（肥しから。使えなければファイル）・koyashi（肥しだけ）のどれで受け取るか",
             "#   [folders] enabled … data・output の日付フォルダ（前日・当日）からも読むか / daycheck … 予想の前に前日・当日のファイルを確かめるか",
             ""]
     body: list[str] = []
@@ -593,7 +605,17 @@ def run_extraction(out_dir: Path, modes: list[str], *, cfg: dict[str, Any], root
 # コマンド（python -m stoppred extractor …）
 # ---------------------------------------------------------------------------
 def cli(args, root: Path) -> int:
+    from stoppred import koyashi as K
     action = args.action
+    if action in ("koyashi-auto", "koyashi-only", "koyashi-off"):
+        m = {"koyashi-auto": "auto", "koyashi-only": "koyashi", "koyashi-off": "files"}[action]
+        p = save_settings(root, koyashi=m)
+        print(f"受け取り方を「{K.MODE_TEXT[m]}」にしました → {p}")
+        return 0
+    if action == "koyashi-check":
+        lines = K.check()
+        print("\n".join(lines))
+        return 1 if any(s.startswith("✗") for s in lines) else 0
     if action == "show":
         st = load_settings(root)
         from stoppred.collect import extractor_out_dir, load_collect_config
@@ -605,6 +627,7 @@ def cli(args, root: Path) -> int:
         print(f"抽出ロイド君のデータを使う: {'はい' if st.use_extractor else 'いいえ（collect は何もしない）'}")
         print(f"足りない分を自動で抽出させる: {'はい' if st.auto_extract else 'いいえ'}")
         print(f"足りないデータだけを取らせる: {'はい' if st.gapfill else 'いいえ'}")
+        print(f"受け取り方: {K.MODE_TEXT[st.koyashi]}")
         print(f"output フォルダ: {where}")
         print(f"設定ファイル: {_local_path(root)}")
         return 0

@@ -62,11 +62,14 @@ class CollectResult:
     skipped: bool = False                                     # 設定（use_extractor = false）で何もしなかった
     extract_runs: list[str] = field(default_factory=list)     # 足りない分を抽出ロイド君に取らせた記録
     folder_lines: list[str] = field(default_factory=list)     # 抽出ロイド君の data・output の日付フォルダから読んだ記録
+    source: str = "ファイル"                                   # どこから読んだか（ファイル／肥し。stoppred/koyashi.py）
+    failed: bool = False                                      # 肥しだけの設定で、肥しから受け取れなかった（何も書いていない）
 
     def lines(self) -> list[str]:
         out = [f"フォルダ: {self.raw_dir}"]
         if self.skipped:
             return out + [f"－ {w}" for w in self.warnings]
+        out.append(f"読んだ所: {self.source}")
         out += self.extract_runs
         out += self.folder_lines
         for m in self.manifests:
@@ -251,11 +254,11 @@ def run_collect(target_date: date | str, *, purpose: str = "predict", root: str 
                                        f"（使うときはメイン画面の「設定」か python -m stoppred extractor on。config/{LOCAL_CONFIG}）"])
     kw = dict(purpose=purpose, root=root, extractor_out=extractor_out, raw_dir=raw_dir, now=now, wait_min=wait_min,
               write=write, force=force, poll_sec=poll_sec, sleep=sleep)
-    res = _collect_once(target_date, **kw)
+    res = _collect_from(target_date, **kw)
     from stoppred import gapfill as G
     gap = G.is_enabled(cfg)
     auto = bool((cfg.get("auto_extract") or {}).get("enabled", False)) if auto_extract is None else auto_extract
-    if not write or (res.ready and not res.missing and not res.lacking_modes):
+    if not write or res.failed or (res.ready and not res.missing and not res.lacking_modes):
         return res
     if not auto:
         if gap and (res.missing or res.lacking_modes):
@@ -290,7 +293,7 @@ def run_collect(target_date: date | str, *, purpose: str = "predict", root: str 
         if not any(r.exit_code == 0 for r in runs):
             res.extract_runs = lines
             return res
-        again = _collect_once(target_date, **kw)
+        again = _collect_from(target_date, **kw)
         again.extract_runs = lines
         return again
     return _gapfill(res, target_date, short, purpose, cfg, root, out_dir, extract_runner, sleep, kw)
@@ -329,7 +332,7 @@ def _gapfill(res: CollectResult, target_date, short: list[str], purpose: str, cf
         did, waited = G.wait_idle(app, max_sec=st["wait_max_min"] * 60, sleep=sleep)
         if did:
             lines.append(f"抽出ロイド君が {waited} を取得中だったので、終わるのを待って集め直した")
-            res = _collect_once(target_date, **kw)
+            res = _collect_from(target_date, **kw)
             short = list(res.missing)
             if purpose == "judge" and not res.copied:
                 short = list((cfg.get("judge") or {}).get("logicals", ["quote_today", "labels_daily"]))
@@ -347,17 +350,68 @@ def _gapfill(res: CollectResult, target_date, short: list[str], purpose: str, cf
     if not any(r.exit_code == 0 for r in runs):
         res.extract_runs = lines
         return res
-    again = _collect_once(target_date, **kw)
+    again = _collect_from(target_date, **kw)
     if again.missing:
         lines.append(f"  まだ足りない: {'・'.join(again.missing)}（代用できるものは予想のときに代用する）")
     again.extract_runs = lines
     return again
 
 
+def _lack(r: CollectResult) -> tuple[bool, int, int]:
+    """足りなさ（1つも集まらない → 必須の入力 → 必要な取得記録 の順に比べる）。足りていれば (False, 0, 0)。"""
+    return not r.copied and not r.ready, len(r.missing), len(r.lacking_modes)
+
+
+def _collect_from(target_date: date | str, **kw) -> CollectResult:
+    """設定 [koyashi].mode に従って、肥しの窓口かファイルから集める。
+
+    1回の集めでは、取得記録の分を肥しとファイルで混ぜない。肥しが使えない・足りないときは、ファイルから全部集め直す。
+    --extractor-out・環境変数で場所を渡されたときは、その場所を読む（肥しは使わない）。
+    """
+    from stoppred import koyashi as K
+
+    root = kw["root"]
+    mode = K.settings(load_collect_config(root))["mode"]
+    if mode == "files" or kw.get("extractor_out") or os.environ.get(ENV_EXTRACTOR_OUT):
+        return _collect_once(target_date, **kw)
+    t0 = time.monotonic()
+    try:
+        res, why = _collect_once(target_date, koyashi=True, **kw), ""
+    except K.KoyashiError as e:
+        res, why = None, str(e)
+    if mode == "koyashi":
+        if res is None:
+            raw = Path(kw["raw_dir"]) if kw.get("raw_dir") else default_raw(root, to_date(target_date))
+            res = CollectResult(EXIT_MISSING_INPUT, raw, source=K.KoyashiSource.name, failed=True,
+                                warnings=[f"{why}。設定が「肥しだけ」なので集めていない"])
+        return res
+    if res is not None and not any(_lack(res)):
+        return res
+    if res is None:
+        # 肥しを待った分は、待ち時間から引く
+        left = max(0.0, kw["wait_min"] - (time.monotonic() - t0) / 60)
+        alt = _collect_once(target_date, **{**kw, "wait_min": left})
+        alt.warnings.insert(0, f"{why}。今までどおりファイルから集めた")
+        return alt
+    short = "・".join(res.missing + res.lacking_modes) or "使うファイルが無い"
+    alt = _collect_once(target_date, **{**kw, "wait_min": 0})
+    if _lack(res) > _lack(alt):
+        alt.warnings.insert(0, f"肥しでは足りなかった（{short}）ので、ファイルから集め直した")
+    elif _lack(alt) > _lack(res):
+        try:
+            res = _collect_once(target_date, koyashi=True, **{**kw, "wait_min": 0})
+        except K.KoyashiError as e:
+            alt.warnings.insert(0, f"{e}。今までどおりファイルから集めた")
+            return alt
+        return res
+    return alt
+
+
 def _collect_once(target_date: date | str, *, purpose: str = "predict", root: str | Path | None = None,
                   extractor_out: str | Path | None = None, raw_dir: str | Path | None = None,
                   now: datetime | None = None, wait_min: float = 0, write: bool = True,
-                  force: bool = False, poll_sec: float = 60, sleep=time.sleep) -> CollectResult:
+                  force: bool = False, poll_sec: float = 60, sleep=time.sleep, koyashi: bool = False) -> CollectResult:
+    from stoppred import koyashi as K
     from stoppred.api import ROOT
 
     root = Path(root) if root else ROOT
@@ -369,7 +423,7 @@ def _collect_once(target_date: date | str, *, purpose: str = "predict", root: st
     out_dir = extractor_out_dir(cfg, root, extractor_out)
     raw = Path(raw_dir) if raw_dir else default_raw(root, t)
     res = CollectResult(EXIT_OK, raw)
-    if not (out_dir / "manifest").is_dir():
+    if not koyashi and not (out_dir / "manifest").is_dir():
         # 抽出ロイド君とつないでいない（手でファイルを置く運用）。待っても来ないので待たない
         res.warnings.append(f"抽出ロイド君の取得記録のフォルダが無い: {out_dir / 'manifest'}"
                             "（抽出ロイド君を取得記録つきの版に更新したか、output の場所が合っているか確かめる）")
@@ -387,11 +441,13 @@ def _collect_once(target_date: date | str, *, purpose: str = "predict", root: st
         logicals = list(sec.get("logicals", ["quote_today", "labels_daily"]))
     require = list(sec.get("require_modes", []))
     clock = (lambda: now) if now else datetime.now
+    source = K.open_source(cfg, root, t, start, end, purpose) if koyashi else K.FileSource(out_dir)
+    res.source = source.name
 
     # 必要な一括が終わるまで待つ（--wait-min）
     waited = 0.0
     while True:
-        recs = in_window(read_manifests(out_dir), start, end)
+        recs = in_window(source.manifests(), start, end)
         lacking = [m for m in require if not any(r.get("mode") == m for r in recs)]
         if not lacking or waited >= wait_min * 60 or (end is not None and clock() > end):
             break
@@ -406,7 +462,7 @@ def _collect_once(target_date: date | str, *, purpose: str = "predict", root: st
                                 f"{'：' + r['note'] if r.get('note') else ''}")
     if lacking:
         res.warnings.append(f"{start:%m/%d %H:%M}〜{'' if end is None else f'{end:%m/%d %H:%M}'} に終わった "
-                            f"{'・'.join(lacking)} の取得記録が無い（{out_dir / 'manifest'}）")
+                            f"{'・'.join(lacking)} の取得記録が無い（{source.where()}）")
         res.exit_code = EXIT_MISSING_INPUT
         res.lacking_modes = lacking
 
@@ -428,14 +484,16 @@ def _collect_once(target_date: date | str, *, purpose: str = "predict", root: st
 
     chosen = []
     pinned = set(res.pins.values())
-    for e in picked:
-        name = Path(e["path"]).name
-        if name in pinned or _wanted(name, sources, ignore, logicals):
-            src = _resolve(out_dir, e["path"])
-            if not src.exists():
-                res.warnings.append(f"取得記録にあるファイルが見つからない: {src}")
-                continue
-            chosen.append((e, src))
+    use = [e for e in picked if Path(e["path"]).name in pinned
+           or _wanted(Path(e["path"]).name, sources, ignore, logicals)]
+    if write:
+        source.prepare(use)
+    for e in use:
+        src = source.path(e)
+        if not src.exists() and (write or not koyashi):    # 肥しは、見るだけ（write=False）のとき受け取らない
+            res.warnings.append(f"取得記録にあるファイルが見つからない: {src}")
+            continue
+        chosen.append((e, src))
 
     # 抽出ロイド君の data・output の日付フォルダ（D と T）からも読む（core/dayfolders.py）。
     # 取得記録で集めた入力（論理名）は取得記録の方を使い、ここでは足さない
@@ -519,6 +577,7 @@ def _collect_once(target_date: date | str, *, purpose: str = "predict", root: st
         "trade_date": d.isoformat(),
         "collected_at": clock().isoformat(timespec="seconds"),
         "extractor_out": str(out_dir),
+        "source": res.source,
         "window": {"from": start.isoformat(timespec="minutes"),
                    "until": end.isoformat(timespec="minutes") if end else None},
         "manifests": res.manifests,
@@ -538,6 +597,8 @@ def _collect_once(target_date: date | str, *, purpose: str = "predict", root: st
         if not res.ready:
             body["seen"] = [p.name for p in input_files(raw)]     # このあと人が足したファイルを見分けるため
     _write_record(raw / rec_name, body)
+    if koyashi:
+        K.prune(root)
     return res
 
 

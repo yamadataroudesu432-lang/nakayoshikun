@@ -26,6 +26,12 @@ def _no_real_tne(monkeypatch, tmp_path_factory):
     monkeypatch.setenv("STOPPRED_TNE_ROOT", str(tmp_path_factory.getbasetemp() / "no_T_N_E"))
 
 
+@pytest.fixture(autouse=True)
+def _no_real_koyashi(monkeypatch, tmp_path_factory):
+    """同じ PC で本物の肥しが動いていても、テストは窓口につながない（tests/test_koyashi.py は自分で決める）。"""
+    monkeypatch.setenv("TAMETE_MADO_FILE", str(tmp_path_factory.getbasetemp() / "no_koyashi" / "mado.json"))
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _fixtures_are_settled():
     """git から取り出した直後でも、実データの見本を「書き終わってから時間がたった」形にする（core/ready.py）。"""
