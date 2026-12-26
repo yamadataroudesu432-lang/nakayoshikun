@@ -171,6 +171,7 @@
 | `stoppred/factcheck.py` | 結果配信のファクトチェック。erume が配信する前に、答え合わせ（judge.json）の数字が正しいかを確かめる。 | 223 行 | 内部: core.calendar・features | 変えたら関係する資料（PROJECT_RULES.md の対応表）を確認する | 実装済み |
 | `stoppred/features/__init__.py` | A → B の入口。data/raw/<target_date>/ を読み、特徴量の表（contracts.FEATURE_COLUMNS）を作る。 | 157 行 | 内部: contracts・core.calendar・core.datefmt・core.discover・core.layout・core.readiness・core.universe・features.material…<br>外部: pandas | 特徴量の列は contracts.FEATURE_COLUMNS が正。列を足すときは contracts.py と tests/test_contracts.py も | 実装済み |
 | `stoppred/features/material.py` | 材料の特徴量（条件③・v3.2）: 適時開示と JPX の出来事をキーワード辞書で分類（設計書 4章）。 | 92 行 | 内部: core.calendar・core.io_utils<br>外部: pandas | 特徴量の列は contracts.FEATURE_COLUMNS が正。列を足すときは contracts.py と tests/test_contracts.py も | 実装済み |
+| `stoppred/features/news.py` | ニュース（適時開示の表題）の要約。predict.json・judge.json の material と、画像の備考に入れる文。 | 89 行 | 内部: なし<br>外部: なし | 長さの上限 WIDTH は erume の備考（2行）に合わせてある | 実装済み |
 | `stoppred/features/price.py` | 価格の特徴量: 当日のストップ到達・翌日の値幅・PTS と r（設計書 3.1・3.2・v3.3・v3.4、E14）。 | 90 行 | 内部: core.price_limit<br>外部: numpy・pandas | 特徴量の列は contracts.FEATURE_COLUMNS が正。列を足すときは contracts.py と tests/test_contracts.py も | 実装済み |
 | `stoppred/features/sector.py` | 業種の特徴量（新A）: 33業種指数の前日比率と順位。 | 46 行 | 内部: core.io_utils・core.reference<br>外部: numpy・pandas | 特徴量の列は contracts.FEATURE_COLUMNS が正。列を足すときは contracts.py と tests/test_contracts.py も | 実装済み |
 | `stoppred/features/supply.py` | 需給の特徴量: 空売り価格規制（条件④）・取組比率（新C）・貸借申込制限（新D）。 | 48 行 | 外部: numpy・pandas | 特徴量の列は contracts.FEATURE_COLUMNS が正。列を足すときは contracts.py と tests/test_contracts.py も | 実装済み |
@@ -296,6 +297,7 @@
 | `tests/test_diagnose.py` | 入力ファイルの中身の判定と修復プロンプト（core/diagnose.py）。壊した見本で「何が・どこが」悪いかを言えること。 | 156 行 | 内部: api・core.diagnose<br>外部: pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_doctor.py` | 運用チェック（python -m stoppred doctor）。 | 191 行 | 内部: __main__・gui・tools<br>外部: pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_encoding.py` | 文字化け対策: 書き出す CSV は UTF-8 BOM付き、Windows のバッチは UTF-8・CRLF・chcp 65001、ログは UTF-8。 | 96 行 | 内部: __main__・core.io_utils<br>外部: pandas | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
+| `tests/test_erume_contract.py` | erume との取り決め（2026-12-26 R）: ファイルの形と _DONE は変えない・備考にニュースの内容・同じ銘柄は1回だけ。 | 128 行 | 内部: api・evaluate・features・imaging・strategies<br>外部: pandas・pytest | 項目の一覧を書きかえるのは、ユーザーに知らせた後だけ | 実装済み |
 | `tests/test_erume_settings.py` | erume の配信設定を仲良し君から変える（erume_deliver.py・設定タブ）。にせの erume の setup.py で確かめる。 | 236 行 | 内部: __main__・erume_deliver・gui.settings<br>外部: pytest・tkinter | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直す | 実装済み |
 | `tests/test_export.py` | 予想で使ったデータのダウンロード（stoppred/export.py・python -m stoppred export）。 | 131 行 | 内部: stoppred・__main__・api・evaluate.judge・features・gui<br>外部: openpyxl・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_extractor_link.py` | 抽出ロイド君とのつながり（stoppred/extractor.py）: 探す・調べる・設定の保存・collect の使わない設定・足りない分の自動抽出。 | 264 行 | 内部: stoppred・__main__・collect・gui.settings・tools.setup_env<br>外部: pytest・tkinter | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
