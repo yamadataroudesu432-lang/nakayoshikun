@@ -13,6 +13,8 @@ import pandas as pd
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
+from stoppred.core.freshness import HEAD, notes_of
+
 HEADER_FILL = PatternFill("solid", fgColor="DDEBF7")
 
 
@@ -134,6 +136,13 @@ def rule_lines(params: dict) -> list[tuple[str, str]]:
     ]
 
 
+def data_lines(ctx) -> list[tuple[str, str]]:
+    """予想に使ったデータの古い・無いもの（core/freshness.py）。答え合わせのときは出さない。"""
+    if ctx.kind != "predict" or not (ctx.meta or {}).get("data_quality"):
+        return []
+    return [("データの注意", t) for t in notes_of(ctx.warnings)] or [("データの注意", "古いもの・無いものはありません")]
+
+
 def sheet_explain(ctx, p: pd.DataFrame) -> pd.DataFrame:
     st = ctx.strategy
     items = [
@@ -143,10 +152,10 @@ def sheet_explain(ctx, p: pd.DataFrame) -> pd.DataFrame:
         ("ルール版", st.params.get("rule_version", "")),
         ("作成日時", ctx.generated_at),
         ("終了コード", ctx.exit_code),
-    ] + rule_lines(st.params) + [
+    ] + data_lines(ctx) + rule_lines(st.params) + [
         ("結果の記号", "◎ 終値ストップ ／ ☆ ザラ場でタッチ ／ 〇 方向は当たり ／ × 外れ ／ － 結果なし"),
     ]
-    items += [("警告", w) for w in ctx.warnings]
+    items += [("警告", w) for w in ctx.warnings if not str(w).startswith(HEAD)]
     return pd.DataFrame(items, columns=["項目", "内容"])
 
 

@@ -257,6 +257,10 @@ def _fail(ctx: LoadContext, logical: str, why: str) -> pd.DataFrame | None:
         return None
     ctx.extra.pop("_auto_try", None)            # 1つの論理名で1回だけ
     try:
+        if logical == "pts_night":
+            df = _night_board(ctx, why)
+            if df is not None:
+                return df
         return _auto(ctx, logical, why)
     except Exception as e:  # noqa: BLE001  探すのに失敗しても、ふつうの扱い（止める・代用・使わない）に戻すだけ
         ctx.warnings.append(f"[{logical}] 代わりのファイルを探せなかった: {type(e).__name__}: {e}")
@@ -346,6 +350,46 @@ def _auto_specs(ctx: LoadContext, skip: list[str]) -> dict[str, LayoutSpec]:
                 continue
         ctx.extra["_auto_specs"] = specs
     return specs
+
+
+def _drop_stale_master(ctx: LoadContext, parts: dict) -> None:
+    """値幅表を1本しか比べずに読んだ日（ナイトが無いなど）に、あとで日付の入ったデータが見つかって別の日の表と
+    分かったとき: 使わずに計算で作る（[substitute] jax_missing）。それもできなければ止める。"""
+    ref = ctx.extra.get("day_ref")
+    dfs = [d for d in parts.get("limit_master", []) if d is not None and len(d)]
+    if ref is None or not dfs or ctx.extra.get("labels_only"):
+        return
+    from stoppred.loaders.day_ref import master_day
+    day = master_day(ctx, dfs[0], ref)
+    if day == ctx.target_date:
+        return
+    name = next((f["name"] for f in ctx.files if f["logical"] in ("limit_master", "limit_master_night")), "値幅表")
+    why = (f"{name} は" + (f"{day} の売買に使う値幅表" if day else "どの日の値幅表か分からない表")
+           + f"で、予想日 {ctx.target_date} 用ではない（{ref.name} の終値と比べた）")
+    if not _can_sub(ctx, "limit_master"):
+        raise DateGateError(f"[limit_master] {why}", logical="limit_master", file=name)
+    parts["limit_master"] = []
+    ctx.substitute("limit_master", f"別の日のデータ（{why}）")
+
+
+def _night_board(ctx: LoadContext, why: str) -> pd.DataFrame | None:
+    """相場日の夜間PTS（FSA四本値_夜）がまだ公表されていないとき、取った時刻までの 相場情報_夜 で代用する。
+    （FSA四本値_夜 は夜間取引が終わる翌朝6時より後に出るので、前の晩に集めると必ず前の日の分しか無い）"""
+    from stoppred.core import autosub
+    root = Path(ctx.extra.get("_root") or ctx.layout_dir.parent.parent)
+    if ctx.extra.get("labels_only") or not autosub.settings(root)["auto_files"]:
+        return None
+    from stoppred.core.readiness import load_info
+    from stoppred.loaders.day_ref import night_from_board
+    got = night_from_board(ctx)
+    if got is None:
+        return None
+    df, name = got
+    validate_loader_table("pts", df)
+    keep = float(load_info(root).get("pts_night", {}).get("keep_board", 1.0))
+    ctx.substitute("pts_night", why, how=f"{name}（取った時刻までの夜間取引・{len(df):,} 銘柄。売買代金は見積もり）",
+                   keep=keep, source_file=name, rows=int(len(df)), auto=True)
+    return df
 
 
 def _auto(ctx: LoadContext, logical: str, why: str) -> pd.DataFrame | None:
@@ -478,6 +522,8 @@ def load_all(inventory: Inventory, target_date: date | str, *, calendar: Calenda
         if logical == "limit_master" and df is not None:
             ctx.known_codes = set(df["code"])
             ctx.extra["limit_master_df"] = df
+        if logical == "quote_today" and df is not None and len(df):
+            ctx.extra["day_prices"] = df[["code", "close", "prev_close"]]     # 日付の無い夜間PTSの照合（loaders/day_ref.py）
         if df is not None:
             parts.setdefault(TABLE_OF[logical], []).append(df)
         if logical == "quote_today" and df is not None and len(df) and _calc_limits(ctx):
@@ -515,6 +561,7 @@ def load_all(inventory: Inventory, target_date: date | str, *, calendar: Calenda
                 x["how"], x["keep"] = sub["how"], sub["keep"]
                 x["rows"] = int(len(q))
 
+    _drop_stale_master(ctx, parts)
     if _calc_limits(ctx):
         m = limit_calc.fill(ctx, parts)
         if m is not None:
