@@ -12,6 +12,7 @@
 | 中 | `data/raw/` | 入力の日付フォルダ | SQLite に入っていれば `store restore` で戻せる（`[cleanup] store_keep_days` を 1 以上にして SQLite の古い日を消したら、その日はもう戻せない。既定 0＝消さない）。抽出ロイド君の output からも collect し直せる |
 | 中 | デスクトップの `T_N_E/`（ある場合） | 3つのアプリの受け渡し。`仲良し君out/` は out/ の写し、`仲良し君in/` はほかのツールが送ったデータ | `仲良し君out/` は predict・image・`types run` を流し直せば置き直される。`仲良し君in/` は送ったツールの側にしか無いことがある |
 | 中 | `out/` | 予想・答え合わせの出力（erume が読む） | data/raw があれば predict・judge を流し直せる（ただし同じ日の流し直しは [notify] を二度送らない） |
+| 中 | `out/<予想日>/<パターン>/versions/`・`evidence.json` | 出し直す前の予想と証拠 | 作り直せない（流し直すと作成時刻が変わる）。out/ と一緒に残す |
 | 低 | `config/*.toml`・コード | Git と配布 zip にある | zip を置き直すか `git checkout` |
 | 低 | `.venv/`・`assets/fonts/`・`logs/` | 作り直せる | setup.bat・`fonts` |
 

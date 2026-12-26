@@ -164,6 +164,10 @@ def payload(ctx) -> dict[str, Any]:
         d["data_quality"] = ctx.meta["data_quality"]
     if ctx.kind == "judge":
         d["summary"] = summary(pred) if len(pred) and "mark" in pred.columns else {}
+        if ctx.prediction_info:
+            d["prediction"] = ctx.prediction_info       # どの版の予想の答え合わせか
+        if ctx.metrics:
+            d["metrics"] = ctx.metrics                  # 9つの評価指標（summary とは数え方が違う。evaluate/metrics.py）
     img = image_columns(ctx)
     if img:
         d["image"] = img

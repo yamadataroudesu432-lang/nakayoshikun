@@ -181,7 +181,8 @@ def run_factcheck(root: str | Path, target: str, strategy: str = "stop_next_day"
     except (OSError, ValueError):
         return 1, {"ok": False, "problems": [], "checked": 0}, [f"✗ 答え合わせ（{out_dir / 'judge.json'}）がありません"]
     try:
-        predict = json.loads((out_dir / "predict.json").read_text(encoding="utf-8"))
+        from stoppred.core.versions import judged_predict
+        predict = json.loads(judged_predict(out_dir, judge).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         predict = None
     params = judge_params(root, strategy)

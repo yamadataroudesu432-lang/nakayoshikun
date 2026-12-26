@@ -159,12 +159,14 @@
 | `stoppred/core/reference.py` | 銘柄の参照表（コード → 市場区分・33業種・銘柄名）。 | 108 行 | 内部: core.io_utils<br>外部: pandas | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
 | `stoppred/core/store.py` | 読み込んだデータを SQLite（data/store/nakayoshi.sqlite）に圧縮してしまっておく。 | 344 行 | 内部: core.calendar・core.datefmt・core.ready・features<br>外部: pandas | SQLite の files / loads / t_<表> を作る。表の形を変えたら DATABASE.md・MIGRATIONS.md | 実装済み |
 | `stoppred/core/universe.py` | 対象銘柄の絞り込み（設計書 2.4・v3.2・v3.5）。 | 62 行 | 内部: core.calendar・core.io_utils<br>外部: pandas | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
+| `stoppred/core/versions.py` | 予想の前の版（versions/）と証拠（evidence.json・universe.csv）、答え合わせに使う版の選び方。 | 約 180 行 | 標準ライブラリだけ | evidence.json の項目は統合コントローラーが読む | 実装済み |
 | `stoppred/core/unzip.py` | zip で届いた入力を展開する（自動読み込み・手で置いたときの両方）。 | 358 行 | 内部: core.datefmt・core.ready | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
 | `stoppred/errorcodes.py` | エラーコードの一覧（意味・原因・対処）。メイン画面の「エラーコード」タブと `python -m stoppred codes` が読む。 | 173 行 | 標準ライブラリのみ | コードを足したらここにも1行。抜けは tests/test_intake_dock_codes.py が見張る（docstring も 2026-12-13 に直した。KI-05） | 実装済み |
 | `stoppred/evaluate/__init__.py` | （モジュールの説明なし） | 0 行 | 標準ライブラリのみ | 答え合わせ・較正の結果が変わる。calibrate は設定を書き換えない決まりを守る | 実装済み |
 | `stoppred/evaluate/backtest.py` | バックテスト（設計書 8章 工程6）: 日付別フォルダを順に流し、前日情報 → 翌日結果で到達率を集計。 | 311 行 | 内部: contracts・core.calendar・core.datefmt・core.discover・core.gates・core.io_utils・core.layout・core.price_limit…<br>外部: pandas | 答え合わせ・較正の結果が変わる。calibrate は設定を書き換えない決まりを守る | 実装済み |
 | `stoppred/evaluate/calibrate.py` | 較正（B）。設計書 2.1・8章 工程7・10.3。 | 267 行 | 内部: core.io_utils・evaluate.judge・strategies.registry<br>外部: pandas | 答え合わせ・較正の結果が変わる。calibrate は設定を書き換えない決まりを守る | 実装済み |
 | `stoppred/evaluate/judge.py` | 答え合わせ（B）。設計書 2.1・3.6・11.2。 | 167 行 | 内部: api・contracts・core・core.calendar・core.gates・core.io_utils・features・ptypes.runner…<br>外部: pandas | 答え合わせ・較正の結果が変わる。calibrate は設定を書き換えない決まりを守る | 実装済み |
+| `stoppred/evaluate/metrics.py` | 9つの評価指標（judge.json の metrics）。 | 約 110 行 | 外部: pandas | 定義は SPECIFICATION 3章が正 | 実装済み |
 | `stoppred/export.py` | 予想で使ったデータのダウンロード（項目別・一括、Excel / CSV）。 | 555 行 | 内部: stoppred・contracts・core.calendar・core.io_utils・core.store・features・ptypes・strategies.registry…<br>外部: openpyxl・pandas | 変えたら関係する資料（PROJECT_RULES.md の対応表）を確認する | 実装済み |
 | `stoppred/extractor.py` | 抽出ロイド君（extractor-droid-no1）とのつながり: PC の中から探す・出力を調べる・使うかどうかの設定。 | 665 行 | 内部: collect・core.discover・tne・tools.setup_env | 変えたら関係する資料（PROJECT_RULES.md の対応表）を確認する | 実装済み |
 | `stoppred/gapfill.py` | 予想・答え合わせに足りないデータだけを抽出ロイド君に取らせる（足りない入力→一括のうちその取得、取得中なら待つ、.gapfill.json に記録）。2026-12-20 | 約 210 行 | 内部: extractor・trio・appwatch | [gapfill.parts] の取得の名前は抽出ロイド君の core/settings.py の batch_modes に合わせる。tests/test_gapfill.py | 実装済み |
@@ -351,6 +353,7 @@
 | `tests/test_tne.py` | T_N_E（3つのツールの受け渡しフォルダ。stoppred/tne.py）。 | 412 行 | 内部: stoppred・collect・control・extractor・ptypes.runner<br>外部: pandas・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_triggers_options.py` | 予想のトリガーとオプション機能（docs/トリガーとオプション機能.md）。 | 661 行 | 内部: stoppred・__main__・cleanup・core.datefmt・evaluate.judge・factcheck・gui・gui.app…<br>外部: PIL・pytest・tkinter | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_unzip.py` | zip で届いた入力を展開して読む（stoppred/core/unzip.py）と、細部まで読む（タブ区切り・UTF-16・空のファイル）。 | 175 行 | 内部: core.datefmt・core.discover・core.io_utils・core.ready・core.unzip<br>外部: pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
+| `tests/test_versions_metrics.py` | 予想の前の版・証拠・9つの指標。 | 約 230 行 | 内部: api・core.versions・evaluate<br>外部: pandas・pytest | テストを消す・飛ばして緑にするのは禁止（DEVELOPMENT 2章） | 実装済み |
 | `tests/test_watch.py` | 自動読み込み（python -m stoppred watch）: 書き終わったら分析→予想→erume。 | 196 行 | 内部: stoppred・core.datefmt・core.discover・watch<br>外部: pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_writers.py` | 書き出し・CLI・api（B）。A の合成データ（tests/synth.py）を通して out/ に書くところまで確かめる。 | 113 行 | 内部: stoppred・__main__・contracts・writers<br>外部: openpyxl・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_zoom.py` | 画面の表示倍率（stoppred/gui/zoom.py と、メイン画面の「−」「100%」「＋」・Ctrl+＋/−/0）。 | 143 行 | 内部: gui・gui.app・gui.zoom<br>外部: pytest・tkinter | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |

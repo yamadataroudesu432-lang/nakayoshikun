@@ -78,7 +78,7 @@ flowchart TB
   SND --> PLUG["plugins/（補助スコア）"]
   API --> WR["writers/（json・xlsx・log・status・notify・image・factcheck）"]
   API --> STORE["core/store.py → SQLite"]
-  MAIN --> EV["evaluate/（judge・backtest・calibrate）"]
+  MAIN --> EV["evaluate/（judge・metrics・backtest・calibrate）"]
   MAIN --> TOOLS["tools/（launcher・setup_env・doctor …）"]
   MAIN --> WATCH["watch.py"]
   MAIN --> GUIP["gui/（app・state・settings・dock …）"]
