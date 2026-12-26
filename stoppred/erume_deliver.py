@@ -104,7 +104,8 @@ def erume_screen_up(root: str | Path) -> bool:
         return False
 
 
-def build_command(d: Path, kind: str, day: str, mode: str, timing: str, node: str, test: bool = False) -> list[str]:
+def build_command(d: Path, kind: str, day: str, mode: str, timing: str, node: str, test: bool = False,
+                  extra: dict[str, str] | None = None) -> list[str]:
     cmd = [node, str(d / "scripts" / "deliver.mjs"), "--kind", kind, "--date", day]
     if mode == "register":
         cmd += ["--register", "--approval-dir", str(approval_dir(d))]
@@ -114,10 +115,13 @@ def build_command(d: Path, kind: str, day: str, mode: str, timing: str, node: st
         cmd += ["--timing", timing]
     if test:
         cmd += ["--test"]
+    for k, v in (extra or {}).items():
+        cmd += [f"--{k}", v] if v else []
     return cmd
 
 
-def run(root: str | Path, kind: str, day: str, *, mode: str = "register", timing: str = "", test: bool = False) -> int:
+def run(root: str | Path, kind: str, day: str, *, mode: str = "register", timing: str = "", test: bool = False,
+        extra: dict[str, str] | None = None) -> int:
     """deliver.mjs を流して、その終了コードを返す。流せないときは理由と直し方を出して 2。"""
     if kind not in KINDS:
         print(f"✗ --kind は morning か result（{kind}）", file=sys.stderr)
@@ -145,7 +149,7 @@ def run(root: str | Path, kind: str, day: str, *, mode: str = "register", timing
         print("⚠ erume の操作画面が開いていないので、配信前の確認（承認）ができない。下書きまでにする")
         print("  配信予約まで進めるなら、erume を起動してからもう一度押す（「設定」→「一緒に起動」でまとめて起動できる）")
         mode = "draft"
-    cmd = build_command(d, kind, day, mode, timing, node, test)
+    cmd = build_command(d, kind, day, mode, timing, node, test, extra)
     print(f"erume: {d}（{how}）")
     print(f"{KINDS[kind]}・{day}・{MODES[mode]}" + (f"・時刻 {timing}" if timing else "・時刻は erume の設定どおり")
           + ("・テスト用のタグに送る" if test else ""))
@@ -171,7 +175,8 @@ def run(root: str | Path, kind: str, day: str, *, mode: str = "register", timing
 
 
 def cli(args: Any, root: Path) -> int:
-    return run(root, args.kind, args.date, mode=args.mode, timing=args.timing or "", test=bool(getattr(args, "test", False)))
+    return run(root, args.kind, args.date, mode=args.mode, timing=args.timing or "", test=bool(getattr(args, "test", False)),
+               extra={k: getattr(args, k.replace("-", "_"), "") for k in ("caller", "delivery-mode", "deadline", "image-sha256")})
 
 
 # ---------------------------------------------------------------------------

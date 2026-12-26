@@ -702,7 +702,7 @@ pre{background:var(--well);padding:10px 14px;border-radius:8px;overflow:auto;fon
     <tr><td>17:40 から（大引け後）</td><td>データを取る → 答え合わせ → erume の結果の準備</td></tr>
   </table>
   <p>取ったデータ・予想・配信の結果は、そのつど「貯めて溜めて肥し」にも入れます。肥しが止まっていても予想は続け、あとで入れ直します。途中で止まっても、もう一度開けば続きから動きます。</p>
-  <p>データが足りない・古いとき、予想に失敗したときは、そこで止まって配信に進みません。<b>最初の設定では、配信はしません</b>（準備まで）。配信もするときは、config フォルダの autopilot.local.toml に <b>[deliver]</b> と <b>mode = "register"</b> の2行を書きます。それでも、erume の画面で承認するまで配信されません。</p>
+  <p>データが足りない・古いとき、予想に失敗したときは、そこで止まって配信に進みません。<b>最初の設定では、配信はしません</b>（準備まで）。配信もするときは、config フォルダの autopilot.local.toml に <b>[deliver]</b> と <b>mode = "approve"</b> の2行を書き、erume の設定でも統合自動運転からの配信を「毎回承認」にします。それでも、erume の画面で承認するまで配信されません。</p>
   <div class="note"><b>「要確認」と出たら</b>配信の途中で止まり、送ったかどうか分からない印です。二重に送らないよう、自動ではやり直しません。エルメで配信されたかを見て、<b>python -m stoppred autopilot resolve --slot morning --result sent</b>（されていた）か <b>unsent</b>（されていない）を流してください。結果の配信なら morning を close にします。</div>
 </section>
 

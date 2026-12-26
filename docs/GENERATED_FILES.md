@@ -142,7 +142,12 @@ Git に入っているファイルを書き換えるもの（どれも明示的�
 | `logs/run/trio.json`・`trio.lock` | 3アプリを一緒に起動したとき（[trio]） | 何をいつ起動したか | 実 |
 | `logs/run/appmonitor.lock` | 見守りモニターを開いている間 | — | コ |
 | `out/autopilot/<日付>/<morning\|close>.json`・`.log` | 統合自動運転（`autopilot`）を流したとき | 工程ごとの状態・回数・理由、4ツールの版、配信する予想と画像のハッシュ、肥しに入れ直す予定／各ツールの出力。消すと続きから流せない | 実 |
-| `out/autopilot/<日付>/<morning\|close>/<工程>.link.json`・`<工程>.r<版>.link.json` | `[link] enabled = true` で統合自動運転を流したとき（既定は作らない） | 4ツールの共通の受け渡し情報（link/1.0）／中身が変わる前の版。消しても運転には影響しない | 実 |
+| `T_N_E/連携/<日付>/<run_id>/<番号>_<工程>.json`・`….r<版>.json`・`run.json` | 統合自動運転を流したとき（`[link] enabled`。既定で書く。T_N_E が無ければ `out/autopilot/link/`） | 受け渡しの記録（tool-link/1）／中身が変わる前の版／運転全体の様子。消すと整合性の点検ができない。肥しに入る | 実 |
+| `T_N_E/連携/<日付>/<run_id>/mismatch.json`・`report.md` | 運転が終わりまで進んだとき・止まったとき | 整合性15項目の結果／運転結果の報告 | 実 |
+| `T_N_E/連携/運転の札.json` | `[ticket] enabled = true` で見張りが動いている間（既定は作らない） | 各ツールが自分の予約を見送るための札。期限が過ぎれば効かない | 実 |
+| `out/autopilot/spool/<日付>/<時間帯>/<工程>/r<版>/…`・`<時間帯>.json` | 肥しに入れる直前 | 肥しに渡すファイルの写し／写しごとの SHA-256 と状態。一致を確かめた写しだけ自動で消える。手で消さない | 実 |
+| `out/autopilot/notices.jsonl` | 止まった・遅れた・終わったとき | 知らせ（情報・警告・重大）。外へは送らない | 実 |
+| `out/autopilot/resupply.json` | `autopilot compare` | ファイルで受け取ったデータと、肥しから受け取ったデータの比較の記録 | 実 |
 | `out/autopilot/<日付>/<morning\|close>/old/<パターン>_<predict\|judge>_<ハッシュの先頭12字>.json` | 統合自動運転が予想・答え合わせを作り直す直前 | 作り直す前の predict.json・judge.json の写し。自動では消さない | 実 |
 | `out/autopilot/PAUSE`・`STOP`・`run.lock`・`serve.lock` | 一時停止・緊急停止／運転中・見張り中 | PAUSE・STOP は `autopilot resume` で消える | 実 |
 | `out/monitor/autopilot.json`（出来事は `events.jsonl`） | 統合自動運転 | 今の工程・最後のエラー | 実 |

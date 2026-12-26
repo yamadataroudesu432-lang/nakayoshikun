@@ -16,11 +16,12 @@ from pathlib import Path
 import pytest
 
 from stoppred import autopilot as A
+from stoppred import flightcheck
 
 ROOT = Path(__file__).resolve().parents[1]
 T = date(2026, 12, 8)          # 火曜
 D = date(2026, 12, 7)
-LOCAL = ("[deliver]\nmode = \"{mode}\"\n[run]\nretry_wait_min = 5\n")
+LOCAL = ("[deliver]\nmode = \"{mode}\"\n[preflight]\nmin_free_gb = 0\n[run]\nretry_wait_min = 5\n")
 
 
 def put(p: Path, body) -> Path:
@@ -36,6 +37,12 @@ class World:
         self.root, self.ex, self.er, self.ko = (base / n for n in ("nk", "ex", "er", "ko"))
         shutil.copytree(ROOT / "config", self.root / "config", ignore=shutil.ignore_patterns("*.local.toml"))
         self.mode("off")
+        for d in (self.root, self.ex, self.er, self.ko):
+            put(d / "VERSION", "1.0.0")
+        for n in ("register_status.mjs", "check_sent.mjs", "pre_approval.mjs"):
+            put(self.er / "scripts" / n, "")
+        self.unresolved: list = []       # erume の「結果が分からない配信」
+        self.sent = (7, {"confirmed": False, "results": [{"seen": "missing"}]})
         put(self.root / "config" / "collect.local.toml", f"extractor_out = '{(self.ex / 'output').as_posix()}'\n")
         put(self.root / "config" / "control.local.toml", f"[links]\nerume_dir = '{self.er.as_posix()}'\n")
         put(self.ex / "cli.py", "")
@@ -46,9 +53,12 @@ class World:
         put(self.ko / "app" / "mado.py", "")
         self.now = datetime(2026, 12, 8, 5, 45)
         self.calls: list[str] = []
+        self.asked: list[str] = []
+        self.send_at = "2026-12-08T13:00:00.000Z"      # 日本時間 22:00
         self.fail: dict[str, list[int]] = {}
         self.market = D.isoformat()
         self.ready = True
+        self.pressed = True              # code=N のとき、登録のボタンを押したあとか
         self.deliver = "register"        # erume の動き: register / nothing（登録記録なしで 0） / code=N
 
     def mode(self, m: str, extra: str = "") -> None:
@@ -71,6 +81,8 @@ class World:
         return {"app.ops": "ops", "cli.py": "extract"}.get(c[0]) or Path(c[1]).stem
 
     def run(self, cmd, cwd, log, timeout, should_stop):
+        if Path(cmd[1]).stem in ("register_status", "check_sent", "pre_approval"):
+            return self.ask(cmd)
         n = self.name(cmd)
         self.calls.append(n)
         if self.fail.get(n):
@@ -91,7 +103,9 @@ class World:
                  "inputs": [{"label": "全銘柄株価", "required": True, "status": "ok" if self.ready else "missing"}]})
         elif n.startswith(("predict:", "judge:")):
             kind, st = n.split(":")
-            put(day / st / f"{kind}.json", {"target_date": T.isoformat(), "n": len(self.calls)})
+            put(day / st / f"{kind}.json", {"target_date": T.isoformat(), "trade_date": D.isoformat(), "n": len(self.calls), "rule_version": "v4",
+                                            "generated_at": self.now.isoformat() + "+09:00",
+                                            "stop_high": [{"code": "7203"}], "stop_low": [{"code": "9984"}]})
             put(day / st / "status.json", {"ok": True, "factcheck": {"ok": True}})
             put(day / st / ("_DONE" if kind == "predict" else "_JUDGED"), "")
         elif n == "import_images":
@@ -99,12 +113,27 @@ class World:
             put(self.er / "output" / "manifest.json",
                 [{"variant": A.VARIANT[cmd[cmd.index("--kind") + 1].replace("result", "close")], "date": T.isoformat(),
                   "source": str(src), "imagePath": str(img), "sha256": hashlib.sha256(b"img").hexdigest()}])
+        elif n == "plan_delivery":
+            kind = cmd[cmd.index("--kind") + 1]
+            put(self.er / "output" / "plan.json", [{"kind": kind, "date": T.isoformat(), "imageSha256": hashlib.sha256(b"img").hexdigest()}])
         elif n == "erume":
+            self.erume_args = cmd
             if self.deliver.startswith("code="):
+                self.unresolved = [{"state": "RESULT_UNKNOWN"}] if self.pressed else []
                 return int(self.deliver[5:]), "✗ 画面が変わった"
             if self.deliver == "register":
                 self.register(cmd[cmd.index("--kind") + 1])
         return 0, "ok"
+
+    def ask(self, cmd) -> tuple[int, str]:
+        """erume に様子を聞くコマンド（何も変えない）。"""
+        self.asked.append(Path(cmd[1]).stem)
+        if "check_sent" in cmd[1]:
+            return self.sent[0], json.dumps(self.sent[1])
+        reg = (self.er / "output" / "registered.json").is_file()
+        d = {"registered": reg, "state": "RESULT_UNKNOWN" if self.unresolved else "REGISTERED" if reg else None,
+             "attempt": {"sendAt": self.send_at} if reg else None, "unresolved": self.unresolved}
+        return (7 if self.unresolved else 0), json.dumps(d)
 
     def register(self, kind="morning") -> None:
         put(self.er / "output" / "registered.json", [{"kind": kind, "date": T.isoformat(), "name": "x", "at": "x"}])
@@ -126,11 +155,12 @@ def w(tmp_path, monkeypatch):
     monkeypatch.setattr(erume_deliver, "erume_screen_up", lambda root: True)
     monkeypatch.setattr(shutil, "which", lambda n: "node")
     monkeypatch.delenv("STOPPRED_ERUME_DIR", raising=False)
+    monkeypatch.setattr(flightcheck, "tz_hours", lambda: 9)
     return World(tmp_path)
 
 
 def test_morning_order_and_default_never_delivers(w):
-    assert A.load_config(ROOT)["deliver"]["mode"] == "off"             # 配った設定では配信しない
+    assert A.load_config(ROOT)["deliver"]["mode"] == "forbid"           # 配った設定では配信しない
     assert w.go() == "done"
     assert w.calls == ["ops", "extract", "collect", "readiness", "store:extractor_files", "predict:stop_next_day",
                        "predict:hold_1week", "predict:long_term", "types run", "store:nakayoshikun",
@@ -243,11 +273,13 @@ def test_registered_elsewhere_keeps_prediction(w):
     assert (w.root / "out" / T.isoformat() / "stop_next_day" / "predict.json").read_bytes() == before
 
 
-@pytest.mark.parametrize("deliver, state", [("code=1", "confirm"), ("code=6", "confirm"), ("code=124", "confirm"),
-                                            ("code=4", "held"), ("nothing", "held")])
-def test_unclear_delivery_is_never_repeated(w, deliver, state):
+@pytest.mark.parametrize("deliver, pressed, state", [
+    ("code=1", True, "confirm"), ("code=6", True, "confirm"), ("code=7", True, "confirm"), ("code=124", False, "confirm"),
+    ("code=1", False, "held"), ("code=6", False, "held"), ("code=4", False, "held"), ("nothing", False, "held")])
+def test_unclear_delivery_is_never_repeated(w, deliver, pressed, state):
+    """登録のボタンを押したかは、終了コードではなく erume の途中の記録で決める。"""
     w.mode("register")
-    w.deliver = deliver
+    w.deliver, w.pressed = deliver, pressed
     assert w.go() == "blocked" and w.step("deliver") == state
     w.now += timedelta(minutes=30)
     assert w.go() == "blocked" and w.calls.count("erume") == 1
@@ -293,6 +325,8 @@ def test_crash_in_safe_step_resumes_there(w):
         w.go()
     w.run = run
     assert w.step("predict") == "running" and w.go() == "done"
+    run = json.loads(next((w.root / "out" / "autopilot").rglob("run.json")).read_text(encoding="utf-8"))
+    assert run["wrong_moves"] == []                       # 途中で切れた工程は「やり直し」を通る
     assert w.calls.count("extract") == 1 and w.calls.count("collect") == 1
 
 
@@ -417,7 +451,7 @@ def test_run_child(tmp_path):
 def test_status_text(w):
     w.go()
     text = "\n".join(A.status_lines(w.root, T))
-    assert "✓ 抽出ロイド君で取得: 完了" in text and "－ erume の配信: 配信しない設定" in text and "大引け後（結果）: まだ" in text
+    assert "✓ 抽出ロイド君で取得: 完了" in text and "－ erume の配信: しない設定 — 設定で無効（配信禁止）" in text and "大引け後（結果）: まだ" in text
 
 
 def predict_file(w, strategy="stop_next_day") -> Path:

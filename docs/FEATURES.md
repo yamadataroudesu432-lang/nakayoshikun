@@ -110,8 +110,11 @@
 | 設定ウィンドウ（10タブ。「一緒に起動」「保存先（T_N_E）」を含む） | 実装済み | gui/settings.py | 自動テスト |
 | 3アプリの見守りモニター（抽出ロイド君・仲良し君・erume をロボットのアニメで見る。進み具合・残り時間・エラーの吹き出し・各アプリの今の設定・デモ） | 実装済み（2026-12-14） | appwatch.py・gui/monitor_window.py（表示メニュー・monitor.bat・`appmonitor`。control.toml `[appmonitor]`） | 自動テスト（test_appmonitor 20件）・本物の抽出ロイド君（release 20261213_2100 を Linux で起動）と erume の daily.mjs のログで確認（TEST-MON）。Windows 実機は未確認 |
 | 3アプリを一緒に起動（抽出ロイド君・仲良し君・erume のどれかを起動すると残りも起動。動いているものは起動しない・一緒に起動したものだけ一緒に止める） | 実装済み（2026-12-15） | trio.py（start_all.bat・stop_all.bat・main.bat／メイン画面・自動読み込みの見張り・「設定 → 一緒に起動」・`trio`。control.toml `[trio]`） | 自動テスト（test_trio 8件）・release 20261213_2100 の本物の抽出ロイド君・erume を Linux で起動して確認（TEST-TRIO）。Windows 実機は未確認（TD-21） |
-| 統合自動運転（抽出ロイド君 → 肥し → 仲良し君 → erume を、寄り前と大引け後の2回、順番と条件を守って流す。続きから・やり直し・緊急停止・ドライラン・配信したか不明のときの人の判断） | 実装済み（2026-12-26）。配信は既定で「しない」。画面・外への通知・前場／後場／夜間の運転は未実装 | autopilot.py（autopilot.bat・`autopilot`。config/autopilot.toml） | 自動テスト（test_autopilot 35件）・4ツールの実コードを見本データで通した（TEST-AUTOPILOT）。Windows 実機・本物の取得・本物の配信は未確認（TD-30） |
-| 4ツールの共通の受け渡し情報（統合自動運転の工程ごとに、どのツールのどの版が何を作り、どこまで進んだかを同じ形で残す。作り直したら前の版も残す） | 実装済み（2026-12-26）。既定は「書かない」。読む側（各ツール）はまだ無い | link.py（autopilot.toml `[link] enabled`） | 自動テスト（test_link 21件）。Windows 実機・本物のデータは未確認（TD-30） |
+| 統合自動運転（抽出ロイド君 → 肥し → 仲良し君 → erume を、寄り前と大引け後の2回、順番と条件を守って流す。運転モード11種・配信モード5段階・続きから・やり直し・緊急停止・計画の表示・配信したか不明のときの人の判断・送信の確認） | 実装済み（2026-12-27）。配信は既定で禁止。外への通知・前場／後場／夜間の運転は未実装 | autopilot.py（autopilot.bat・`autopilot`。config/autopilot.toml） | 自動テスト（test_autopilot）・4ツールの実コードを見本データで通した（TEST-C200）。Windows 実機・本物の取得・本物の配信は未確認（TD-30） |
+| 4ツールの受け渡しの記録（`tool-link/1`。どのツールのどの版が何を作り、どこまで進んだかを同じ形で残す。作り直したら前の版も残す） | 実装済み（2026-12-27）。既定で書く。肥し 0.9.34 から取り込める | link.py（autopilot.toml `[link] enabled`） | 自動テスト（test_link）。Windows 実機・本物のデータは未確認（TD-30） |
+| 運転の前後の点検（始める前の点検・配信へ進む7つの証拠・整合性15項目・肥しからの再供給の比較） | 実装済み（2026-12-27）。宛先と人数は erume が確かめ、ここでは「不明」（KI-51） | flightcheck.py | 自動テスト（test_flight） |
+| 肥しに入れる前の写し（実体コピー・版・SHA-256 の一致を確かめてから片付け） | 実装済み（2026-12-27） | spool.py（autopilot.toml `[spool]`） | 自動テスト（test_flight）・TEST-C200 |
+| 知らせ・運転結果の報告・読むだけの画面 | 実装済み（2026-12-27）。外へは送らない | flightreport.py（`autopilot plan`・`dashboard`） | 自動テスト（test_flight） |
 
 ## 7. 廃止・使わないもの
 
