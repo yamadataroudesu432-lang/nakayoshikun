@@ -8,6 +8,7 @@
 |---|---|---|
 | Discord・Slack・Webhook の URL（トークンを含む） | 環境変数（`[[notify.targets]]` の `url_env` に名前を書く。例 `NAKAYOSHI_DISCORD_WEBHOOK`）か `config/outputs.local.toml` | 入らない（.gitignore） |
 | erume の場所など PC ごとの設定 | `config/*.local.toml` | 入らない |
+| 肥しの窓口の鍵 | 肥しが自動で置く `%LOCALAPPDATA%\tamete\mado.json`。仲良し君は読むだけで、写し・設定・ログ・collect.json に書かない | 入らない（リポジトリの外） |
 | API キー・パスワード | 使う機能が無い（クラウドの AI・有料 API を使わない） | — |
 
 - 今回、Git に入っている全ファイルを `git grep` で Discord・Slack の Webhook URL、Slack・OpenAI 形式のトークン、`password = "…"` の形を探し、見つからなかった。`config/outputs.local.toml.example` は環境変数の名前（`NAKAYOSHI_DISCORD_WEBHOOK`）と見本のパス（`C:/Users/User/Desktop/erume`）だけ。専用の秘密スキャンの道具は使っていない。
@@ -23,6 +24,7 @@
 | ローカルAI | 自分の PC（127.0.0.1） | 既定オフ | プロキシを通さない。渡すのは計算済みの候補の数値だけ |
 | URL の一括解析 | 外へ | 押したときだけ | 最初の 1 バイトだけ |
 | 見守りモニター → 抽出ロイド君 | 自分の PC（127.0.0.1） | 見守りモニターが見えている間だけ | GET の読むだけの問い合わせ（状態・ログ）。プロキシを通さない。抽出ロイド君の settings.json は決まった項目（トリガー・時刻など）だけ出し、鍵・パスワード・クッキーは画面にもコマンドにも出さない。ログ・メッセージの token=・apikey= などは伏せる |
+| collect → 肥し（貯めて溜めて肥し） | 自分の PC（127.0.0.1） | 既定オフ。`[koyashi] mode` が auto か koyashi のときと「肥しにつながるか調べる」を押したとき | 127.0.0.1 以外の住所と、別の場所への転送は断る。プロキシを通さない。受け取ったファイルは SHA-256 を確かめ、受け取り場所の外に出る名前は断る |
 | 受け付ける通信 | **無い** | — | 仲良し君はポートを開かない（Web サーバーが無い） |
 
 ## 3. 外のプログラムを起動するところ
