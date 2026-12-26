@@ -11,6 +11,7 @@ import re
 
 import pandas as pd
 
+from stoppred.core.freshness import note_day
 from stoppred.core.io_utils import nfkc
 
 _INDUSTRY = re.compile(r"industry|業種", re.I)
@@ -24,6 +25,8 @@ def clean_sector_name(name: str) -> str:
 def load(ctx, logical: str) -> pd.DataFrame:
     fi = ctx.inventory.get(logical)[0]
     df = ctx.apply(logical, ctx.read_raw(fi, logical), fi, check_known=False).df.copy()
+    if "data_time" in df:
+        note_day(ctx, logical, df["data_time"])
     exact = df["type"].map(lambda v: nfkc(v).strip().lower() == "industrytype")
     df = df.loc[exact] if exact.any() else df.loc[df["type"].map(lambda v: bool(_INDUSTRY.search(nfkc(v))))]
     if "data_time" in df and df["data_time"].notna().any():

@@ -54,6 +54,7 @@
 | 当日の4本値が無いとき別のデータで代わりを作る（途中までの JPX株価 → JPX株価の日足 → JPXクオート。--allow-missing のときは JAX・PTS も） | 実装済み（設定で切れる） | 自動（control.toml `[substitute]`）・設定 → オプション機能 | loaders/substitute.py | 自動テストのみ（test_quote_substitute） |
 | JAX の値幅表が無い日に、東証の値幅の決まりで翌営業日の上限・下限を計算して予想する（値幅の拡大・分割などの除外つき。JAX の空売り規制が無いときは東証の分で続ける） | 実装済み（設定で切れる） | 自動（control.toml `[substitute] jax_missing`）・設定 → オプション機能 | loaders/limit_calc.py | 自動テスト（test_limit_calc。JAX がある過去9日との突き合わせを含む）。JAX が本当に無い日の通しは未確認 |
 | 入力が何日のデータかを日付入りのデータと比べ、1日古いファイルで予想しない。夜間PTSが出る前の晩は 相場情報_夜 で代用する | 実装済み（照合は常に動く。夜間PTSの代用は設定で切れる） | 自動（`[substitute] auto_files`） | loaders/day_ref.py | 自動テスト（test_day_ref）と 12/16〜12/24 の実データ7日分。Windows 実機は未確認 |
+| 予想に使うデータが古い・無いとき、予想に「データの注意」として書く（predict.xlsx の「説明」・警告の先頭・メイン画面・通知） | 実装済み | 自動 | core/freshness.py | 自動テスト（test_freshness）と 12/24 の実データ。Windows 実機は未確認 |
 | 足りない・読めない入力を、取り込んだほかのファイルの中身（見出し・シート名）から自動で探して代用し、何を何で代用したかを記録する（out/substitute/代用の記録.csv ほか）。代用したデータで出せた予想タイプ・新しい予想タイプの候補も記録 | 実装済み（設定で切れる） | 自動（control.toml `[substitute] auto_files`・`auto_types`）・設定 → オプション機能 | core/autosub.py・loaders/__init__.py・ptypes/runner.py | 自動テストのみ（test_autosub） |
 | どんな書き方の日付フォルダも読む（全角・和暦・12月12日など） | 実装済み | 自動 | core/datefmt.py | 自動テストのみ |
 | 置くだけで「書き終わったら読む」（合図のファイルなし） | 実装済み | 自動（sources.toml `settle_sec`） | core/ready.py | 自動テストのみ |

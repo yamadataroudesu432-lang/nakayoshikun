@@ -57,6 +57,7 @@ macOS は `setup.command` / `main.command`、Linux は `bash setup.sh` / `bash m
 | 品質・安全 | [CHANGE_IMPACT.md](CHANGE_IMPACT.md) | 変更したときに影響する場所 |
 | 品質・安全 | [DECISIONS.md](DECISIONS.md) | 設計判断の記録 |
 | 品質・安全 | [ストップ高安の検証_2026-12.md](ストップ高安の検証_2026-12.md) | ストップ高・安の予想の検証結果（採用候補・棄却・保留した条件。プログラムは変えていない） |
+| 品質・安全 | [使えていないデータ_2026-12-26.md](使えていないデータ_2026-12-26.md) | 抽出ロイド君が取れるのに、まだ予想に使っていないデータの一覧（プログラムは変えていない） |
 | 品質・安全 | [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) | リリース前チェック |
 | ルール | [PROJECT_RULES.md](PROJECT_RULES.md) | 変更のたびにどの資料を直すか |
 

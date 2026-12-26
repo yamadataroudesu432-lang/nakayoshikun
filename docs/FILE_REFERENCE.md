@@ -146,6 +146,7 @@
 | `stoppred/core/dayfolders.py` | 抽出ロイド君のフォルダの中の日付フォルダ（data・output）から、予想用のデータを読む・確かめる。 | 371 行 | 内部: collect・core.calendar・core.datefmt・core.discover・core.readiness・extractor・tne | 予想日 T には前営業日 D と T のフォルダだけ、T は 8:30 までの保存だけを使う（答えが混ざらない）決まりを守る。抽出ロイド君のフォルダに書かない | 実装済み |
 | `stoppred/core/diagnose.py` | 入力ファイルの中身の判定と、別の AI に貼れば直せる「修復プロンプト」の書き出し。 | 848 行 | 内部: core.calendar・core.datefmt・core.discover・core.io_utils・core.layout<br>外部: pandas | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
 | `stoppred/core/discover.py` | 入力フォルダの探索: 読んでよいかの確認（集め終わったか・書き終わったかの自動判定）、論理名ごとのファイル選択、md5 重複排除（E09）。 | 261 行 | 内部: contracts・core.io_utils・core.ready・core.unzip | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
+| `stoppred/core/freshness.py` | 予想に使うデータが古い・無いことを、予想に書く文（「データの注意」）にする。 | 79 行 | 内部: loaders が残す日付・core.readiness の結果<br>外部: pandas | 注意が出ない・余計に出る元になる。予想の選び方には関わらない。変えたら test_freshness を流す | 実装済み |
 | `stoppred/core/gates.py` | 照合ゲート（設計書 4章・6章 E01 E02 E05 E20）。 | 90 行 | 内部: contracts・core.price_limit<br>外部: numpy・pandas | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
 | `stoppred/core/intake.py` | メイン画面の左下に落とした（ドラッグ＆ドロップ）ファイルを、入力フォルダ data/raw に入れる。 | 233 行 | 内部: core.datefmt・core.unzip | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
 | `stoppred/core/io_utils.py` | 読み込みの土台: 文字コード判定・空行除去・証券コード正規化・数値/日付変換・md5。 | 244 行 | 外部: openpyxl・pandas・xlrd | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
@@ -269,6 +270,7 @@
 | `docs/取得一覧の差分_2026-12-16.md` | 12/15 版との差分、仲良し君の読み方、代用と予想タイプの取り違えを直したこと | — | 同上 |  | 既存資料 |
 | `docs/抽出ロイド君1号_取得一覧_2026-12-17.md` | 抽出ロイド君1号の取得一覧 2026-12-17 版（main 9da79ad、59 モード）。利用者が渡したファイルの「取得一覧（最新）」の部分。正とする | — | config/sources.toml・predict_types.toml・tests/test_extractor_list_1217.py |  | 既存資料 |
 | `docs/取得一覧の差分_2026-12-17.md` | 12/16 版との差分（EDINET・e-Stat・Hyperliquid の3モード、JPX詳細_基本情報の列）と仲良し君の読み方。コードの変更なし | — | 同上 |  | 既存資料 |
+| `docs/使えていないデータ_2026-12-26.md` | 抽出ロイド君が取れるのに、仲良し君がまだ予想に使っていないデータの一覧と使い道の案。コードの変更なし | — | 同上 |  | 既存資料 |
 | `docs/GENERATED_FILES.md` | 3つのアプリが動いたときに作る・書き換えるファイルとフォルダの定義（名前の決まり・場所・中身・いつ何が作るか・設定での切り替え・確かめ方） | — | writers/・tne.py・imaging.py・export.py・watch.py・monitor.py・launcher.py など出力を書く所全部 | 出力の名前・場所を変えたら直す（PROJECT_RULES） | 既存資料 |
 | `docs/予想タイプ一覧.md` | 予想タイプ（短期1〜16・L1〜L11・G1〜G11）の説明 | — | config/predict_types.toml・stoppred/ptypes/ |  | 既存資料 |
 | `docs/ストップ高安の検証_2026-12.md` | ストップ高・安の予想の検証結果（2026-12-18・12-20。採用候補・棄却・保留した条件） | — | tests/fixtures/records/予想記録.csv・backtest_days | 再検証したら章を足す | 既存資料 |
@@ -315,6 +317,7 @@
 | `tests/test_extractor_list_1215.py` | 抽出ロイド君1号の取得一覧 2026-12-15 版と sources.toml の突き合わせ（原本の名前が1つの入力にだけ当たる・整えた版は読まない）。 | 97 行 | 内部: core.discover | 台帳を差し替えたら EXPECTED を見直す | 実装済み |
 | `tests/test_extractor_list_1216.py` | 抽出ロイド君1号の取得一覧 2026-12-16 版との突き合わせ（原本の名前・必須の列・代用で別の表を取り違えない・予想タイプの要るデータを似た名前の別の表で満たさない）。 | 227 行 | 内部: core.autosub・core.discover・core.layout・ptypes | 台帳を差し替えたら EXPECTED と当たってよい代用を見直す |
 | `tests/test_extractor_list_1217.py` | 抽出ロイド君1号の取得一覧 2026-12-17 版との突き合わせ（12/16 版の確かめ方を 12/17 版の台帳で流す・増えた3モードがどの入力にも当たらない・EDINET は大量保有報告の要るデータにだけ当たる）。 | 74 行 | 内部: core.discover・（tests の）test_extractor_list_1216 | 台帳を差し替えたら見直す | 実装済み |
+| `tests/test_freshness.py` | 古い・無いデータが予想（警告・説明シート・画面）に書かれ、選ぶ銘柄と predict.json の項目が変わらない。 | 88 行 | 内部: api・core.freshness・features・gui.state・tests.synth<br>外部: openpyxl・pandas・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に書く | 実装済み |
 | `tests/test_jpxquote_split.py` | 抽出ロイド君の「分割保存」で届く jpxquote（抽出roid君1号_jpxquote_分割01_<日時>.xlsx …＋最後の残り）。 | 128 行 | 内部: core.diagnose・core.discover・（tests の）test_quote_substitute<br>外部: pandas | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_judge.py` | 答え合わせ（B）。設計書 3.6・工程5。 | 109 行 | 内部: stoppred・core.price_limit・evaluate.judge・strategies.registry<br>外部: pandas・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_launcher.py` | 一括起動・一括終了（stoppred/tools/launcher.py）と「閉じて」の頼み（control.quit_*）。 | 166 行 | 内部: stoppred・tools・watch<br>外部: pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |

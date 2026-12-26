@@ -1071,6 +1071,16 @@ def quality_text(predict: dict[str, Any]) -> str:
     return text
 
 
+def data_notes_text(predict: dict[str, Any], top: int = 3) -> str:
+    """予想に使ったデータの古い・無いもの（core/freshness.py）の名前を1行に。カードが縦に伸びないように中身は書かない。"""
+    from stoppred.core.freshness import notes_of
+    names = [re.split(r"（\d\d/\d\d の分）が|が古い（", t)[0] for t in notes_of((predict or {}).get("warnings"))]
+    if not names:
+        return ""
+    more = " ほか" if len(names) > top else ""
+    return f"⚠ 古い・無いデータ {len(names)} 件: {'・'.join(names[:top])}{more}（詳しくは predict.xlsx の「説明」）"
+
+
 def level_view(r: Any, predict: dict[str, Any] | None, pred_mtime: float | None, raw_latest: float) -> dict[str, Any]:
     """画面に出すレベル・信用度。入力フォルダが予想のあと変わっていなければ、予想で実際に使った値（predict.json の
     data_quality）を出す。ファイルはあっても中身が読めずに代用した入力は、流してみないと分からないため。"""
