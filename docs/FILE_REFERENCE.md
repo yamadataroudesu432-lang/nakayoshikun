@@ -223,6 +223,7 @@
 | `stoppred/loaders/substitute.py` | 代用して予想する（predict --allow-missing）ときの、当日の4本値（quote_today）の作り方。 | 319 行 | 内部: core.reference・loaders.limit_master<br>外部: numpy・pandas | 入力の読み方が変わる。config/sources.toml・config/layouts/ と合わせ、tests/test_real_1207.py・test_layout.py で確かめる。SQLite の t_<表> の列も変わる（DATABASE.md） | 実装済み |
 | `stoppred/monitor.py` | 状況モニター（拡張機能の「現在の状況ビュワー」用）。out/monitor/ に今の状態と出来事を書く。 | 136 行 | 内部: control | 変えたら関係する資料（PROJECT_RULES.md の対応表）を確認する | 実装済み |
 | `stoppred/appwatch.py` | 3アプリの見守りモニターの中身: 抽出ロイド君（run/server.json と 127.0.0.1 の読むだけの問い合わせ）・仲良し君（out/monitor）・erume（logs/daily のログ）の様子と設定を読む。デモの模擬データ。`appmonitor` コマンド。 | 764 行 | 内部: control・links・tools.launcher・errorcodes・watch | 相手のアプリは読むだけ（書かない・命令しない）。鍵などの秘密は出さない | 実装済み |
+| `stoppred/backup.py` | 記録と設定の自動の控え（1日1回・10 世代）と、別のフォルダへ戻して確かめる命令。 | 約 290 行 | 内部: control・core.store・watch | 控えの形は manifest.json（nakayoshi-backup/1） | 実装済み |
 | `stoppred/ptypes/__init__.py` | 予想タイプの一覧（config/predict_types.toml）と、そのオン／オフ・データの有無の判定。 | 276 行 | 内部: core.datefmt・core.store | 画面からも読むので ptypes/__init__.py に pandas を持ち込まない（軽さの決まり）。SQLite の ptype_* 表（DATABASE.md） | 実装済み |
 | `stoppred/ptypes/bars.py` | 日足（1銘柄1日1行）を SQLite の bars に貯める。予想タイプの日足の計算と答え合わせに使う。 | 187 行 | 内部: loaders.jpx_json・strategies.long_term<br>外部: pandas | SQLite の bars / ptype_meta を作る | 実装済み |
 | `stoppred/ptypes/report.py` | 管理側が見る、予想タイプの全項目のデータ（集計と明細）。 | 276 行 | 内部: stoppred・core.store<br>外部: numpy・pandas | 画面からも読むので ptypes/__init__.py に pandas を持ち込まない（軽さの決まり）。SQLite の ptype_* 表（DATABASE.md） | 実装済み |
@@ -300,6 +301,7 @@
 | `tests/test_calibrate.py` | 較正（B）。履歴から到達率表の更新案を作り、設定ファイルは書き換えないこと。 | 96 行 | 内部: evaluate.calibrate<br>外部: pandas | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_collect.py` | collect（抽出ロイド君の取得記録 → data/raw/<予想日>/）。 | 319 行 | 内部: __main__・api・collect・contracts・core.discover・evaluate.judge・features<br>外部: pandas・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_contracts.py` | 特徴量の表が contracts.py の列定義どおりか（A → B の約束）＋合成データでの中身。 | 77 行 | 内部: contracts・features<br>外部: pandas・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
+| `tests/test_backup.py` | 記録と設定の自動の控え。 | 約 160 行 | 内部: backup・core.store<br>外部: pytest | テストを消す・飛ばして緑にするのは禁止（DEVELOPMENT 2章） | 実装済み |
 | `tests/test_custom_marks.py` | オリジナルの的中記号（stoppred/core/marks.py）と、その設定ウィンドウ・答え合わせ・成績への反映。 | 140 行 | 内部: stoppred・core・evaluate.judge・gui・gui.marks_dialog<br>外部: pandas・pytest・tkinter | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_day_ref.py` | 1日古いファイルを使わない・代用する・確かめられなければ止める・正しい日は止めない。 | 212 行 | 内部: api・core.price_limit・core.readiness・loaders.day_ref・tests.synth<br>外部: pandas・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_datefmt.py` | フォルダ名・ファイル名の日付をどの書き方でも読む（stoppred/core/datefmt.py）。 | 81 行 | 内部: core.datefmt<br>外部: pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |

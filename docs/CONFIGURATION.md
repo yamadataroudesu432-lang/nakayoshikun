@@ -80,6 +80,7 @@
 | `[tne]` | enabled=true（T_N_E のフォルダがあるときだけ使う。false なら読みも書きもしない）・root=""（空＝デスクトップの T_N_E。環境変数 STOPPRED_TNE_ROOT が次の候補）・read_raw=true・read_in=true・save_types=true・save_images=true |
 | `[link]` | ticket=true（統合運転の札 T_N_E/連携/運転の札.json がある間は予約を見送る。false なら札を見ない）・lock=true（同じ予想日と同じパターンを1度に1つだけにする） |
 | `[link]`（過去の日足） | handoff=false（足りない過去の日足を肥しの受け渡しファイルから補う）・handoff_file=""（空なら T_N_E/貯めて溜めて肥しout/tamete_handoff.sqlite） |
+| `[backup]` | enabled=true（毎日の答え合わせの最後に控えを取る）・keep=10（世代）・folder=""（空なら backups/） |
 
 ### config/outputs.toml
 

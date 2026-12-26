@@ -47,6 +47,7 @@
 | `universe.csv` | 予想のたび | その予想の対象銘柄とストップ値段（code・stop_high・stop_low）。見逃し率の計算に使う | — | 合成 |
 | `versions/<番号3桁>_<作成時刻 YYYYMMDD-HHMMSS>/` | 同じ日・同じパターンで予想し直すとき、書く前 | 前の予想一式の写し（predict.json・xlsx・画像・evidence.json・`_DONE` など）。**消さない** | — | 合成 |
 | `logs/run/<予想日>_<パターン>.lock` | 予想・答え合わせのたび。core/runlock.py | 空（1度に1つの鍵。残っていても次の実行は止まらない） | control.toml `[link] lock` | 合成 |
+| `backups/<YYYYMMDD-HHMMSS>/`（manifest.json・config/・data/） | 1日1回（毎日の答え合わせの最後）・`backup`。backup.py | 設定・記録・データベースの控えと、件数・SHA-256 の一覧。書いている間は `.part` | control.toml `[backup]` | 合成 |
 | `judge.json` | 答え合わせのたび（`judge`・「結果を出す」・夜の BAT） | 予想した銘柄ごとの結果（記号 mark・オリジナル記号 custom_mark・騰落率・100株損益・4本値） | `[files] judge_json` | 実 |
 | `judge.xlsx` | 答え合わせのたび | 答え合わせの表 | `[judge] formats` | 実 |
 | `run.log` | 予想・答え合わせのたびに**追記**（同じファイルに両方）。writers/log.py | 使った入力ファイル・ゲート（日付照合など）・警告・配信の結果 | — | 実 |

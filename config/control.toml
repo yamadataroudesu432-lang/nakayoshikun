@@ -275,3 +275,12 @@ lock = true
 handoff = false
 # 受け渡しファイルの場所。空なら T_N_E/貯めて溜めて肥しout/tamete_handoff.sqlite
 handoff_file = ""
+
+[backup]
+# 記録と設定の自動の控え（stoppred/backup.py）。毎日の答え合わせ（19:00 の BAT）の最後に、1日1回だけ取る。
+# 控えるもの: config/*.local.toml・data/history/・data/store/ の SQLite。空きが足りない日は取らずに out/daily.log に書く。
+enabled = true
+# 残す世代の数。このほかに、いちばん件数の多い控えは消さない
+keep = 10
+# 置き場所。空なら backups/。PC の故障に備えるなら、別のドライブのフォルダを書く（配信先の URL などの設定も入るので、人と共有しない場所にする）
+folder = ""

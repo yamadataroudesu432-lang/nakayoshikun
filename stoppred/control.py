@@ -69,6 +69,8 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     # lock = 同じ予想日・同じパターンは1度に1つだけ（core/runlock.py）、
     # handoff = 足りない過去の日足を肥しの受け渡しファイルから補う（stoppred/handoff.py。既定オフ）
     "link": {"ticket": True, "lock": True, "handoff": False, "handoff_file": ""},
+    # 記録と設定の自動の控え（stoppred/backup.py。毎日の答え合わせの最後に1日1回）
+    "backup": {"enabled": True, "keep": 10, "folder": ""},
 }
 MAX_COUNT = 10          # 1方向の上限（strategies/*.toml の n。今までの「上昇10・下落10」）
 

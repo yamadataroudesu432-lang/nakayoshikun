@@ -1,6 +1,19 @@
 # バックアップ・復元（BACKUP_RESTORE）
 
-仲良し君に自動のバックアップ機能は無い（コードに無い）。ここに書く手順は、ファイルの置き場所（[ARCHITECTURE.md](ARCHITECTURE.md) 5章）から組み立てたもので、**今回この手順で実際に戻す試験はしていない**（`store restore` の自動テストはある）。
+2026-12-27 から、設定・記録・データベースは自動で控えを取る（下の 0章）。ほかの場所は手で控える。1章から後の手順は、ファイルの置き場所（[ARCHITECTURE.md](ARCHITECTURE.md) 5章）から組み立てたもので、**手の手順で実際に戻す試験はしていない**（0章の「別のフォルダへ戻す」は自動テストがある）。
+
+## 0. 自動の控え（stoppred/backup.py）
+
+| 項目 | 決まり |
+|---|---|
+| いつ | 毎日の答え合わせ（19:00 の BAT）の最後。1日1回。手で取るときは `python -m stoppred backup` |
+| 何を | `config/*.local.toml`・`data/history/`・`data/store/` の SQLite。`data/raw/` と `out/` は入らない |
+| どこへ | `backups/<YYYYMMDD-HHMMSS>/`。control.local.toml の `[backup] folder` で変えられる。**同じドライブだと PC の故障には備えられない**ので、できれば別のドライブにする |
+| 何世代 | 10（`keep`）。このほかに、いちばん件数の多い控えは消さない |
+| 取らない日 | 空きが「控えの大きさ＋2GB」に足りない日。out/daily.log に書く |
+| 注意 | 配信先の URL などの設定が入る。人に渡さない。Git には入らない |
+
+戻し方: `python -m stoppred backup --verify`（一時フォルダへ戻して件数と中身を確かめる）→ `python -m stoppred backup --restore-to <空のフォルダ>` → `stop_all.bat` で止める → 今の3か所を別の場所へ写してから、戻したファイルを同じ場所へコピーする。今のデータへ直接は戻さない。
 
 ## 1. 何を残すか
 
