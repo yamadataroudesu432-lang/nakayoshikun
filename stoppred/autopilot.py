@@ -22,6 +22,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -570,14 +571,35 @@ class Flight:
         end = self.out_dir(strategy) / ("_DONE" if self.slot == "morning" else "_JUDGED")
         if not end.exists():
             return False
+        if self.st.get("remake"):                      # 人が「予想からやり直す」を選んだ
+            return self.registered()
         return end.stat().st_mtime >= self.st.get("collected_at", float("inf")) or self.registered()
 
+    def keep_old(self, strategy: str) -> None:
+        """作り直す前の予想・答え合わせを <時間帯>/old/ に残す（前の版を消さない）。残せなければ作り直さない。"""
+        p = self.out_dir(strategy) / self.artifact().name
+        if p.is_file():
+            old = self.path.with_suffix("") / "old" / f"{strategy}_{p.stem}_{_sha(p)[:12]}.json"
+            old.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(p, old)
+
+    def too_late(self, strategy: str) -> bool:
+        """もう出した予想を、締め切りのあとに作り直そうとしているか（答えが混ざる・後からの改変になる）。"""
+        return self.closed() and (self.out_dir(strategy) / "_DONE").exists()
+
+    def closed(self) -> bool:
+        return self.slot == "morning" and self.clock() > _at(self.day, self.win["deliver_until"])
+
     def do_predict(self) -> str:
-        run, d, notes = self.cfg["run"], self.day.isoformat(), []
+        run, d, notes, remade = self.cfg["run"], self.day.isoformat(), [], False
         main = run["main_strategy"]
         for st in dict.fromkeys([main, *run["strategies"]]):
             if self.made(st):
                 continue
+            if self.too_late(st):
+                notes.append(f"{st} は {self.win['deliver_until']} を過ぎたので作り直さない（前の予想のまま）")
+                continue
+            self.keep_old(st)
             if self.slot == "morning":
                 args = ["predict", "--date", d, "--strategy", st, "--notify", "off"]
                 args += ["--allow-missing"] if self.st.get("substitute") else []
@@ -586,16 +608,23 @@ class Flight:
                 args = ["judge", "--date", d, "--strategy", st] + ([] if st == main else ["--skip-missing"])
                 ok = (0,)
             code, out = self.stoppred(*args)
+            remade |= st == main
             if code not in ok:
                 if st == main:
                     raise Hold("retry", _reason(out, code))
                 notes.append(f"{st} は出せなかった（終了コード {code}）")
-        if run["run_types"]:
+        if self.st.get("remake") and self.closed():
+            notes.append("予想タイプは締め切りを過ぎたので作り直さない")
+        elif run["run_types"]:
             code, _ = self.stoppred("types", *(["run", "--date", d] if self.slot == "morning" else ["judge"]))
             if code != 0:
                 notes.append(f"予想タイプは失敗（終了コード {code}）")
         self.check_artifact()
-        self.st["seal"] = {"artifact": _sha(self.artifact())}
+        sha, sealed = _sha(self.artifact()), self.st["seal"].get("artifact")
+        if sealed and sha != sealed and (self.registered() or self.closed()) and not remade:
+            raise Hold("held", f"配信登録か締め切りのあとで {self.artifact().name} が変わっている（作り直さない）", "E06")
+        self.st.pop("remake", None)
+        self.st["seal"] = {"artifact": sha}
         self.partial("predict", notes)
         return "・".join(notes)
 
@@ -642,7 +671,6 @@ class Flight:
         self.check_seal()
         if self.registered():
             return "erume の記録では配信登録済み"
-        import shutil
         node = shutil.which("node")
         if not node:
             raise Hold("failed", "Node.js（node）が見つからない")
@@ -807,6 +835,8 @@ def reset(st: dict[str, Any], step: str | None) -> str:
         targets = names[names.index(step):]
         if steps.get("deliver", {}).get("state") == "done" and "deliver" in targets:
             return "この運転はもう配信まで終わっている。二重配信を防ぐため、配信より前からはやり直せない"
+        if "predict" in targets:
+            st["remake"] = True                        # 出来ている予想も作り直す（do_predict が終わったら消す）
     for n in targets:
         steps[n] = {"state": "pending", "attempts": 0, "why": "やり直し"}
     return ""

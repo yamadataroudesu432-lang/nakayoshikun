@@ -131,6 +131,7 @@ URL は `url_env`（環境変数の名前）か git に入らない `config/outp
 - 相手から読むもの: 抽出ロイド君 `output/manifest/*.json`、erume の `output/manifest.json`・`registered.json`（配信登録したかは registered.json で決める）。
 - 記録 `out/autopilot/<日付>/<slot>.json`（`schema: nakayoshi-autopilot/1`）: `steps.<工程>.{state,attempts,why,at}`・`versions`・`seal`（予想と画像の sha256）・`spool`（肥しに入れ直す工程）。state は pending・running・done・waiting・retry・failed・held・confirm（配信したか不明）・off・spooled。
 - `steps.<工程>.code` は異常の番号、`partial` は「進めてよいが、できなかったものがある」（どちらも当てはまるときだけ付く）。
+- `remake`: 人が predict 以前からのやり直しを選んだ印。予想・答え合わせが出来たら消える。寄り前は `deliver_until` を過ぎると、出来ている予想は作り直さず前のまま続け、書き換わっていれば止める（まだ1回も出していない予想は出す）。
 
 ### 共通の受け渡し情報 link/1.0（stoppred/link.py、2026-12-26）
 

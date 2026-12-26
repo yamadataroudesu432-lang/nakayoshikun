@@ -418,3 +418,58 @@ def test_status_text(w):
     w.go()
     text = "\n".join(A.status_lines(w.root, T))
     assert "✓ 抽出ロイド君で取得: 完了" in text and "－ erume の配信: 配信しない設定" in text and "大引け後（結果）: まだ" in text
+
+
+def predict_file(w, strategy="stop_next_day") -> Path:
+    return w.root / "out" / T.isoformat() / strategy / "predict.json"
+
+
+def olds(w) -> list[Path]:
+    return sorted((A.state_path(w.root, T, "morning").with_suffix("") / "old").glob("stop_next_day_*.json"))
+
+
+def test_retry_predict_really_remakes_changed_file(w):
+    """書き換わった予想で止まったとき、predict からのやり直しは予想を作り直す（KI-48）。"""
+    w.mode("register")
+    w.go(dry_run=True)
+    put(predict_file(w), {"target_date": T.isoformat(), "n": -1})
+    assert w.go() == "blocked" and "erume" not in w.calls
+    n = len(w.calls)
+    assert A.edit(w.root, "morning", T, lambda st: A.reset(st, "predict")) == 0
+    assert w.go() == "done" and "predict:stop_next_day" in w.calls[n:]
+    assert json.loads(predict_file(w).read_text(encoding="utf-8"))["n"] != -1
+    assert "remake" not in w.st() and [json.loads(p.read_text(encoding="utf-8"))["n"] for p in olds(w)] == [-1]
+
+
+@pytest.mark.parametrize("step", ["predict", "collect"])
+@pytest.mark.parametrize("changed", [False, True])
+def test_prediction_is_not_remade_after_deadline(w, step, changed):
+    """締め切りのあとは前の予想のまま続ける。書き換わっていれば受け入れずに止める。"""
+    w.go()
+    if changed:
+        put(predict_file(w), {"target_date": T.isoformat(), "n": -1})
+    before, n = predict_file(w).read_bytes(), len(w.calls)
+    w.now = datetime(2026, 12, 8, 15, 40)
+    assert A.edit(w.root, "morning", T, lambda st: A.reset(st, step)) == 0
+    assert w.go() == ("blocked" if changed else "done")
+    assert w.step("predict") == ("held" if changed else "done")
+    assert predict_file(w).read_bytes() == before and "types run" not in w.calls[n:]
+    assert not [c for c in w.calls[n:] if c.startswith("predict")]
+
+
+def test_first_prediction_after_deadline_still_runs(w):
+    w.manifest(at=datetime(2026, 12, 8, 5, 30))
+    w.now = datetime(2026, 12, 8, 9, 30)
+    assert w.go() == "done" and "predict:stop_next_day" in w.calls and not olds(w)
+
+
+def test_changed_after_registration_is_not_accepted(w):
+    """ほかの予約が先に配信登録していたら作り直さず、書き換わった予想も受け入れない。"""
+    w.mode("off")
+    w.go()
+    w.register()
+    put(predict_file(w), {"target_date": T.isoformat(), "n": -1})
+    n = len(w.calls)
+    A.edit(w.root, "morning", T, lambda st: A.reset(st, "predict"))
+    assert w.go() == "blocked" and "が変わっている" in w.st()["steps"]["predict"]["why"]
+    assert not [c for c in w.calls[n:] if c.startswith("predict")]
