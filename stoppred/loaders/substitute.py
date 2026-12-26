@@ -195,6 +195,13 @@ def daybars(ctx) -> tuple[pd.DataFrame | None, str]:
 def _jquote_frames(ctx) -> list[tuple[str, pd.DataFrame]]:
     """JPXクオート（[ignore] の jquote*.xlsx・どこにも当たらない JPXクオート_pNNN.json）を表にする。
     JSON があれば JSON（ページごとの原本）、無ければ xlsx。"""
+    if "_jquote_frames" in ctx.extra:             # 日付の照合（day_ref.py）と代わりの4本値で2度読まない
+        return ctx.extra["_jquote_frames"]
+    ctx.extra["_jquote_frames"] = out = _read_jquote(ctx)
+    return out
+
+
+def _read_jquote(ctx) -> list[tuple[str, pd.DataFrame]]:
     inv = ctx.inventory
     pool = list(inv.ignored) + list(inv.unmatched)
     js = [f.path for f in pool if JQUOTE_JSON.match(f.name)]
@@ -221,9 +228,10 @@ def _jquote_frames(ctx) -> list[tuple[str, pd.DataFrame]]:
     return out
 
 
-def jquote(ctx) -> tuple[pd.DataFrame | None, str]:
-    """JPXクオートの相場日・大引け後の分から、終値と前日終値（現在値−前日比）を作る。高値・安値は無い。"""
-    trade = ctx.trade_date.isoformat()
+def jquote(ctx, *, quiet: bool = False, day=None) -> tuple[pd.DataFrame | None, str]:
+    """JPXクオートの相場日・大引け後の分から、終値と前日終値（現在値−前日比）を作る。高値・安値は無い。
+    quiet と day（別の日。前日終値だけが要るので場中の値でもよい）は、日付の照合（loaders/day_ref.py）が使う。"""
+    trade = (day or ctx.trade_date).isoformat()
     best = None
     for name, raw in _jquote_frames(ctx):
         need = {"証券コード", "日付", "現在値", "前日比"}
@@ -232,10 +240,12 @@ def jquote(ctx) -> tuple[pd.DataFrame | None, str]:
         df = raw[raw["日付"].map(_iso) == trade]
         if df.empty:
             continue
-        if "時刻" in df:
+        if "時刻" in df and day is None:
             t = df["時刻"].fillna("").astype(str).str.strip()
             t = t[t != ""]
             if len(t) and t.max() < CLOSE_AFTER:
+                if quiet:
+                    continue
                 why = f"{name} は {t.max()} までの場中の値なので代わりに使わない"
                 ctx.warnings.append(f"[quote_today] {why}")
                 ctx.extra.setdefault("sub_notes", []).append(why)

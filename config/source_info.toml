@@ -75,6 +75,7 @@ extractor = "一括「ストップ予想 予想直前」（batch_stop_pre）の 
 substitute = "夜間の約定なしとして扱い、日中PTSで判定する（v3.4 と同じ。日中PTSだけの行は到達率見積りが半分）"
 weight = 20
 keep = 0.48
+keep_board = 0.9   # 相場情報_夜（取った時刻までの夜間取引）で代用したとき。12/16・18・22・23 の4日で、確定後の FSA四本値_夜 と同じ銘柄が 80件中 74件
 
 [pts_day]
 label = "日中PTS（Japannext FSA四本値_昼）"

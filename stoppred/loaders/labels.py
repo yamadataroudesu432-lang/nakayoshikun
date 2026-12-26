@@ -10,7 +10,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from stoppred.contracts import LayoutError
+from stoppred.contracts import DateGateError, LayoutError
 
 COLS = ["code", "trade_date", "prev_close", "open", "high", "low", "close"]
 
@@ -59,6 +59,13 @@ def load(ctx, logical: str) -> pd.DataFrame:
     """
     fi = ctx.inventory.get(logical)[0]
     df = to_ohlc(ctx.apply(logical, ctx.read_raw(fi, logical), fi).df)
+    ref = ctx.extra.get("day_ref")
+    if ref is not None:
+        from stoppred.loaders.day_ref import quote_day, text
+        day = quote_day(ctx, df, ref)
+        if day not in (ctx.trade_date, ctx.target_date) and date_from_name(fi.name) is None:
+            raise DateGateError(f"[{logical}] {fi.name} は {text(day)}で、予想日 {ctx.target_date} の相場ではない（{ref.name} と比べた）",
+                                logical=logical, file=fi.name)
     role = role_of(ctx, df)
     if role == "result":
         td = pd.Timestamp(ctx.target_date)
