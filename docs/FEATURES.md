@@ -90,6 +90,7 @@
 
 | 機能 | 状態 | 入口 | 主なコード | 動作確認 |
 |---|---|---|---|---|
+| 予想・答え合わせを1度に1つだけにする・統合運転の日は予約を見送る | 実装済み（どちらも既定オン。札が無い PC では今までどおり） | 自動・`ticket` | core/runlock.py・core/runticket.py | 自動テスト（test_run_once）。Windows 実機は未確認 |
 | 自動読み込み（watch、level 1 分析 / 2 予想 / 3 erume） | 実装済み（level 2 が既定） | `watch`・ログオン時のタスク | watch.py | R-02・R-24（--once）・B-03（置いたファイル → 予想3パターン → 通知） |
 | 予想のトリガー（ファイル・ボタン・時刻） | 実装済み（時刻は既定オフ） | 設定 → トリガー | control.py・watch.py | 自動テストのみ |
 | 分析の中断・いらないデータの削除（SQLite の古い日も。`store_keep_days`、既定は消さない） | 実装済み | オプションボタン・`stop`・`cleanup` | control.py・cleanup.py・core/store.py | R-17（cleanup の一覧のみ）・U-05（SQLite の整理）・C-09（画面から削除・処理の中止） |

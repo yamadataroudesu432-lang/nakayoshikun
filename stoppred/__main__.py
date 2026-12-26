@@ -28,10 +28,11 @@
   python -m stoppred trio     start|stop|status（抽出ロイド君・仲良し君・erume を一緒に起動・一緒に止める。[trio]）
   python -m stoppred erume    --kind morning|result --date D [--mode register|draft|check] [--timing 07:00] [--test]（erume に配信予約を頼む）
   python -m stoppred erume-settings show|set [--morning-time 07:00] [--result-tags "a,b"] …（erume の配信の時刻・タイトル・配信先のタグ）
+  python -m stoppred ticket   （統合運転の札を見る。0 = 今までどおり動く、7 = 予約を見送る。毎日の BAT が使う）
   共通: --strategy stop_next_day（予想パターン）
 
 終了コード: 0 正常 / 1 必須ファイル欠落・破損 / 2 日付照合失敗 / 3 休場日 / 4 候補不足（出力はされる）/
-5 入力のレイアウト不一致
+5 入力のレイアウト不一致 / 6 ファクトチェックの食い違い / 7 同じ予想日・同じパターンがほかで動いている（何も書かない）
 """
 from __future__ import annotations
 
@@ -324,6 +325,9 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--no-low-priority", dest="low_priority", action="store_false",
                    help="優先度を下げない（既定は下げて、ほかのアプリや予想の邪魔をしない）")
     p.add_argument("--out", default=None, help="出力先の親フォルダ（既定は out/）")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+
+    p = sub.add_parser("ticket", help="統合運転の札（T_N_E/連携/運転の札.json）を見る。0 = 今までどおり動く、7 = 予約を見送る")
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
     p = sub.add_parser("codes", help="エラーコードの一覧（終了コード・E01〜E21・入力の診断・起動の BAT）。言葉かコードで絞り込める")
@@ -724,6 +728,18 @@ def pd_isna(v) -> bool:
         return False
 
 
+def cmd_ticket(args) -> int:
+    """終了コード: 0 今までどおり動く / 7 予約を見送る（統合運転の実行中・札が読めない）。"""
+    from stoppred.contracts import EXIT_BUSY
+    from stoppred.core.runticket import check
+    state, why = check(_root(args))
+    if state:
+        print(f"・予約を見送る: {why}")
+        return EXIT_BUSY
+    print("・運転の札は無い（今までどおり動く）")
+    return 0
+
+
 def cmd_codes(args) -> int:
     from stoppred import errorcodes as E
     c = E.lookup(args.query) if args.query else None
@@ -969,7 +985,7 @@ def cmd_export(args) -> int:
 COMMANDS = {"predict": cmd_predict, "readiness": cmd_readiness, "daycheck": cmd_daycheck, "judge": cmd_judge, "backtest": cmd_backtest,
             "calibrate": cmd_calibrate, "check-layout": cmd_check_layout, "collect": cmd_collect,
             "calendar": cmd_calendar, "setup": cmd_setup, "gui": cmd_gui, "doctor": cmd_doctor,
-            "extractor": cmd_extractor, "watch": cmd_watch, "store": cmd_store, "codes": cmd_codes, "diagnose": cmd_diagnose, "export": cmd_export,
+            "extractor": cmd_extractor, "watch": cmd_watch, "store": cmd_store, "codes": cmd_codes, "ticket": cmd_ticket, "diagnose": cmd_diagnose, "export": cmd_export,
             "calendar-html": cmd_calendar_html, "stop": cmd_stop,
             "cleanup": cmd_cleanup, "urls": cmd_urls, "factcheck": cmd_factcheck,
             "image": cmd_image, "fonts": cmd_fonts, "scout": cmd_scout, "ai": cmd_ai,

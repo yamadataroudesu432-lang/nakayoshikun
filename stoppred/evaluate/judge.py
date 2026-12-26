@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from stoppred.api import ROOT, RunResult, is_trial_out, now_iso, out_dir_for
+from stoppred.api import ROOT, RunResult, busy_result, is_trial_out, now_iso, out_dir_for
 from stoppred.contracts import EXIT_OK, MissingInputError, StopPredError
 from stoppred.core.calendar import Calendar, to_date
 from stoppred.core.gates import assert_forward
@@ -67,7 +67,28 @@ def add_custom_marks(root: Path, pred: pd.DataFrame, labels: pd.DataFrame) -> pd
     return labels
 
 
+def predicted_day(t: date, strategy: str, root: Path) -> date:
+    """t に答え合わせする予想の日。何日も持つパターンは t が決済日で、予想した日はその horizon_days−1 営業日前。"""
+    h = load_strategy(strategy, root).cfg.horizon_days
+    return Calendar.load(root / "config" / "holidays.csv").add_business_days(t, -(h - 1)) if h > 1 else t
+
+
 def run_judge(target_date: date | str, strategy: str = "stop_next_day",
+              raw_dir: str | Path | None = None, *, root: str | Path = ROOT,
+              out_root: str | Path | None = None, write: bool = True, **kw) -> RunResult:
+    """答え合わせをする（引数と戻りは _run_judge）。書くときは、同じ予想日・同じパターンを1度に1つだけ流す。"""
+    if not write:
+        return _run_judge(target_date, strategy, raw_dir, root=root, out_root=out_root, write=False, **kw)
+    from stoppred.core.runlock import hold
+    root, t = Path(root), to_date(target_date)
+    day = predicted_day(t, strategy, root)
+    with hold(root, day.isoformat(), strategy, out_root) as got:
+        if not got:
+            return busy_result("judge", strategy, day, root, out_root)
+        return _run_judge(t, strategy, raw_dir, root=root, out_root=out_root, **kw)
+
+
+def _run_judge(target_date: date | str, strategy: str = "stop_next_day",
               raw_dir: str | Path | None = None, *, root: str | Path = ROOT,
               out_root: str | Path | None = None, write: bool = True,
               now: datetime | None = None, history_dir: str | Path | None = None,
@@ -80,10 +101,8 @@ def run_judge(target_date: date | str, strategy: str = "stop_next_day",
     t = to_date(target_date)
     outputs = load_outputs(root)
     st = load_strategy(strategy, root)
-    cal = Calendar.load(root / "config" / "holidays.csv")
-    # 何日も持つパターンは t が決済日。予想した日（建てた日）は horizon_days−1 営業日前で、
     # 予想・答え合わせとも out/<予想した日>/<パターン>/ に置く。翌日パターンは t のまま。
-    pred_t = cal.add_business_days(t, -(st.cfg.horizon_days - 1)) if st.cfg.horizon_days > 1 else t
+    pred_t = predicted_day(t, strategy, root)
     out_dir = out_dir_for(pred_t, strategy, root, out_root)
     ctx = WriteContext(kind="judge", strategy=st.cfg, target_date=pred_t.isoformat(), out_dir=out_dir,
                        outputs=outputs, generated_at=now_iso(outputs["json"]["timezone"], now), root=root,

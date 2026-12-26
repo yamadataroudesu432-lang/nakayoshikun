@@ -16,7 +16,7 @@ from pathlib import Path
 from stoppred.core.datefmt import default_raw
 from typing import Any
 
-from stoppred.contracts import EXIT_FEW_CANDIDATES, EXIT_OK, StopPredError
+from stoppred.contracts import EXIT_BUSY, EXIT_FEW_CANDIDATES, EXIT_OK, StopPredError
 from stoppred.core.calendar import to_date
 from stoppred.strategies.base import drop_repeated_codes
 from stoppred.strategies.registry import load_strategy
@@ -51,7 +51,32 @@ class RunResult:
     context: WriteContext
 
 
+def busy_result(kind: str, strategy: str, day: date, root: Path, out_root: str | Path | None) -> RunResult:
+    """同じ予想日・同じパターンがほかで動いているとき（core/runlock.py）。先に動いている方の出力には触らない。"""
+    outputs = load_outputs(root)
+    ctx = WriteContext(kind=kind, strategy=load_strategy(strategy, root).cfg, target_date=day.isoformat(),
+                       out_dir=out_dir_for(day, strategy, root, out_root), outputs=outputs,
+                       generated_at=now_iso(outputs["json"]["timezone"]), root=root, exit_code=EXIT_BUSY,
+                       error={"message": f"{day} {strategy} の予想か答え合わせが、ほかで動いています。"
+                                         "終わるのを待ってください（何も書いていません）"})
+    return RunResult(EXIT_BUSY, None, ctx)
+
+
 def run_predict(target_date: date | str, strategy: str = "stop_next_day",
+                raw_dir: str | Path | None = None, *, root: str | Path = ROOT,
+                out_root: str | Path | None = None, write: bool = True, **kw: Any) -> RunResult:
+    """予想を作る（引数と戻りは _run_predict）。書くときは、同じ予想日・同じパターンを1度に1つだけ流す。"""
+    if not write:
+        return _run_predict(target_date, strategy, raw_dir, root=root, out_root=out_root, write=False, **kw)
+    from stoppred.core.runlock import hold
+    t = to_date(target_date)
+    with hold(root, t.isoformat(), strategy, out_root) as got:
+        if not got:
+            return busy_result("predict", strategy, t, Path(root), out_root)
+        return _run_predict(t, strategy, raw_dir, root=root, out_root=out_root, **kw)
+
+
+def _run_predict(target_date: date | str, strategy: str = "stop_next_day",
                 raw_dir: str | Path | None = None, *, root: str | Path = ROOT,
                 out_root: str | Path | None = None, n: int | None = None, strict: bool = False,
                 write: bool = True, now: datetime | None = None,
