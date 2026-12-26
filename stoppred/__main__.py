@@ -175,6 +175,21 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--dry-run", action="store_true", help="set: 何が変わるかだけ出す（保存しない）")
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
+    p = sub.add_parser("autopilot", help="統合自動運転: 抽出ロイド君 → 肥し → 仲良し君 → erume を順番に流す（config/autopilot.toml）")
+    p.add_argument("action", nargs="?", default="status",
+                   choices=["status", "run", "serve", "pause", "stop", "resume", "retry", "resolve"],
+                   help="status=様子／run=1回流す／serve=見張り続ける／pause=一時停止／stop=緊急停止／resume=再開／"
+                        "retry=止まった工程をやり直す／resolve=配信されたか不明のとき人が決める")
+    p.add_argument("--slot", choices=["morning", "close"], default=None, help="morning=寄り前／close=大引け後")
+    p.add_argument("--date", default=None, help="YYYY-MM-DD（既定は今日）")
+    p.add_argument("--dry-run", action="store_true", help="run・serve: 配信だけせずに全工程を流す")
+    p.add_argument("--step", default=None, choices=["check", "extract", "collect", "store_raw", "predict", "store_predict",
+                                                    "prepare", "deliver", "store_delivery"],
+                   help="retry: この工程から後ろを全部やり直す")
+    p.add_argument("--result", choices=["sent", "unsent"], default=None, help="resolve: sent=配信されていた／unsent=されていない")
+    p.add_argument("--json", action="store_true", help="status: JSON で出す")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+
     p = sub.add_parser("trio", help="抽出ロイド君・仲良し君・erume を一緒に起動する（動いているものは起動しない）・"
                                     "一緒に起動したものを止める・状態を出す（設定は control.toml の [trio]）")
     p.add_argument("action", nargs="?", choices=["start", "stop", "status"], default="status")
@@ -595,6 +610,11 @@ def cmd_erume_settings(args) -> int:
     return settings_cli(args, _root(args))
 
 
+def cmd_autopilot(args) -> int:
+    from stoppred.autopilot import cli
+    return cli(args, _root(args))
+
+
 def cmd_trio(args) -> int:
     from stoppred.trio import cli
     return cli(args, _root(args))
@@ -974,7 +994,7 @@ COMMANDS = {"predict": cmd_predict, "readiness": cmd_readiness, "daycheck": cmd_
             "cleanup": cmd_cleanup, "urls": cmd_urls, "factcheck": cmd_factcheck,
             "image": cmd_image, "fonts": cmd_fonts, "scout": cmd_scout, "ai": cmd_ai,
             "types": cmd_types, "links": cmd_links, "tne": cmd_tne,
-            "appmonitor": cmd_appmonitor, "trio": cmd_trio, "erume": cmd_erume,
+            "appmonitor": cmd_appmonitor, "trio": cmd_trio, "autopilot": cmd_autopilot, "erume": cmd_erume,
             "erume-settings": cmd_erume_settings}
 
 

@@ -123,6 +123,14 @@ URL は `url_env`（環境変数の名前）か git に入らない `config/outp
 - 相手に使うもの: 抽出ロイド君 `run/server.json`（読むだけ）・GET `/api/jobs`（起動の確認）・`.venv` の python で `tools/launcher.py stop --port N`（止める。取得中なら相手が止めない）。erume 127.0.0.1:`erume_port` への接続・GET `/api/status`。プロキシは通さない。
 - 環境変数 `NAKAYOSHI_TRIO=1`: これが付いて開いたメイン画面は一緒に起動を流さない（start_all.bat・一緒に起動から開いたとき）。
 
+## 統合自動運転（stoppred/autopilot.py、2026-12-26）
+
+- コマンド: `python -m stoppred autopilot`（TECHNICAL_REFERENCE）。常駐は `serve`、タスク スケジューラなどから1回ずつなら `run --slot morning|close`。
+- 工程: `check` → `extract` → `collect` → `store_raw` → `predict` → `store_predict` → `prepare` → `deliver` → `store_delivery`。
+- 相手に流すもの: 抽出ロイド君 `cli.py run --mode batch_stop_pre|batch_stop`、肥し `-m app.ops start --no-browser`・`-m app.cli import-source extractor_files|extractor|nakayoshikun|erume … --since`、erume `scripts/import_images.py`・`plan_delivery.py`（`node scripts/py.mjs` 経由）と `python -m stoppred erume`。
+- 相手から読むもの: 抽出ロイド君 `output/manifest/*.json`、erume の `output/manifest.json`・`registered.json`（配信登録したかは registered.json で決める）。
+- 記録 `out/autopilot/<日付>/<slot>.json`（`schema: nakayoshi-autopilot/1`）: `steps.<工程>.{state,attempts,why,at}`・`versions`・`seal`（予想と画像の sha256）・`spool`（肥しに入れ直す工程）。state は pending・running・done・waiting・retry・failed・held・confirm（配信したか不明）・off・spooled。
+
 ## erume に配信予約を頼む（stoppred/erume_deliver.py、2026-12-15）
 
 - コマンド: `python -m stoppred erume --kind morning|result --date <予想した日> [--mode register|draft|check] [--timing HH:MM|now|same] [--test]`（`same` は前回と同じ時刻、`--test` は erume のテスト用のタグに送る。2026-12-20）。メイン画面の「予想を出す」「結果を出す」の最後の工程が使う。

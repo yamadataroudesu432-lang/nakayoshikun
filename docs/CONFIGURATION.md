@@ -6,7 +6,7 @@
 
 - **数字はコードに書かず設定ファイルに置く**（設計書 15.2）。
 - `config/<名前>.local.toml` があれば `config/<名前>.toml` の上に重ねて読む（この PC だけの設定。画面で保存するとここに書く。git に入らない＝.gitignore）。
-- 対象の local: `collect`・`outputs`・`watch`・`export`・`gui`・`marks`・`control`・`ai`・`predict_types`・`store`。
+- 対象の local: `collect`・`outputs`・`watch`・`autopilot`・`export`・`gui`・`marks`・`control`・`ai`・`predict_types`・`store`。
 - 設定の書き方が壊れていないかは `health_check.bat`・`start_all.bat` が起動前に確かめる（必須の8本: sources・outputs・watch・control・gui・collect・setup・holidays.csv）。
 - 秘密（Webhook の URL など）は `*.toml` に書かず、環境変数か `outputs.local.toml` に書く（[SECURITY.md](SECURITY.md)）。
 
@@ -24,6 +24,7 @@
 | `config/outputs.toml` | 出力形式・ファイル名・列見出し・`min_confidence`・`[notify]` | — | writers/ |
 | `config/collect.toml` | 抽出ロイド君の場所・時間窓・自動抽出・日付フォルダ `[folders]` | 設定 → 抽出ロイド君 | collect.py・extractor.py |
 | `config/watch.toml` | 自動読み込み | — | watch.py |
+| `config/autopilot.toml` | 統合自動運転: 時間帯ごとの始め・締め切り `[slots.*]`、やり直しの回数と間隔 `[run]`、配信 `[deliver] mode`（off=しない・既定／draft=下書きまで／register=承認のうえ登録）、肥しの場所 `[koyashi]`、画面も起動するか `[apps]` | — | autopilot.py |
 | `config/control.toml` | トリガー・オプションボタン・銘柄数・画像・ファクトチェック・モニター・つながり・T_N_E `[tne]` | 設定の各タブ（`[tne]` は「保存先（T_N_E）」） | control.py・tne.py |
 | `config/gui.toml` | メイン画面 | 表示メニュー・倍率 | gui/ |
 | `config/export.toml` | 予想データのダウンロードの既定 | ダウンロードの窓 | export.py |
