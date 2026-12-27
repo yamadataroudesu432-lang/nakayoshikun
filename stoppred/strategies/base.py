@@ -92,3 +92,20 @@ class Strategy(ABC):
     @abstractmethod
     def reason(self, row: pd.Series) -> str:
         """定型の理由文（地合い・外部記事は書かない）。"""
+
+
+def drop_repeated_codes(pred: pd.DataFrame, warnings: list[str], *, renumber: bool = True) -> pd.DataFrame:
+    """同じ銘柄（コード）を1回だけにする（上昇・下落をまたいでも）。重複があると erume が画像を作らずに止まる。
+    残すのは、条件該当 → 到達率見積りの高い方 → r の高い方 → 先にある方。重複が無ければ何も変えない。"""
+    if pred is None or pred.empty or not pred["code"].astype(str).duplicated().any():
+        return pred
+    key = pd.DataFrame({"code": pred["code"].astype(str), "ref": pred["reference"].astype(bool),
+                        "hit": -pd.to_numeric(pred["hit_rate"], errors="coerce").fillna(-1.0),
+                        "r": -pd.to_numeric(pred["r"], errors="coerce").fillna(-9.0)}, index=pred.index)
+    keep = key.sort_values(["ref", "hit", "r"], kind="stable").drop_duplicates("code").index
+    codes = sorted(key.loc[key["code"].duplicated(), "code"].unique())
+    out = pred.loc[pred.index.isin(keep)].copy()
+    if renumber:
+        out["rank"] = out.groupby("direction")["rank"].rank(method="first").astype(int)
+    warnings.append(f"同じ銘柄が2回入っていたので1回にした: {'・'.join(codes)}")
+    return out.reset_index(drop=True)
