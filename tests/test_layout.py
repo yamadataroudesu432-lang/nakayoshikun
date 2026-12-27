@@ -1,6 +1,7 @@
 """工程2: レイアウト検証（設計書 14章）。崩れた見本で必ず止まること。"""
 from dataclasses import replace
 
+import pandas as pd
 import pytest
 
 from stoppred.contracts import EXIT_LAYOUT, LayoutError
@@ -73,6 +74,28 @@ def test_known_code_ratio_e05():
     raw, _ = read_csv_raw(L / "master_ok.csv")
     with pytest.raises(LayoutError):
         apply_layout(raw, spec("limit_master"), logical="m", file="f", known_codes={"1301"})
+
+
+def _short_list(codes):
+    head = pd.DataFrame([["銘柄コード", "トリガー抵触時刻"], ["Code of Stock", "Time"]])
+    return pd.concat([head, pd.DataFrame([[c, "9:00:00"] for c in codes])], ignore_index=True)
+
+
+def test_known_code_short_list_foreign_stock():
+    """数件しか無い一覧に JAX に無い外国株が載る日（2026-12-21 は 9 銘柄のうち 9399）は止めない（KI-45）。"""
+    s = spec("short_sale_jpx")
+    known = {str(c) for c in range(1301, 1309)}
+    res = apply_layout(_short_list(sorted(known) + ["9399"]), s, logical="short_sale_jpx", file="f", known_codes=known)
+    assert len(res.df) == 9 and "9399" in set(res.df["code"])
+    assert any("9399" in w for w in res.warnings)
+    # 知らない銘柄が多ければ、これまでどおりコード列の破損として止める
+    with pytest.raises(LayoutError, match="コード列の破損"):
+        apply_layout(_short_list(sorted(known) + ["9397", "9398", "9399"]), s, logical="short_sale_jpx", file="f",
+                     known_codes=known)
+    # 許す数を書いていない一覧は、1銘柄でも下限を割れば止まる
+    with pytest.raises(LayoutError, match="コード列の破損"):
+        apply_layout(_short_list(sorted(known) + ["9399"]), replace(s, unknown_codes_ok=0), logical="x", file="f",
+                     known_codes=known)
 
 
 def test_fingerprint_history(tmp_path):
