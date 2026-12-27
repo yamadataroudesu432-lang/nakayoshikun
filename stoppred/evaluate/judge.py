@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from stoppred import release_times as RT
 from stoppred.api import ROOT, RunResult, is_trial_out, now_iso, out_dir_for
 from stoppred.contracts import EXIT_OK, MissingInputError, StopPredError
 from stoppred.core.calendar import Calendar, to_date
@@ -117,6 +118,11 @@ def run_judge(target_date: date | str, strategy: str = "stop_next_day",
 
     labels = st.label(pred, lab)
     labels = add_custom_marks(root, pred, labels)
+    if strategy == RT.STRATEGY:
+        # ☆ が解除された時刻を備考（material）に足す。1分足を取りに行くのは本番の書き出しのときだけ
+        from stoppred.core.datefmt import default_raw
+        pred = RT.add_release_times(pred, labels, t, Path(raw_dir) if raw_dir else default_raw(root, t), root=root,
+                                    warnings=ctx.warnings, can_fetch=write and not ctx.trial, now=now)
     ctx.prediction, ctx.labels = pred, labels
     missing = int((labels["mark"] == "－").sum())
     if missing:
