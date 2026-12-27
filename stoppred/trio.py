@@ -279,7 +279,8 @@ def launch_peer(root: Path, app: str, dirs: dict[str, Path | None], cfg: dict[st
         want = ("start_all.bat か 起動.bat" if IS_WIN else ".venv と tools/launcher.py") if app == "extractor" \
             else ("起動セットアップ.bat" if IS_WIN else "scripts/bootstrap.mjs")
         say("✗", f"{title}: 起動の入口（{want}）が {d} に無い",
-            f"{title}を一度ふつうに起動してセットアップを済ませるか、「設定 → つながり」でフォルダを直す")
+            f"「設定 → つながり」の{title}に、{title}の本体のフォルダ（{want} がある所）を選ぶ。"
+            "T_N_E などデータの受け渡しのフォルダではない")
         return False
     cmd, how = got
     try:

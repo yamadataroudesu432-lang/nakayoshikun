@@ -42,6 +42,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from stoppred import __version__
+
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = ("watch", "gui")                     # 起動する順（止めるのは逆順）
 TITLES = {"watch": "自動読み込み", "gui": "メイン画面"}
@@ -373,7 +375,7 @@ def register_self(root: Path, tool: str = "gui") -> tuple[Registration | None, "
     me = os.getpid()
     write_record(root, tool, {"pid": me, "create_time": create_time(me), "tool": tool,
                               "started_at": datetime.now().isoformat(timespec="seconds"),
-                              "python": sys.executable, "by": "self"})
+                              "python": sys.executable, "by": "self", "version": __version__})
     return Registration(root, tool, lk, mine), None
 
 
@@ -429,6 +431,16 @@ def venv_python(root: Path, windowed: bool = False) -> Path:
 def missing_modules() -> list[str]:
     import importlib.util
     return [pkg for mod, pkg in REQUIRED_MODULES if importlib.util.find_spec(mod) is None]
+
+
+def check_version(root: Path, log: logging.Logger, c: Check) -> None:
+    """いまの版と、入れ替え忘れ（もっと新しい版が中か隣にある）。"""
+    from stoppred.version_info import newer_lines
+    say(log, "✓", f"仲良し君の版 {__version__}（{root}）")
+    new = newer_lines(root)
+    if new:
+        c.warns += 1
+        say(log, "⚠", *new)
 
 
 def check_env(root: Path, log: logging.Logger, c: Check, *, for_start: bool) -> None:
@@ -627,6 +639,11 @@ def start_tool(root: Path, tool: str, log: logging.Logger) -> bool:
     r = find_running(root, tool)
     if r:
         say(log, "✓", f"{name}はもう動いている（PID {r.pid or '不明'}・{r.how}）。二重には起動しない")
+        from stoppred.version_info import stale_running
+        old = stale_running(root, tool)
+        if old:
+            say(log, "⚠", f"動いている{name}は入れ替える前の版（{old}）。いまのフォルダは版 {__version__}",
+                "stop_all.bat をダブルクリックしてから start_all.bat")
         return True
     from stoppred import control as C
     C.clear_quit(root, tool)                             # 前の終了の頼みが残っていたら消す（すぐ閉じないように）
@@ -639,7 +656,7 @@ def start_tool(root: Path, tool: str, log: logging.Logger) -> bool:
         time.sleep(0.05)
     write_record(root, tool, {"pid": p.pid, "create_time": ct, "tool": tool,
                               "started_at": datetime.now().isoformat(timespec="seconds"),
-                              "python": str(venv_python(root, windowed=True))})
+                              "python": str(venv_python(root, windowed=True)), "version": __version__})
     t0 = time.monotonic()                                 # 起動して 4 秒、落ちないかを見る
     while time.monotonic() - t0 < 4:
         if p.poll() is not None:
@@ -769,13 +786,15 @@ def main(argv: list[str] | None = None) -> int:
             print("足りない: " + ", ".join(miss) if miss else "そろっている")
         return 1 if miss else 0
     log = get_logger(root)
-    env = f"Python {platform.python_version()} {sys.executable} / {platform.system()} {platform.release()}"
+    env = f"版 {__version__} / Python {platform.python_version()} {sys.executable} / {platform.system()} {platform.release()}"
     if a.action == "note":
         log.info("note " + " ".join(a.rest)[:300])
         return 0
     tools = [a.only] if a.only else list(TOOLS)
     log.info(f"==== {a.action} {' '.join(tools)} 開始 ({env})")
     c = Check()
+    if a.action in ("start", "status", "health"):
+        check_version(root, log, c)
     if a.action == "start":
         print(" [1/2] 起動の前の確認")
         check_env(root, log, c, for_start=True)

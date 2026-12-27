@@ -124,7 +124,11 @@ def extractor_out_dir(cfg: dict[str, Any], root: Path, given: str | Path | None 
         raise MissingInputError("抽出ロイド君の output フォルダが決まっていない"
                                 f"（--extractor-out・環境変数 {ENV_EXTRACTOR_OUT}・config/{LOCAL_CONFIG}・config/collect.toml の extractor_out）")
     p = Path(raw).expanduser()
-    return p if p.is_absolute() else (root / p).resolve()
+    p = p if p.is_absolute() else (root / p).resolve()
+    if not given and p.is_dir() and not (p / "manifest").is_dir():
+        from stoppred.extractor import normalize           # 設定に output/raw/<日付> などが入っていても output を読む
+        return normalize(p)
+    return p
 
 
 def _at(d: date, hhmm: str) -> datetime:
@@ -562,6 +566,10 @@ def _collect_once(target_date: date | str, *, purpose: str = "predict", root: st
     if purpose == "predict":
         inv = discover(raw, root / "config" / "sources.toml", require_ready=False, pins=res.pins)
         res.missing = inv.missing_required()
+        old_day = _old_short_sale(inv, d)
+        if old_day and "short_sale_jpx" not in res.missing:
+            res.missing.append("short_sale_jpx")            # あるのは別の日の分だけ＝無いのと同じ（取りに行く対象にする）
+            res.warnings.append(old_day)
         if lacking and fplan is not None and fplan.picks and not res.missing:
             # 取得記録は無いが、日付フォルダから必須がそろった
             res.warnings.append(f"{'・'.join(lacking)} の取得記録は無いが、日付フォルダから必須の入力がそろったので使う")
@@ -600,6 +608,24 @@ def _collect_once(target_date: date | str, *, purpose: str = "predict", root: st
     if koyashi:
         K.prune(root)
     return res
+
+
+def _old_short_sale(inv, trade: date) -> str:
+    """東証の空売り規制の冊に相場日のシート（MMDD）が1つも無ければ、その説明。予想は必ず日付照合で止まる（E10）ので、
+    「そろった」とせずに取り直しに回す。読めない冊があるときは判断しない（予想の側が知らせる）。"""
+    from stoppred.core.io_utils import list_sheets
+    files = inv.candidates.get("short_sale_jpx") or inv.get("short_sale_jpx")
+    want, seen = f"{trade:%m%d}", []
+    for f in files:
+        try:
+            names = list_sheets(f.path)
+        except Exception:  # noqa: BLE001
+            return ""
+        if want in names:
+            return ""
+        seen += names
+    return (f"東証の空売り規制が別の日の分しか無い（相場日は {want}、あるのは {'・'.join(map(str, seen))}）。"
+            "足りないものとして数える") if files else ""
 
 
 def _write_record(path: Path, body: dict[str, Any]) -> None:

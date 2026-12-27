@@ -167,6 +167,12 @@ def resolve_peers(root: str | Path, cfg: dict[str, Any] | None = None) -> dict[s
                 ex.use = True                      # collect は T_N_E の取得記録をいつも読む
     out["extractor"] = ex
 
+    if ex.app_dir and Path(ex.app_dir).is_dir() and not (Path(ex.app_dir) / "cli.py").is_file():
+        from stoppred.extractor import find_app
+        app = find_app(root, ex.app_dir)
+        if app is not None:                        # 設定が T_N_E や output の中を指している
+            ex.app_dir, ex.how = str(app), f"自動で見つけた。{ex.how}の {ex.app_dir} は本体ではない"
+
     # erume: [links] erume_dir → [notify] の送り先 erume の cwd → image_dirs の中の erume フォルダ → 隣の erume フォルダ
     er = Peer("erume", "out")
     if cfg["erume_dir"]:
@@ -207,6 +213,13 @@ def resolve_peers(root: str | Path, cfg: dict[str, Any] | None = None) -> dict[s
         found = find_erume(parents)
         if found:
             er.app_dir, er.how = found, "隣のフォルダから自動で見つけた"
+    if er.app_dir and Path(er.app_dir).is_dir() and not _is_erume(Path(er.app_dir)):
+        wrong = Path(er.app_dir)                   # 設定が T_N_E/仲良し君out など、erume の本体ではない所を指している
+        ups = list(wrong.parents)[:3]
+        found = next((str(p) for p in ups if _is_erume(p)), "") or find_erume(list(dict.fromkeys(
+            [root.parent, *ups[:2], *([Path(ex.app_dir).parent] if ex.app_dir else [])])))
+        if found:
+            er.app_dir, er.how = found, f"自動で見つけた。{er.how}の {wrong} は本体ではない"
     if base is not None:
         er.via = str(base / "仲良し君out")
     er.use = bool(er.app_dir) or bool(er.via)
