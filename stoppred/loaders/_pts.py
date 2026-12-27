@@ -39,6 +39,12 @@ def load_pts(ctx, logical: str) -> pd.DataFrame:
                             logical=logical, file=fi.name)
     res = ctx.apply(logical, ctx.read_raw(fi, logical), fi)
     df = res.df.copy()
+    if d is None:
+        from stoppred.loaders.day_ref import undated_pts_day
+        other = undated_pts_day(ctx, logical, fi, df)
+        if other:
+            raise DateGateError(f"[{logical}] {fi.name}（名前に日付なし）は {other[0]} のもので、相場日 {ctx.trade_date} と違う"
+                                f"（{other[1]}。E10）", logical=logical, file=fi.name)
     if "prev_close" not in df and "change" in df:
         df["prev_close"] = df["close"] - df["change"]
     elif "prev_close" in df and "change" in df:
