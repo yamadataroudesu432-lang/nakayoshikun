@@ -78,6 +78,7 @@
 | `[links]` | enabled=true・interval_sec=30・erume_dir=""・extractor_dir=""（入れたフォルダがアプリ本体でなければ、近くの本体を自動で使う。設定ファイルは書き換えない。2026-12-28。erume_dir が空なら、仲良し君・抽出ロイド君・T_N_E の隣から scripts/deliver.mjs か scripts/import_images.py のあるフォルダを erume として自動で探す。T_N_E があれば erume が見つからなくても out＝T_N_E/仲良し君out で「使う」になる。2026-12-13） |
 | `[trio]` | 3アプリを一緒に起動（2026-12-15 追加。stoppred/trio.py・「設定 → 一緒に起動」）: enabled=true・extractor=true・nakayoshi=true（抽出ロイド君・erume が起動したらメイン画面も開く）・erume=true・follow=true（自動読み込みが動いている間、抽出ロイド君・erume の起動を見て残りを起動）・check_sec=10（5〜300）・open_browser=true・wait_sec=120（30〜900）・stop_together=true（stop_all.bat で一緒に起動したものも止める）・erume_port=5152。フォルダは `[links]` と同じ決め方 |
 | `[tne]` | enabled=true（T_N_E のフォルダがあるときだけ使う。false なら読みも書きもしない）・root=""（空＝デスクトップの T_N_E。環境変数 STOPPRED_TNE_ROOT が次の候補）・read_raw=true・read_in=true・save_types=true・save_images=true |
+| `[link]` | ticket=true（統合運転の札 T_N_E/連携/運転の札.json がある間は予約を見送る。false なら札を見ない）・lock=true（同じ予想日と同じパターンを1度に1つだけにする） |
 
 ### config/outputs.toml
 
