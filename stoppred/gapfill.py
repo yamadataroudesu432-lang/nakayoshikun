@@ -27,7 +27,8 @@ from pathlib import Path
 from typing import Any, Callable
 
 HELPER = Path(__file__).resolve().parent / "tools" / "extract_only.py"
-EXIT_NO_HELPER = 3        # extract_only.py: 抽出ロイド君の中を読めない（版が違う）→ 一括を丸ごと流す
+EXIT_NO_HELPER = 9        # extract_only.py: 抽出ロイド君の中を読めない（版が違う）→ 一括を丸ごと流す
+EXIT_BUSY = 3             # 抽出ロイド君がほかの取得をしているので始めなかった（抽出ロイド君の fetchlock.BUSY_EXIT）→ 何も流し直さない
 RECORD = ".gapfill.json"    # data/raw/<予想日>/ に残す記録（頭が「.」なので入力としては読まない）
 
 
@@ -178,6 +179,8 @@ def run_parts(out_dir: Path, parts: list[Part], *, cfg: dict[str, Any], root: Pa
         except OSError as e:
             r.message = str(e)
         r.seconds = time.monotonic() - t0
+        if r.exit_code == EXIT_BUSY:
+            r.message = "（抽出ロイド君がほかの取得をしていて始めなかった。終わってからもう一度集める）"
         if r.exit_code == EXIT_NO_HELPER:
             r.message = "（抽出ロイド君の版が違い、選んだ取得だけは流せない。一括を丸ごと流す）"
             done.append(r)
@@ -210,5 +213,5 @@ def record(raw_dir: Path, purpose: str, parts: list[Part], runs: list, waited: s
         return None
 
 
-__all__ = ["EXIT_NO_HELPER", "HELPER", "Part", "active_job", "is_enabled", "plan", "record", "run_parts",
+__all__ = ["EXIT_BUSY", "EXIT_NO_HELPER", "HELPER", "Part", "active_job", "is_enabled", "plan", "record", "run_parts",
            "settings", "wait_idle"]
