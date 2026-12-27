@@ -123,7 +123,10 @@ def tne_root(cfg: dict[str, Any] | None) -> Path:
     """T_N_E のルート。設定が空なら（STOPPRED_TNE_ROOT →）デスクトップ/T_N_E。"""
     v = str((cfg or {}).get("root") or "").strip().strip('"')
     if v:
-        return Path(os.path.expandvars(os.path.expanduser(v))).resolve()
+        r = Path(os.path.expandvars(os.path.expanduser(v))).resolve()
+        if r.name in {f"{t}{io}" for t in TOOLS for io in ("in", "out")} and r.parent.name == ROOT_NAME:
+            return r.parent                        # 中の 抽出ロイド君out などを選んでいる
+        return r
     env = os.environ.get("STOPPRED_TNE_ROOT", "")
     if env:
         return Path(os.path.expanduser(env))

@@ -301,6 +301,13 @@ def setup_extractor(root: Path, cfg: dict, rep: Report, dry_run: bool, given: st
                 rep.info(f"環境変数 {ENV_EXTRACTOR_OUT} の場所を使っています")
             if n == 0:
                 rep.warn("取得記録（output/manifest/*.json）がまだ無い。抽出ロイド君を一度動かすとできます")
+            from stoppred.extractor import extractor_app_dir
+            app = extractor_app_dir(cur, load_collect_config(root), root)
+            if (app / "cli.py").is_file():
+                rep.ok(f"抽出ロイド君の本体: {app}")
+            else:
+                rep.warn(f"抽出ロイド君の本体（cli.py がある所）が見つからない: {app}。データは読めるが、抽出と一緒に起動ができない。"
+                         "「設定 → つながり」で本体のフォルダを選ぶ")
             return cur
         cands = find_extractor(root, cfg)
         if not cands:

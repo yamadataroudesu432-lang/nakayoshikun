@@ -6,7 +6,9 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import re
+import time
 import unicodedata
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -34,6 +36,18 @@ def md5_of(path: str | Path, chunk: int = 1 << 20) -> str:
                 break
             h.update(b)
     return h.hexdigest()
+
+
+def replace_retry(tmp: str | Path, dst: str | Path, *, tries: int = 10, wait: float = 0.2) -> None:
+    """os.replace。Windows でウイルス対策・画面・ほかの予想がちょうど開いている瞬間（WinError 5・32）は、少し待ってやり直す。"""
+    for i in range(tries):
+        try:
+            os.replace(tmp, dst)
+            return
+        except PermissionError:
+            if i == tries - 1:
+                raise
+            time.sleep(wait)
 
 
 def write_csv(df: pd.DataFrame, path: str | Path, **kw) -> Path:

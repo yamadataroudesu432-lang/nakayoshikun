@@ -31,6 +31,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
+from stoppred import __version__
 from stoppred import control as C
 from stoppred.core.datefmt import JST, pick_dir, scan_date_dirs
 from stoppred.core.ready import COLLECT_FILE, input_files, ready_state
@@ -536,7 +537,7 @@ class Watcher:
     def run(self, *, once: bool = False) -> int:
         lv = int(self.cfg["level"])
         t = self.control["trigger"]
-        self.log(f"自動読み込みを始めた（{LEVEL_TEXT[lv]}・{self.root / 'data' / 'raw'} を "
+        self.log(f"自動読み込みを始めた（版 {__version__}・{LEVEL_TEXT[lv]}・{self.root / 'data' / 'raw'} を "
                  f"{self.cfg['interval_sec']} 秒ごとに見る・ファイルが入った時 {'入' if t.get('on_file') else '切'}"
                  f"・時間設定 {('入（' + '・'.join(t.get('times') or []) + '）') if t.get('on_time') else '切'}）")
         self.monitor.event("watch_start", level=lv)

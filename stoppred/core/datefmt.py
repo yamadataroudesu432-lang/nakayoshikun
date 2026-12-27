@@ -34,9 +34,13 @@ def today_jst() -> date:
     return datetime.now(JST).date()
 
 
+# 抽出ロイド君が同じ名前の版違いに付ける「__時分秒_ハッシュ」。日付ではない（__200201_7b0d1e12 を 1/7 と読んでいた）
+_VERSION_TAIL = re.compile(r"__\d{6}_[0-9a-f]{8}(?![0-9A-Za-z])")
+
+
 def normalize(text: str) -> str:
     """全角→半角（NFKC）と、和暦（令和）を西暦に。"""
-    s = unicodedata.normalize("NFKC", text)
+    s = _VERSION_TAIL.sub("", unicodedata.normalize("NFKC", text))
     s = s.replace("ー", "-").replace("−", "-").replace("‐", "-").replace("―", "-")
 
     def era(m: re.Match) -> str:

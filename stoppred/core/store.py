@@ -276,7 +276,7 @@ def import_all(root: str | Path, *, start: date | None = None, end: date | None 
             else:
                 note = "・休場日なので表は無し"
         except Exception as e:  # noqa: BLE001
-            note = f"・表は読めなかった（{type(e).__name__}: {str(e)[:120]}）"
+            note = f"・⚠ 表は読めなかった（{type(e).__name__}: {str(e)[:120]}）"
         log(f"{d} {raw.name}: ファイル {len(files)} 本（新しく {k} 本）{note}")
         n += 1
     return n
