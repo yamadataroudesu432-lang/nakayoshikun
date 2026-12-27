@@ -130,6 +130,12 @@ class SettingsWindow:
                             "抽出ロイド君が取得中なら終わるのを待ってから集め直し、同じものを2回取りません。"
                             "上のチェックが外れているときは取りに行かず、何が足りないか・何を取ればよいかだけを記録します。",
                   foreground="#6B6B6B", wraplength=780).pack(anchor="w", padx=(22, 0))
+        # ☆ の解除時刻（stoppred/release_times.py・collect.toml の [release_times]）
+        self.release_var = tk.BooleanVar(value=True)
+        self.release_chk = ttk.Checkbutton(
+            sub, text="答え合わせで☆（一時ストップ）の銘柄だけ1分足を取らせ、解除時刻を備考に入れる",
+            variable=self.release_var)
+        self.release_chk.pack(anchor="w", pady=(6, 0))
         self.folders_var = tk.BooleanVar(value=True)
         self.daycheck_var = tk.BooleanVar(value=True)
         self.folders_chk = ttk.Checkbutton(
@@ -1298,6 +1304,7 @@ class SettingsWindow:
         self.use_var.set(st.use_extractor)
         self.auto_var.set(st.auto_extract)
         self.gap_var.set(st.gapfill)
+        self.release_var.set(st.release_times)
         self.koyashi_cb.set(K.MODE_TEXT[st.koyashi])
         try:
             from stoppred.collect import load_collect_config
@@ -1316,7 +1323,7 @@ class SettingsWindow:
         self._sync()
 
     def _sync(self) -> None:
-        for w in (self.auto_chk, self.gap_chk, self.folders_chk):  # gap_chk は auto_chk と一緒に使う
+        for w in (self.auto_chk, self.gap_chk, self.release_chk, self.folders_chk):  # gap_chk は auto_chk と一緒に使う
             w.state(["!disabled"] if self.use_var.get() else ["disabled"])
 
     def _save_extractor(self) -> bool:
@@ -1327,7 +1334,7 @@ class SettingsWindow:
                                        parent=self.win):
                 return False
         p = X.save_settings(self.root_dir, use_extractor=self.use_var.get(), auto_extract=self.auto_var.get(),
-                            gapfill=self.gap_var.get(),
+                            gapfill=self.gap_var.get(), release_times=self.release_var.get(),
                             koyashi=K.MODES[max(0, self.koyashi_cb.current())],
                             extractor_out=out if out is not None else None,
                             folders={"enabled": bool(self.folders_var.get()), "daycheck": bool(self.daycheck_var.get())})
