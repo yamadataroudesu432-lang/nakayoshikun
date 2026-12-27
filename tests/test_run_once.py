@@ -89,7 +89,7 @@ def test_daily_scripts_are_held_only_by_a_valid_ticket(tmp_path, tne, script):
     now = datetime.now(JST)
     p = ticket(tne, day=now.date().isoformat(), until=(now + timedelta(minutes=5)).isoformat())
     if (now + timedelta(minutes=5)).date() == now.date():
-        assert calls() == ["ticket"]                                          # 予約は 0 回
+        assert calls() == ["ticket"] + ["backup"] * (work == "judge")                                          # 予約は 0 回
         assert "見送る" in (r / "out" / "daily.log").read_text(encoding="utf-8")
     assert calls(now.date().isoformat()).count(work) == 3                      # 日付を渡して手で流したら通す
     p.unlink()

@@ -9,8 +9,9 @@
 （opts["batch_include"]。抽出ロイド君の画面の項目選択と同じ）を渡すだけ。取得記録（output/manifest）も
 ふだんどおり一括のモード名で残るので、仲良し君の collect はいつもどおり読める。
 
-終了コード: 0 取れた / 1 取得が失敗・止まった / 2 引数がおかしい / 3 抽出ロイド君の中を読めない（版が違う。
-仲良し君は一括を丸ごと流し直す）
+終了コード: 0 取れた / 1 取得が失敗・止まった / 2 引数がおかしい /
+3 抽出ロイド君がほかの取得をしているので始めなかった（抽出ロイド君の cli.py の fetchlock.BUSY_EXIT をそのまま返す。
+仲良し君は何も流し直さない） / 9 抽出ロイド君の中を読めない（版が違う。仲良し君は一括を丸ごと流し直す）
 """
 from __future__ import annotations
 
@@ -34,7 +35,7 @@ def main(argv: list[str]) -> int:
         run_and_print = cli._run_and_print           # noqa: SLF001
     except Exception as e:  # noqa: BLE001
         print(f"抽出ロイド君の中を読めない（{type(e).__name__}: {e}）。一括を丸ごと流してください")
-        return 3
+        return 9
     meta = MODES.get(mode)
     if not meta or meta.get("engine") != "batch":
         print(f"一括のモードではない: {mode}")
