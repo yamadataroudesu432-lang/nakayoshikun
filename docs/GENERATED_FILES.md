@@ -43,6 +43,11 @@
 |---|---|---|---|---|
 | `predict.json` | 予想のたび（`python -m stoppred predict`・メイン画面「予想を出す」・watch・毎朝の BAT）。writers/json.py | 予想（方向ごとの銘柄・確度・理由）、data_quality（予想信頼度 confidence・代用の記録 items）、警告。schemas/predict.schema.json の検証に通ってから書く | `[files] predict_json` で名前を変えられる | 実 |
 | `predict.xlsx` | 予想のたび。writers/xlsx.py | 人が見る表（シート名と順は strategies/<パターン>.toml の output_sheets、列名は outputs.toml `[columns]`） | `[predict] formats` から外せば書かない | 実 |
+| `evidence.json` | 予想のたび（status より前）。core/versions.py | 予想の証拠（schema nakayoshi-evidence/1）: 版の番号・作った日時・timing（事前／事後）・deliverable_time（8:30 まで）・rule_version・入力ごとの名前／大きさ／SHA-256・predict.json の SHA-256 | — | 合成 |
+| `universe.csv` | 予想のたび | その予想の対象銘柄とストップ値段（code・stop_high・stop_low）。見逃し率の計算に使う | — | 合成 |
+| `versions/<番号3桁>_<作成時刻 YYYYMMDD-HHMMSS>/` | 同じ日・同じパターンで予想し直すとき、書く前 | 前の予想一式の写し（predict.json・xlsx・画像・evidence.json・`_DONE` など）。**消さない** | — | 合成 |
+| `logs/run/<予想日>_<パターン>.lock` | 予想・答え合わせのたび。core/runlock.py | 空（1度に1つの鍵。残っていても次の実行は止まらない） | control.toml `[link] lock` | 合成 |
+| `backups/<YYYYMMDD-HHMMSS>/`（manifest.json・config/・data/） | 1日1回（毎日の答え合わせの最後）・`backup`。backup.py | 設定・記録・データベースの控えと、件数・SHA-256 の一覧。書いている間は `.part` | control.toml `[backup]` | 合成 |
 | `judge.json` | 答え合わせのたび（`judge`・「結果を出す」・夜の BAT） | 予想した銘柄ごとの結果（記号 mark・オリジナル記号 custom_mark・騰落率・100株損益・4本値） | `[files] judge_json` | 実 |
 | `judge.xlsx` | 答え合わせのたび | 答え合わせの表 | `[judge] formats` | 実 |
 | `run.log` | 予想・答え合わせのたびに**追記**（同じファイルに両方）。writers/log.py | 使った入力ファイル・ゲート（日付照合など）・警告・配信の結果 | — | 実 |
@@ -102,6 +107,7 @@
 | `data/raw/<予想日>/<名前>__<zip名>.<拡張子>` | zip を展開したとき、同じ名前で中身が違うファイルがあったとき | 展開したファイル（どちらも消さない） | — | コ |
 | `data/raw/<予想日>/collect.json`・`collect_judge.json` | collect（judge は `--for judge`） | 何をどこから写したか、limit_master の固定 pins、集め終わったか（collect.json の先頭の `state`）、読んだ所（`source`。ファイル／肥し） | — | 実 |
 | `data/raw/<予想日>/.gapfill.json` | collect（足りない入力があったとき。[gapfill] が入のとき） | 足りない入力・取りに行かせた一括と取得・終了コード・秒数、取りに行かなかったときはその理由（note）。毎回上書き | [gapfill] enabled | 実 |
+| `data/raw/<予想日>/.minute.json` | judge（☆があり、1分足を取れたとき） | ☆の銘柄のその日の1分足（時刻・高値・安値・終値）。もう一度答え合わせをしても取り直さない。消せば取り直す | [release_times] enabled | 試 |
 | `data/koyashi_cache/<予想日>/` | collect（`[koyashi] mode` が auto か koyashi のとき） | 肥しから受け取ったファイルの置き場所（抽出ロイド君の output と同じ並び）。使うものは data/raw に写すので、消しても困らない。新しい3日分だけ残して自動で消す。Git に入れない | `[koyashi] mode` | 実 |
 | `data/raw/.zips.json`・`data/raw/<予想日>/.zips.json` | zip を展開したとき | 展開済みの zip（同じ zip を二度展開しない） | — | 実 |
 | `data/raw/<予想日>/.autosub.json` | 中身から代用を探したとき | 見たファイルの結果（同じファイルを二度読まない） | `[substitute] auto_files` | 実 |

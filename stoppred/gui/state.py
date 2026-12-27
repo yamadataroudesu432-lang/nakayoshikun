@@ -35,6 +35,7 @@ EXIT_TEXT = {
     3: "休場日",
     4: "条件該当が10未満（参考で補った20銘柄は出ている）",
     5: "入力のレイアウト不一致",
+    7: "同じ予想日・同じパターンがほかで動いている",
 }
 EXIT_TODO = {
     1: "run.log の ✗ 行のファイルを取り直す（前営業日の夜間PTSがまだ出ていない日など）",
@@ -544,7 +545,7 @@ def find_images(root: Path, d: date, extra_dirs: list[str] | None = None, limit:
     found: list[Path] = []
     od = root / "out" / d.isoformat()
     if od.is_dir():
-        found += sorted(od.rglob("*.png"))
+        found += sorted(p for p in od.rglob("*.png") if "versions" not in p.relative_to(od).parts)   # 前の版は出さない
     keys = (d.strftime("%Y%m%d"), d.isoformat())
     for s in extra_dirs or []:
         p = Path(s).expanduser()
@@ -1069,6 +1070,16 @@ def quality_text(predict: dict[str, Any]) -> str:
     if subs:
         text += "・代用 " + "・".join(subs)
     return text
+
+
+def data_notes_text(predict: dict[str, Any], top: int = 3) -> str:
+    """予想に使ったデータの古い・無いもの（core/freshness.py）の名前を1行に。カードが縦に伸びないように中身は書かない。"""
+    from stoppred.core.freshness import notes_of
+    names = [re.split(r"（\d\d/\d\d の分）が|が古い（", t)[0] for t in notes_of((predict or {}).get("warnings"))]
+    if not names:
+        return ""
+    more = " ほか" if len(names) > top else ""
+    return f"⚠ 古い・無いデータ {len(names)} 件: {'・'.join(names[:top])}{more}（詳しくは predict.xlsx の「説明」）"
 
 
 def level_view(r: Any, predict: dict[str, Any] | None, pred_mtime: float | None, raw_latest: float) -> dict[str, Any]:

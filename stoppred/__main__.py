@@ -7,7 +7,7 @@
   python -m stoppred calibrate [--from D1] [--to D2]
   python -m stoppred check-layout --raw DIR [--date YYYY-MM-DD]
   python -m stoppred collect  --date 2026-12-08 [--for predict|judge] [--extractor-out DIR] [--wait-min N] [--auto-extract]
-  python -m stoppred extractor show|find [--deep]|inspect|on|off|auto-on|auto-off|gap-on|gap-off|koyashi-auto|koyashi-only|koyashi-off|koyashi-check|set --path DIR
+  python -m stoppred extractor show|find [--deep]|inspect|on|off|auto-on|auto-off|gap-on|gap-off|release-on|release-off|koyashi-auto|koyashi-only|koyashi-off|koyashi-check|set --path DIR
   python -m stoppred diagnose --raw DIR | --file PATH [--logical NAME] [--date YYYY-MM-DD]（悪いファイルの修復プロンプト）
   python -m stoppred calendar [--years 2026 2027] [--refresh] [--check] [--source auto|cao|rules]
   python -m stoppred setup    [--extractor-out DIR] [--no-schedule] [--test]（初回の準備を全部やる）
@@ -28,10 +28,13 @@
   python -m stoppred trio     start|stop|status（抽出ロイド君・仲良し君・erume を一緒に起動・一緒に止める。[trio]）
   python -m stoppred erume    --kind morning|result --date D [--mode register|draft|check] [--timing 07:00] [--test]（erume に配信予約を頼む）
   python -m stoppred erume-settings show|set [--morning-time 07:00] [--result-tags "a,b"] …（erume の配信の時刻・タイトル・配信先のタグ）
+  python -m stoppred ticket   （統合運転の札を見る。0 = 今までどおり動く、7 = 予約を見送る。毎日の BAT が使う）
+  python -m stoppred handoff  （肥しの受け渡しファイルが使えるかを見る。何も書かない）
+  python -m stoppred backup   [--daily | --list | --verify | --restore-to DIR] [--name NAME]（記録と設定の控え。1日1回・10世代）
   共通: --strategy stop_next_day（予想パターン）
 
 終了コード: 0 正常 / 1 必須ファイル欠落・破損 / 2 日付照合失敗 / 3 休場日 / 4 候補不足（出力はされる）/
-5 入力のレイアウト不一致
+5 入力のレイアウト不一致 / 6 ファクトチェックの食い違い / 7 同じ予想日・同じパターンがほかで動いている（何も書かない）
 """
 from __future__ import annotations
 
@@ -127,10 +130,12 @@ def parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("extractor", help="抽出ロイド君を PC の中から探す・出力を調べる・使うかどうかを設定する")
     p.add_argument("action", choices=["show", "find", "inspect", "on", "off", "auto-on", "auto-off", "gap-on", "gap-off",
+                                       "release-on", "release-off",
                                        "koyashi-auto", "koyashi-only", "koyashi-off", "koyashi-check", "set", "run"],
                    help="show=いまの設定／find=探す／inspect=出力を調べる／on・off=データを使う・使わない／"
                         "auto-on・auto-off=足りない分を自動で抽出させる・させない／"
                         "gap-on・gap-off=足りないデータだけを取らせる・させない／"
+                        "release-on・release-off=☆の銘柄だけ1分足を取らせ、解除時刻を備考に入れる・入れない／"
                         "koyashi-auto・koyashi-only・koyashi-off=肥しの窓口から受け取る・肥しだけ・受け取らない／"
                         "koyashi-check=肥しの窓口につながるか調べる／set=output の場所を保存（--path）／"
                         "run=抽出ロイド君で抽出する（--mode。終わったら集める）")
@@ -348,6 +353,21 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--no-low-priority", dest="low_priority", action="store_false",
                    help="優先度を下げない（既定は下げて、ほかのアプリや予想の邪魔をしない）")
     p.add_argument("--out", default=None, help="出力先の親フォルダ（既定は out/）")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+
+    p = sub.add_parser("ticket", help="統合運転の札（T_N_E/連携/運転の札.json）を見る。0 = 今までどおり動く、7 = 予約を見送る")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+
+    p = sub.add_parser("handoff", help="貯めて溜めて肥しの受け渡しファイル（過去の日足）が使えるかを見る。何も書かない")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+
+    p = sub.add_parser("backup", help="記録と設定の控え（config/*.local.toml・data/history・data/store）。何も付けなければ今すぐ取る")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--daily", action="store_true", help="今日の控えがまだ無いときだけ取る（毎日の BAT が使う）")
+    g.add_argument("--list", action="store_true", help="控えの一覧")
+    g.add_argument("--verify", action="store_true", help="一時フォルダへ戻して、件数と中身が合うかを確かめる")
+    g.add_argument("--restore-to", default=None, metavar="DIR", help="空のフォルダへ戻す（今のデータには触らない）")
+    p.add_argument("--name", default=None, help="控えの名前（既定はいちばん新しいもの）")
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
     p = sub.add_parser("codes", help="エラーコードの一覧（終了コード・E01〜E21・入力の診断・起動の BAT）。言葉かコードで絞り込める")
@@ -753,6 +773,67 @@ def pd_isna(v) -> bool:
         return False
 
 
+def cmd_ticket(args) -> int:
+    """終了コード: 0 今までどおり動く / 7 予約を見送る（統合運転の実行中・札が読めない）。"""
+    from stoppred.contracts import EXIT_BUSY
+    from stoppred.core.runticket import check
+    state, why = check(_root(args))
+    if state:
+        print(f"・予約を見送る: {why}")
+        return EXIT_BUSY
+    print("・運転の札は無い（今までどおり動く）")
+    return 0
+
+
+def cmd_handoff(args) -> int:
+    """終了コード: 0 使える / 1 使えない（無い・壊れた・知らない形式）。"""
+    from stoppred.control import load_control
+    from stoppred.handoff import HandoffError, find, read_info
+    from stoppred.tne import _flag
+    root = _root(args)
+    ctl = load_control(root)
+    on = _flag((ctl.get("link") or {}).get("handoff", False))
+    print(f"・足りない過去の日足を肥しから補う: {'オン' if on else 'オフ（config/control.local.toml の [link] handoff = true でオン）'}")
+    p = find(root, ctl)
+    if p is None:
+        print("✗ 受け渡しファイルが無い", file=sys.stderr)
+        return 1
+    try:
+        i = read_info(p)
+    except HandoffError as e:
+        print(f"✗ {p}: {e}", file=sys.stderr)
+        return 1
+    print(f"✓ {p}: 形式 {i.version}・日足は {i.last_date or '？'} まで・書き出し {i.exported_at or '？'}")
+    return 0
+
+
+def cmd_backup(args) -> int:
+    """終了コード: 0 取れた・合っていた（取らなくてよいときも） / 1 失敗。"""
+    from stoppred import backup as B
+    root = _root(args)
+    try:
+        gens = B.generations(B.folder(root))
+        if args.list:
+            for p in gens:
+                m = B.read_manifest(p) or {"files": []}
+                print(f"  {p.name}  {len(m['files'])} 本  {sum(e['size'] for e in m['files']) / 1e6:,.1f} MB")
+            print(f"控え {len(gens)} 世代: {B.folder(root)}")
+            return 0
+        if args.verify or args.restore_to:
+            src = next((p for p in reversed(gens) if args.name in (None, p.name)), None)
+            if src is None:
+                raise B.BackupError("控えが無い" if not gens else f"その名前の控えは無い: {args.name}")
+            lines = B.restore_to(src, Path(args.restore_to)) if args.restore_to else B.verify(src)
+        else:
+            lines = B.run_backup(root, daily=args.daily).lines
+    except B.BackupError as e:
+        print(f"✗ {e}", file=sys.stderr)
+        return 1
+    for line in lines:
+        print(line)
+    return 0
+
+
 def cmd_codes(args) -> int:
     from stoppred import errorcodes as E
     c = E.lookup(args.query) if args.query else None
@@ -998,7 +1079,7 @@ def cmd_export(args) -> int:
 COMMANDS = {"predict": cmd_predict, "readiness": cmd_readiness, "daycheck": cmd_daycheck, "judge": cmd_judge, "backtest": cmd_backtest,
             "calibrate": cmd_calibrate, "check-layout": cmd_check_layout, "collect": cmd_collect,
             "calendar": cmd_calendar, "setup": cmd_setup, "gui": cmd_gui, "doctor": cmd_doctor,
-            "extractor": cmd_extractor, "watch": cmd_watch, "store": cmd_store, "codes": cmd_codes, "diagnose": cmd_diagnose, "export": cmd_export,
+            "extractor": cmd_extractor, "watch": cmd_watch, "store": cmd_store, "codes": cmd_codes, "ticket": cmd_ticket, "handoff": cmd_handoff, "backup": cmd_backup, "diagnose": cmd_diagnose, "export": cmd_export,
             "calendar-html": cmd_calendar_html, "stop": cmd_stop,
             "cleanup": cmd_cleanup, "urls": cmd_urls, "factcheck": cmd_factcheck,
             "image": cmd_image, "fonts": cmd_fonts, "scout": cmd_scout, "ai": cmd_ai,

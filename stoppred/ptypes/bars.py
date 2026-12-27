@@ -25,6 +25,12 @@ CREATE TABLE IF NOT EXISTS ptype_meta (key TEXT PRIMARY KEY, value TEXT);
 """
 
 
+# 肥しから補った行（stoppred/handoff.py。src が tamete で始まる）だけは、あとから来た本物の値で置き換える
+_OVER_FILLED = (" ON CONFLICT(code, date) DO UPDATE SET open=excluded.open, high=excluded.high, low=excluded.low, "
+                "close=excluded.close, volume=excluded.volume, value=excluded.value, src=excluded.src "
+                "WHERE bars.src LIKE 'tamete%'")
+
+
 def ensure(con: sqlite3.Connection) -> None:
     con.executescript(SCHEMA)
 
@@ -49,7 +55,7 @@ def sync_from_store(con: sqlite3.Connection) -> int:
     have = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     if "loads" not in have:
         return 0
-    for tbl, mode in (("labels", "IGNORE"), ("quote_today", "REPLACE")):
+    for tbl, mode, tail in (("labels", "", _OVER_FILLED), ("quote_today", "OR REPLACE", "")):
         t = f"t_{tbl}"
         if t not in have:
             continue
@@ -63,8 +69,8 @@ def sync_from_store(con: sqlite3.Connection) -> int:
             if meta_get(con, key) == saved:
                 continue
             con.execute(
-                f'INSERT OR {mode} INTO bars SELECT code, substr(trade_date, 1, 10), "open", "high", "low", "close", '
-                f'{vol}, {val}, ? FROM "{t}" WHERE "_date"=? AND trade_date IS NOT NULL AND "close" IS NOT NULL',
+                f'INSERT {mode} INTO bars SELECT code, substr(trade_date, 1, 10), "open", "high", "low", "close", '
+                f'{vol}, {val}, ? FROM "{t}" WHERE "_date"=? AND trade_date IS NOT NULL AND "close" IS NOT NULL{tail}',
                 (tbl, d))
             meta_set(con, key, saved)
             n += 1
@@ -85,7 +91,8 @@ def add_frame(con: sqlite3.Connection, df: pd.DataFrame, *, src: str = "labels",
             continue
         rows.append((str(r.code), pd.Timestamp(d).date().isoformat(),
                      *(_f(getattr(r, k, None)) for k in ("open", "high", "low", "close", "volume", "value")), src))
-    con.executemany(f"INSERT OR {'REPLACE' if replace else 'IGNORE'} INTO bars VALUES (?,?,?,?,?,?,?,?,?)", rows)
+    con.executemany(f"INSERT {'OR REPLACE' if replace else ''} INTO bars VALUES (?,?,?,?,?,?,?,?,?)"
+                    f"{'' if replace else _OVER_FILLED}", rows)
     return len(rows)
 
 
@@ -106,7 +113,7 @@ def add_history(con: sqlite3.Connection, code: str, hist: pd.DataFrame) -> int:
     obj = pd.DataFrame({"code": code, "date": h["date"].dt.strftime("%Y-%m-%d"), "open": h["open"], "high": h["high"],
                         "low": h["low"], "close": h["close"], "volume": h["volume"], "value": val, "src": "json"})
     obj = obj.astype(object).where(obj.notna(), None)
-    con.executemany("INSERT OR IGNORE INTO bars VALUES (?,?,?,?,?,?,?,?,?)", obj.itertuples(index=False, name=None))
+    con.executemany(f"INSERT INTO bars VALUES (?,?,?,?,?,?,?,?,?){_OVER_FILLED}", obj.itertuples(index=False, name=None))
     return len(obj)
 
 
@@ -122,10 +129,12 @@ def first_full_date(con: sqlite3.Connection, since: str, until: str) -> str | No
     return r[0] if r else None
 
 
-def day_count(con: sqlite3.Connection, *, min_codes: int = 300) -> int:
-    """全体の日足がそろった日（min_codes 銘柄以上ある日）の数。抜粋の jpxquote だけの日は数えない。"""
+def day_count(con: sqlite3.Connection, *, min_codes: int = 300, own: bool = False) -> int:
+    """全体の日足がそろった日（min_codes 銘柄以上ある日）の数。抜粋の jpxquote だけの日は数えない。
+    own=True なら、肥しから補った行（src が tamete で始まる）を除いて数える。"""
     ensure(con)
-    r = con.execute("SELECT COUNT(*) FROM (SELECT date FROM bars GROUP BY date HAVING COUNT(*) >= ?)",
+    where = "WHERE COALESCE(src, '') NOT LIKE 'tamete%'" if own else ""
+    r = con.execute(f"SELECT COUNT(*) FROM (SELECT date FROM bars {where} GROUP BY date HAVING COUNT(*) >= ?)",
                     (min_codes,)).fetchone()
     return int(r[0] or 0)
 
@@ -167,7 +176,7 @@ def import_json(con: sqlite3.Connection, raw_dir: Path, trade_date: Any, *, wind
             latest[m.group(1)] = k
     # 日足がもう1年分あるなら、JSON からは直近の分だけ足す（書き込みを軽く）
     since = None
-    if day_count(con) >= 245:
+    if day_count(con, own=True) >= 245:
         r = con.execute("SELECT MAX(date) FROM bars").fetchone()
         since = pd.Timestamp(r[0]) - pd.Timedelta(days=14) if r and r[0] else None
     rows, added = [], 0

@@ -253,6 +253,16 @@ def assess(raw_dir: str | Path, target_date: date, root: str | Path, *, cal=None
                 r.files = [name + (f"［{sheet}］" if sheet else "")]
                 r.note = f"名前は違うが、中身（見出し）が合う {r.files[0]} で代用する（予想のときに検証する）"
                 keeps[r.logical] = float(info.get(r.logical, {}).get("keep_auto", auto_keep))
+    pn = by.get("pts_night")
+    if pn is not None and trade is not None and pn.status != "ok":
+        # 前の晩は 相場日の FSA四本値_夜 がまだ出ていない。相場情報_夜（取った時刻までの夜間取引）で代用する（loaders/day_ref.py）
+        from stoppred.core.autosub import settings as _aset
+        from stoppred.loaders.day_ref import find_board
+        board = find_board([f.name for f in inv.unmatched], trade, target_date)
+        if board and _aset(root)["auto_files"]:
+            pn.status, pn.files = "substitute", [board]
+            pn.note = f"{trade:%m/%d} の夜の途中までの値（{board}）で代用する（予想のときに検証する）"
+            keeps["pts_night"] = float(info.get("pts_night", {}).get("keep_board", 1.0))
     st = {r.logical: r.status for r in rows}
     req = {k: sources[k].required for k in shown}
     can_predict = all(st[k] in ("ok", "fallback", "substitute") for k in shown if req[k])

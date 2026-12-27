@@ -36,6 +36,8 @@ j = api.judge("2026-12-08")                  # judge.json と同じ形の dict
 
 例外 `StopPredError` の子クラスと終了コード: `MissingInputError`=1、`UnreadableFileError`=1（ファイルを開けない。`LayoutError` の子なので、推奨の入力なら使わずに続く。2026-12-23）、`DateGateError`=2、`HolidayError`=3、`LayoutError`=5（候補不足 4 は例外にしない）。定義は `stoppred/contracts.py`（`CONTRACT_VERSION = "1.0"`）。
 
+終了コード 7（`EXIT_BUSY`、2026-12-27）: 同じ予想日・同じパターンがほかで動いている。例外ではなく `RunResult(7, None, …)` で返り、何も書かない。`python -m stoppred ticket` は 0（今までどおり動く）か 7（統合運転の札があるので予約を見送る）を返す。札の形は core/runticket.py の先頭。
+
 ### 補助スコアのプラグイン
 
 `plugins/<名前>.py` に `score(row, direction, params) -> float`。`row` は候補の1行、`direction` は `"up"`/`"down"`、`params` は `strategies/stop_next_day.toml` の `[scorer_params.<名前>]`。加点 = score × `[scorers]` の加点幅（[plugins/README.md](../plugins/README.md)）。
@@ -52,6 +54,10 @@ j = api.judge("2026-12-08")                  # judge.json と同じ形の dict
 - `out/<予想日>/substitutes.json`（2026-12-14 追加）: `{target_date, trade_date, inputs: [...], types: [...], updated_at}`。inputs は予想が書く（その回の代用。無ければ空の一覧で上書き）、types は予想タイプの実行が書く（代用で出せたタイプ・新しい予想タイプの候補）。各要素は `kind`・`logical`・`label`・`how`・`file`・`rows`・`keep`・`reason`。
 - `out/substitute/代用の記録.csv`（2026-12-14 追加、UTF-8 BOM、足していくだけ）: 記録日時・予想日・相場日・種類・項目・項目名・代用元・元ファイル・銘柄数（件数）・信用度の掛け率・わけ。
 - `stop_high`・`stop_low` の1行の必須項目: `rank`・`code`・`name`・`base`・`stop`・`pts`・`pts_value`・`r`・`conditions`・`confidence`・`hit_rate`・`material`・`sector`・`reference`・`reason`。
+- `material` は備考に使える文（2026-12-26 から表題入り。例「好材料: 通期連結業績予想の修正(上方修正)」。全角34文字まで。無ければ空）。同じ `code` は `stop_high`・`stop_low` を通して1回だけ。
+- **predict.json・judge.json の形と `_DONE` は、変える前にユーザーに知らせる**（2026-12-26 の決まり。tests/test_erume_contract.py が項目を見張る）。
+- judge.json に足した項目（統合自動運転の準備、今までの項目は同じ）: `prediction`（`version`・`generated_at`・`timing`・`sha256`）と `metrics`（schema nakayoshi-metrics/1。中身は [SPECIFICATION.md](SPECIFICATION.md) 3章）。
+- `evidence.json`（schema nakayoshi-evidence/1）で、配信に使った predict.json の SHA-256 から版が分かる。前の版は `versions/*/predict.json`。貯めて溜めて肥しは `versions/` を予想として数えない（tamete 0.9.31 の仕分けで確かめた）。
 - 時刻は `+09:00`（outputs.toml `[json] timezone`）。
 - 読む側: erume の `scripts/from_predictor.py`（README 3章。erume のリポジトリは今回見ていない＝未確認）。
 

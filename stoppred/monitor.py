@@ -18,6 +18,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from stoppred import __version__
+
 SCHEMA = "nakayoshi-monitor/1"
 JST = timezone(timedelta(hours=9))
 
@@ -44,7 +46,7 @@ class Monitor:
         self.enabled = bool(enabled)
         self.max_bytes = max(16, int(events_max_kb)) * 1024
         self.dir = self.root / "out" / "monitor"
-        self.state: dict[str, Any] = {"schema": SCHEMA, "source": source, "pid": os.getpid(),
+        self.state: dict[str, Any] = {"schema": SCHEMA, "source": source, "version": __version__, "pid": os.getpid(),
                                       "started_at": _now(), "updated_at": _now(),
                                       "running": None, "last": None, "last_error": None}
 

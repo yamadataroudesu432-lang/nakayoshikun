@@ -1,6 +1,6 @@
 """◎☆〇× の定義（B）。設計書 3.6。
 
-  ◎ 終値がストップ値段（配分も含む）
+  ◎ 終値がストップ値段（配分も含む。S高は呼値の切り上げを見る。core/ticks.py）
   ☆ ザラ場で一度ストップ値段に触れたが終値は届かず（S高は高値、S安は安値）
   〇 ストップには届かないが方向は当たり（騰落率が予想方向）
   × 方向が外れ（騰落率0も×）
@@ -16,6 +16,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from stoppred.core.ticks import closed_at_stop
 from stoppred.strategies.base import LABEL_COLUMNS
 
 NO_RESULT = "－"
@@ -42,7 +43,7 @@ def label(prediction: pd.DataFrame, prices_after: pd.DataFrame, judge_cfg: dict[
 
     with np.errstate(invalid="ignore", divide="ignore"):
         ret = close / prev - 1
-    close_hit = np.abs(close - stop) <= tol
+    close_hit = np.array([closed_at_stop(c, s, u, tol) for c, s, u in zip(close, stop, up)], dtype=bool)
     touch = np.where(up, high >= stop - tol, low <= stop + tol)
     right = np.where(up, ret > 0, ret < 0)
     mark = np.where(close_hit, "◎", np.where(touch, "☆", np.where(right, "〇", "×")))

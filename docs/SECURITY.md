@@ -15,6 +15,8 @@
 - ログ（logs/launcher.log など）には設定の中身を書かない作り（launcher.py の説明）。`logs/実行中ログ.log` は、`api_key`・`token`・`password`・`secret` に続く値を伏せてから書く（gui/livelog.py の `_SECRET`）。2026-12-23 からは Discord・Slack の Webhook の URL と `Bearer …` も伏せる（`mask_secrets`）。通知の失敗の記録（notify.json・run.log）も、URL の書き方が誤っていても伏せる。
 - 資料（この docs/）には PC ごとの設定の中身を載せない。
 
+- 自動の控え（`backups/`、2026-12-27）には config/*.local.toml（配信先の URL など）が入る。Git には入らない（.gitignore）。`[backup] folder` を共有フォルダにしない。
+
 ## 2. 通信
 
 | 通信 | 向き | いつ | 守り |

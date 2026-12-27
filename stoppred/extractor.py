@@ -5,6 +5,7 @@
   python -m stoppred extractor on|off                   抽出ロイド君のデータを使う／使わない（設定に保存）
   python -m stoppred extractor set --path DIR           output フォルダの場所を設定に保存
   python -m stoppred extractor auto-on|auto-off         集めても必須が足りないとき、抽出ロイド君に足りない分を自動で取らせる
+  python -m stoppred extractor release-on|release-off   答え合わせで☆の銘柄だけ1分足を取らせ、解除時刻を備考に入れる／入れない
   python -m stoppred extractor koyashi-auto|koyashi-only|koyashi-off   肥しの窓口から受け取る（使えなければファイル）／肥しだけ／受け取らない
   python -m stoppred extractor koyashi-check            肥しの窓口につながるか調べる
   python -m stoppred extractor show                     いまの設定
@@ -52,6 +53,7 @@ class LinkSettings:
     extractor_out: str = ""          # 空なら config/collect.toml の既定（../extractor-droid-no1/output）
     auto_extract: bool = False       # 集めても必須が足りないとき、抽出ロイド君に足りない分を取らせる
     gapfill: bool = True             # 予想・答え合わせに足りないデータだけを取らせる（一括を丸ごとにしない。stoppred/gapfill.py）
+    release_times: bool = True       # ☆（一時ストップ）の解除時刻のために、その銘柄だけ1分足を取らせる（stoppred/release_times.py）
     koyashi: str = "files"           # どこから受け取るか files / auto / koyashi（stoppred/koyashi.py）
 
 
@@ -82,6 +84,7 @@ def load_settings(root: Path) -> LinkSettings:
                         extractor_out=str(cfg.get("extractor_out", "") or ""),
                         auto_extract=bool((cfg.get("auto_extract") or {}).get("enabled", False)),
                         gapfill=bool((cfg.get("gapfill") or {}).get("enabled", True)),
+                        release_times=bool((cfg.get("release_times") or {}).get("enabled", True)),
                         koyashi=K.settings(cfg)["mode"])
 
 
@@ -98,7 +101,8 @@ def _toml_value(v: Any) -> str:
 
 def save_settings(root: Path, *, use_extractor: bool | None = None, extractor_out: str | Path | None = None,
                   auto_extract: bool | None = None, folders: dict[str, Any] | None = None,
-                  gapfill: bool | None = None, koyashi: str | None = None) -> Path:
+                  gapfill: bool | None = None, koyashi: str | None = None,
+                  release_times: bool | None = None) -> Path:
     """config/collect.local.toml に書く。渡した項目だけ変え、ほかの項目（手で足した上書きなど）は残す。"""
     data = _read_local(root)
     if use_extractor is not None:
@@ -115,6 +119,9 @@ def save_settings(root: Path, *, use_extractor: bool | None = None, extractor_ou
     if gapfill is not None:
         sec = data.get("gapfill") if isinstance(data.get("gapfill"), dict) else {}
         data["gapfill"] = {**sec, "enabled": bool(gapfill)}
+    if release_times is not None:
+        sec = data.get("release_times") if isinstance(data.get("release_times"), dict) else {}
+        data["release_times"] = {**sec, "enabled": bool(release_times)}
     if koyashi is not None:
         from stoppred.koyashi import MODES
         if koyashi not in MODES:
@@ -130,6 +137,7 @@ def save_settings(root: Path, *, use_extractor: bool | None = None, extractor_ou
             "#   extractor_out … 抽出ロイド君の output フォルダ",
             "#   [auto_extract] enabled … 集めても必須が足りないとき、抽出ロイド君に足りない分を自動で取らせるか",
             "#   [gapfill] enabled … 予想・答え合わせに足りないデータだけを抽出ロイド君に取らせるか（一括を丸ごと流さない）",
+            "#   [release_times] enabled … 答え合わせで☆（一時ストップ）の銘柄だけ1分足を取らせ、解除時刻を備考に入れるか",
             "#   [koyashi] mode … 抽出ロイド君のファイルを files（今までどおり）・auto（肥しから。使えなければファイル）・koyashi（肥しだけ）のどれで受け取るか",
             "#   [folders] enabled … data・output の日付フォルダ（前日・当日）からも読むか / daycheck … 予想の前に前日・当日のファイルを確かめるか",
             ""]
@@ -183,6 +191,9 @@ def normalize(p: Path) -> Path:
         return p
     if (p / "output").is_dir():
         return p / "output"
+    for up in list(p.parents)[:3]:                 # output/raw/<日付> など、output の中を選んだとき
+        if up.name == "output" and ((up / "manifest").is_dir() or is_app(up.parent)):
+            return up
     return p
 
 
@@ -522,8 +533,62 @@ class ExtractRun:
         return f"{mark} 抽出ロイド君 {self.mode}: 終了コード {self.exit_code}（{self.seconds:.0f} 秒）{self.message}"
 
 
+APP_ENTRIES = (("start_all.bat",), ("起動.bat",), ("tools", "launcher.py"))
+_FIND_EVERY = 600.0
+_found_app: dict[tuple[str, ...], tuple[float, str]] = {}
+
+
+def is_app(d: str | Path) -> bool:
+    """抽出ロイド君の本体のフォルダか（cli.py と起動の入口がある）。T_N_E や output はここで外れる。"""
+    d = Path(d)
+    return (d / "cli.py").is_file() and any(d.joinpath(*e).is_file() for e in APP_ENTRIES)
+
+
+def find_app(root: str | Path, wrong: str | Path) -> Path | None:
+    """wrong（本体ではないフォルダ）の代わりに、抽出ロイド君の本体を探す。
+    「設定 → つながり」のフォルダ → wrong の上のフォルダ → 仲良し君・wrong の隣（1段だけ。PC 全体は探さない）。
+    隣に何個もあれば、取得記録が一番新しいもの。結果は 10 分覚えておく（軽くするため）。"""
+    root, wrong = Path(root), Path(wrong)
+    try:
+        from stoppred.links import links_config
+        given = links_config(root)["extractor_dir"]
+    except Exception:  # noqa: BLE001
+        given = ""
+    key = (str(root), str(wrong), given)
+    hit = _found_app.get(key)
+    now = time.monotonic()
+    if hit and (is_app(hit[1]) if hit[1] else now - hit[0] < _FIND_EVERY):
+        return Path(hit[1]) if hit[1] else None
+    ups = list(wrong.parents)[:4]
+    near = [p for p in (Path(given) if given else None, *ups) if p is not None and is_app(p)]
+    if not near:
+        kids: set[Path] = set()
+        for par in {root.parent, *ups[:2]}:
+            try:
+                kids |= {k for k in par.iterdir() if not k.name.startswith(".") and is_app(k)}
+            except OSError:
+                continue
+
+        def newest(d: Path) -> tuple[float, str]:
+            try:
+                return (d / "output" / "manifest").stat().st_mtime, str(d)
+            except OSError:
+                return 0.0, str(d)
+        near = sorted(kids, key=newest, reverse=True)
+    _found_app[key] = (now, str(near[0]) if near else "")
+    return near[0] if near else None
+
+
 def extractor_app_dir(out_dir: Path, cfg: dict[str, Any] | None = None, root: Path | None = None) -> Path:
-    """抽出ロイド君の本体のフォルダ（cli.py がある所）。[auto_extract].app_dir が無ければ output の1つ上。"""
+    """抽出ロイド君の本体のフォルダ（cli.py がある所）。[auto_extract].app_dir が無ければ output の1つ上。
+    そこが本体でなければ（設定に T_N_E の受け渡しフォルダや output の中の日付フォルダが入っている）本体を探す。"""
+    d = _configured_app_dir(out_dir, cfg, root)
+    if root is None or (d / "cli.py").is_file():
+        return d
+    return find_app(root, d) or d
+
+
+def _configured_app_dir(out_dir: Path, cfg: dict[str, Any] | None, root: Path | None) -> Path:
     raw = str(((cfg or {}).get("auto_extract") or {}).get("app_dir", "") or "")
     if raw:
         p = Path(raw).expanduser()
@@ -627,6 +692,7 @@ def cli(args, root: Path) -> int:
         print(f"抽出ロイド君のデータを使う: {'はい' if st.use_extractor else 'いいえ（collect は何もしない）'}")
         print(f"足りない分を自動で抽出させる: {'はい' if st.auto_extract else 'いいえ'}")
         print(f"足りないデータだけを取らせる: {'はい' if st.gapfill else 'いいえ'}")
+        print(f"☆の解除時刻のために1分足を取らせる: {'はい' if st.release_times else 'いいえ'}")
         print(f"受け取り方: {K.MODE_TEXT[st.koyashi]}")
         print(f"output フォルダ: {where}")
         print(f"設定ファイル: {_local_path(root)}")
@@ -643,6 +709,11 @@ def cli(args, root: Path) -> int:
         p = save_settings(root, gapfill=(action == "gap-on"))
         print(f"予想・答え合わせに足りないデータだけを抽出ロイド君に取らせるのを"
               f"{'する' if action == 'gap-on' else 'しない'}ように保存しました → {p}")
+        return 0
+    if action in ("release-on", "release-off"):
+        p = save_settings(root, release_times=(action == "release-on"))
+        print(f"答え合わせで☆の銘柄だけ1分足を抽出ロイド君に取らせ、解除時刻を備考に入れるのを"
+              f"{'する' if action == 'release-on' else 'しない'}ように保存しました → {p}")
         return 0
     if action == "set":
         if not args.path:

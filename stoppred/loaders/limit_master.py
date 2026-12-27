@@ -11,7 +11,7 @@ from dataclasses import replace
 
 import pandas as pd
 
-from stoppred.contracts import LayoutError
+from stoppred.contracts import DateGateError, LayoutError
 from stoppred.core.gates import double_band_gate, match_rate
 from stoppred.core.layout import apply_layout
 
@@ -31,6 +31,12 @@ def _closes(ctx) -> list[tuple[str, pd.DataFrame]]:
     for logical in ("quote_today", "labels_daily"):
         if logical not in ctx.inventory.sources:
             continue
+        if logical == "labels_daily":
+            # 日報 CSV には日付が無く、夜は前営業日のまま残っていることがある。日付の入ったデータがあればそちらで比べる
+            from stoppred.loaders.day_ref import reference
+            ref = reference(ctx)
+            if ref is not None:
+                return [(ref.name, ref.df[["code", "close"]])]
         files = list(ctx.inventory.get(logical))
         if logical == "quote_today":
             # JPX株価_<コード>.json は1銘柄1ファイル。1本ずつ読むと遅いので日付ごとにまとめる（loaders/jpx_json.py）
@@ -97,6 +103,8 @@ def _choose(ctx, logical: str):
         return cands[0]
     detail = " / ".join(f"{fi.name} {r:.1%}" for r, _, fi in scored)
     best_rate, lg, fi = max(scored, key=lambda x: (x[0], x[1] == logical))   # 同率ならデイ
+    if best_rate >= g["date_match_min"]:
+        _unsure(ctx, scored, closes, lg, fi)
     if best_rate < g["date_match_min"]:
         ctx.warnings.append(f"[limit_master] 終値と基準値段の一致率がどれも低い（{detail}）。デイを使う")
         ctx.gate("limit_master:choose", "warn", f"{detail} → デイ")
@@ -105,10 +113,44 @@ def _choose(ctx, logical: str):
     return lg, fi
 
 
+def _unsure(ctx, scored, closes, lg: str, fi) -> None:
+    """日報だけを頼りにデイを選んだが、ナイトと中身が違うとき。日報とデイがそろって1日古いのか、予想日に取り直した
+    のか見分けられないので、黙って使わずに止める（日付の入ったデータがあれば _closes がそちらで比べている）。"""
+    if lg == NIGHT or len(scored) < 2 or "day_ref" not in ctx.extra or ctx.extra["day_ref"] is not None:
+        return
+    if ctx.extra.get("labels_only"):
+        return
+    other = next(f for _, k, f in scored if k == NIGHT)
+    same, _ = match_rate(_read(ctx, lg, fi), "base_px", _read(ctx, NIGHT, other).rename(columns={"base_px": "night_px"}),
+                         "night_px", ctx.cfg["gates"]["price_match_tolerance"])
+    if same >= 0.8:
+        return
+    why = (
+        f"{closes[0][0]}（日付なし）と {fi.name} は同じ日のものだが、{other.name} とは違う日のもの。"
+        f"相場日 {ctx.trade_date} のものか確かめられないので使わない（1日古いファイルで予想しないため。"
+        "相場日の JPXクオートか Japannext の銘柄ディレクトリ_夜 があれば確かめられる）")
+    ctx.extra["undated_unsure"] = why               # 日報も当日の4本値に使わない（loaders/quote_today.py）
+    raise DateGateError(f"[limit_master] {why}", logical="limit_master", file=fi.name)
+
+
+def _check_day(ctx, lg: str, fi, df: pd.DataFrame) -> None:
+    """日付の入ったデータと比べ、予想日用の値幅表でなければ使わない。"""
+    ref = ctx.extra.get("day_ref")
+    if ref is None or ctx.extra.get("labels_only"):
+        return
+    from stoppred.loaders.day_ref import master_day
+    day = master_day(ctx, df, ref)
+    if day != ctx.target_date:
+        what = f"{day} の売買に使う値幅表" if day else "どの日の値幅表か分からない"
+        raise DateGateError(f"[{lg}] {fi.name} は{what}で、予想日 {ctx.target_date} 用ではない（{ref.name} の終値と比べた）",
+                            logical="limit_master", file=fi.name)
+
+
 def load(ctx, logical: str) -> pd.DataFrame:
     lg, fi = _choose(ctx, logical)
     res = ctx.apply(lg, ctx.read_raw(fi, lg), fi, check_known=False)
     df = res.df.drop_duplicates("code", keep="last").reset_index(drop=True)
+    _check_day(ctx, lg, fi, df)
     g = ctx.cfg["gates"]
     info = double_band_gate(df, ratio=g["double_band_ratio"], tolerance=g["double_band_tolerance"],
                             sample=int(g["double_band_sample"]), share=g["double_band_share"])

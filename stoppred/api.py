@@ -16,8 +16,9 @@ from pathlib import Path
 from stoppred.core.datefmt import default_raw
 from typing import Any
 
-from stoppred.contracts import EXIT_FEW_CANDIDATES, EXIT_OK, StopPredError
+from stoppred.contracts import EXIT_BUSY, EXIT_FEW_CANDIDATES, EXIT_OK, StopPredError
 from stoppred.core.calendar import to_date
+from stoppred.strategies.base import drop_repeated_codes
 from stoppred.strategies.registry import load_strategy
 from stoppred.writers import WriteContext, load_outputs, write_all
 from stoppred.writers.json import payload
@@ -50,7 +51,32 @@ class RunResult:
     context: WriteContext
 
 
+def busy_result(kind: str, strategy: str, day: date, root: Path, out_root: str | Path | None) -> RunResult:
+    """同じ予想日・同じパターンがほかで動いているとき（core/runlock.py）。先に動いている方の出力には触らない。"""
+    outputs = load_outputs(root)
+    ctx = WriteContext(kind=kind, strategy=load_strategy(strategy, root).cfg, target_date=day.isoformat(),
+                       out_dir=out_dir_for(day, strategy, root, out_root), outputs=outputs,
+                       generated_at=now_iso(outputs["json"]["timezone"]), root=root, exit_code=EXIT_BUSY,
+                       error={"message": f"{day} {strategy} の予想か答え合わせが、ほかで動いています。"
+                                         "終わるのを待ってください（何も書いていません）"})
+    return RunResult(EXIT_BUSY, None, ctx)
+
+
 def run_predict(target_date: date | str, strategy: str = "stop_next_day",
+                raw_dir: str | Path | None = None, *, root: str | Path = ROOT,
+                out_root: str | Path | None = None, write: bool = True, **kw: Any) -> RunResult:
+    """予想を作る（引数と戻りは _run_predict）。書くときは、同じ予想日・同じパターンを1度に1つだけ流す。"""
+    if not write:
+        return _run_predict(target_date, strategy, raw_dir, root=root, out_root=out_root, write=False, **kw)
+    from stoppred.core.runlock import hold
+    t = to_date(target_date)
+    with hold(root, t.isoformat(), strategy, out_root) as got:
+        if not got:
+            return busy_result("predict", strategy, t, Path(root), out_root)
+        return _run_predict(t, strategy, raw_dir, root=root, out_root=out_root, **kw)
+
+
+def _run_predict(target_date: date | str, strategy: str = "stop_next_day",
                 raw_dir: str | Path | None = None, *, root: str | Path = ROOT,
                 out_root: str | Path | None = None, n: int | None = None, strict: bool = False,
                 write: bool = True, now: datetime | None = None,
@@ -100,10 +126,13 @@ def run_predict(target_date: date | str, strategy: str = "stop_next_day",
         table = prepare(fs, raw, history_dir=Path(history_dir or root / "data" / "history"),
                         backfill_root=raw.parent)
     pred = st.score(st.select(table, st.cfg), st.cfg)
+    repeated: list[str] = []
+    pred = _with_news(drop_repeated_codes(pred, repeated), fs)
     ctx.prediction = pred
     ctx.trade_date = fs.trade_date
     ctx.meta = fs.meta
-    ctx.warnings = list(dict.fromkeys(list(fs.warnings) + list(getattr(st, "warnings", []))))
+    ctx.features = fs.table
+    ctx.warnings = list(dict.fromkeys(list(fs.warnings) + list(getattr(st, "warnings", [])) + repeated))
     ctx.exit_code = EXIT_FEW_CANDIDATES if getattr(st, "few_candidates", False) else EXIT_OK
     from stoppred.writers.status import held_by_confidence
     held = held_by_confidence(ctx)
@@ -117,9 +146,27 @@ def run_predict(target_date: date | str, strategy: str = "stop_next_day",
             ctx.warnings += _to_store(root, t, raw_dir, loaded, fs.table)
             if callable(prepare):
                 _metrics_to_store(root, t, table)
+        try:
+            from stoppred.core.versions import archive
+            archive(ctx.out_dir, outputs["files"]["predict_json"])     # 出し直す前の一式を versions/ に残す
+        except OSError as e:
+            ctx.warnings.append(f"前の予想を versions/ に残せなかった: {type(e).__name__}: {e}")
         write_all(ctx)
         _record_substitutes(root, t, fs, out_root)
     return RunResult(ctx.exit_code, payload(ctx), ctx)
+
+
+def _with_news(pred, fs):
+    """予想の material（キーワードだけ）を、ニュースの表題まで入れた文にする（features/news.py）。
+    項目は増やさない。理由文 reason と判定は変わらない。長期目線のように自分の材料を書いた行はそのまま。"""
+    news = (fs.meta or {}).get("news") or {}
+    if pred is None or pred.empty or not news:
+        return pred
+    short = fs.table.set_index("code")["material_text"].fillna("").astype(str)
+    pred = pred.copy()
+    pred["material"] = [news.get(c, m) if str(m or "") in ("", short.get(c, "")) else m
+                        for c, m in zip(pred["code"], pred["material"])]
+    return pred
 
 
 def _record_substitutes(root: Path, t: date, fs, out_root) -> None:

@@ -32,6 +32,7 @@ import tkinter as tk
 from tkinter import font as tkfont
 from tkinter import messagebox, ttk
 
+from stoppred import __version__
 from stoppred import control as C
 from stoppred import links as L
 from stoppred.gui import state as S
@@ -370,7 +371,7 @@ class App:
     def __init__(self, root_dir: Path, start_date: str | None = None):
         self.root_dir = root_dir
         self.tk = tk.Tk()
-        self.tk.title(f"仲良し君 メイン画面 — {root_dir}")
+        self.tk.title(f"仲良し君 {__version__} メイン画面 — {root_dir}")
         self._icon()
         self.scale = max(1.0, self.tk.winfo_fpixels("1i") / 96.0)
         sw, sh = self.tk.winfo_screenwidth(), self.tk.winfo_screenheight()
@@ -463,6 +464,12 @@ class App:
         self.live = LiveLog(self.ui, body=body, root_dir=root_dir, fonts=self.fonts, scale=self.scale, tip=self.tip,
                             show_button=bool(self.cfg.get("live_button", True)))
         self.live.on_switch = self.scroller.refresh
+        from stoppred.version_info import newer_lines
+        new = newer_lines(root_dir)                    # 入れ替え忘れ（もっと新しい版が中か隣にある）。開いたときに1回だけ見る
+        if new:
+            self.tk.title(f"仲良し君 {__version__}【古い版です。新しい版が別のフォルダにあります】 — {root_dir}")
+            self.live.add(f"⚠ {new[0]}")
+            self.live.add(f"  → 対処: {new[1]}")
 
         self.zoom.set(clamp(self.cfg.get("zoom", 100)), save=False)   # 前に選んだ倍率（部品ができてから掛ける）
         for seq, d in (("<Control-plus>", 1), ("<Control-equal>", 1), ("<Control-KP_Add>", 1),
@@ -2218,6 +2225,9 @@ class App:
             dq = S.quality_text(p)
             if dq:
                 lines.append(dq)
+            notes = S.data_notes_text(p)
+            if notes:
+                lines.append(notes)
             subst = bool((p.get("data_quality") or {}).get("substituted"))
             if code:
                 lines.insert(0, f"終了コード {code}: {S.exit_text(code)}")

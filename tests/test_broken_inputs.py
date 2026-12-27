@@ -189,7 +189,7 @@ def test_notify_mistake_keeps_prediction_and_hides_url(synth_raw, tmp_path):
     _run(synth_raw, tmp_path, root=app)
     out = tmp_path / "o" / DAY / "stop_next_day"
     assert json.loads((out / "notify.json").read_text(encoding="utf-8"))["history"][-1]["ok"] is False
-    assert not [p.name for p in out.iterdir() if b"SECRETKEY" in p.read_bytes()]
+    assert not [p.name for p in out.rglob("*") if p.is_file() and b"SECRETKEY" in p.read_bytes()]
 
 
 # ---- 安全 --------------------------------------------------------------------

@@ -82,6 +82,7 @@ class LayoutSpec:
     keep_extra: bool = False          # True なら対応の無い列も元の名前で残す
     skip_rows_after_header: int = 0   # 見出しの直後の英語見出し行など（JPX の xls）
     allow_empty_code: bool = False    # コードが空の行を外れに数えずに落とす（「該当なし」の1行など）
+    unknown_codes_ok: int = 0         # 値幅表に無いコードがこの数までなら止めずに注意だけ出す（数件しか無い一覧で、率だけでは1銘柄で止まるため）
 
     @property
     def required_columns(self) -> list[str]:
@@ -114,6 +115,7 @@ def load_layout(name: str, layout_dir: str | Path = DEFAULT_LAYOUT_DIR) -> Layou
         keep_extra=bool(raw.get("keep_extra", False)),
         skip_rows_after_header=int(raw.get("skip_rows_after_header", 0)),
         allow_empty_code=bool(raw.get("allow_empty_code", False)),
+        unknown_codes_ok=int(raw.get("unknown_codes_ok", 0)),
     )
 
 
@@ -292,11 +294,15 @@ def apply_layout(raw: pd.DataFrame, spec: LayoutSpec, *, logical: str, file: str
         else:
             raise ValueError(f"{spec.name}: 未知の checks.kind={kind}")
     if known_codes is not None and "code" in df.columns and rows:
-        ratio = df["code"].isin(known_codes).mean()
+        known = df["code"].isin(known_codes)
+        ratio = known.mean()
         stats["known_code_ratio"] = float(ratio)
         if ratio < min_known_ratio:
-            raise fail(f"コードがマスターに存在する率 {ratio:.1%}（{min_known_ratio:.0%} 未満。コード列の破損？）",
-                       column="code")
+            unknown = sorted(set(df.loc[~known, "code"]))
+            if len(unknown) > spec.unknown_codes_ok:
+                raise fail(f"コードがマスターに存在する率 {ratio:.1%}（{min_known_ratio:.0%} 未満。コード列の破損？）",
+                           column="code")
+            warnings.append(f"[{logical}] 値幅表に無い銘柄 {'・'.join(unknown)} がある（外国株など。予想の対象にならないので続ける）")
 
     mapping = {k: header[v] for k, v in found.items()}
     return LayoutResult(df, hrow, header, fingerprint_of(header), mapping, warnings, stats)

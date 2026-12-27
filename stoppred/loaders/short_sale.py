@@ -8,6 +8,7 @@ from __future__ import annotations
 import pandas as pd
 
 from stoppred.contracts import LayoutError
+from stoppred.core.freshness import note_day
 from stoppred.core.io_utils import to_datetime
 
 SOURCE = {"short_sale_jax_night": "jax_night", "short_sale_jax_day": "jax_day",
@@ -44,6 +45,7 @@ def load(ctx, logical: str) -> pd.DataFrame:
                 df["trigger_time"] = base
         df["trigger_time"] = pd.to_datetime(df["trigger_time"], errors="coerce")
         t = df["trigger_time"]
+        note_day(ctx, logical, t)
         df["carried_over"] = (t.dt.hour == 8) & (t.dt.minute == 20) & (t.dt.second == 0)
         if logical == "short_sale_jpx":
             df["carried_over"] = False
