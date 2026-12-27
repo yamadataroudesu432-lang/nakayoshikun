@@ -103,6 +103,23 @@ def test_old_extractor_falls_back_to_the_whole_batch(repo, droid):
     assert any("版が違い" in x for x in res.lines())
 
 
+def test_busy_extractor_is_not_taken_for_an_old_version(repo, droid):
+    """抽出ロイド君が取得中で始めなかった（終了コード 3）ときは、一括を丸ごと流し直さない。"""
+    _app(droid)
+    X.save_settings(repo, extractor_out=droid, auto_extract=True)
+    calls = []
+
+    def fake_run(cmd, cwd, timeout):
+        calls.append(cmd)
+        return _R(G.EXIT_BUSY)
+
+    res = run_collect("2026-12-08", root=repo, now=datetime(2026, 12, 8, 6, 0), extract_runner=fake_run)
+    assert calls and all(Path(c[1]) == G.HELPER for c in calls)    # 丸ごと（cli.py run --mode）は流していない
+    assert any("ほかの取得をしていて始めなかった" in x for x in res.lines())
+    assert not any("版が違い" in x for x in res.lines())
+    assert G.EXIT_BUSY != G.EXIT_NO_HELPER
+
+
 def test_no_extractor_body_means_no_run_but_a_note(repo, droid):
     X.save_settings(repo, extractor_out=droid, auto_extract=True)   # droid の1つ上に cli.py が無い
     res = run_collect("2026-12-08", root=repo, now=datetime(2026, 12, 8, 6, 0))
@@ -233,6 +250,14 @@ def test_extract_only_refuses_bad_args_and_reports_other_versions(tmp_path):
     (app / "cli.py").write_text("raise ImportError('別の版')\n", encoding="utf-8")
     cp = _helper(app, "batch_stop_pre", "jax")
     assert cp.returncode == G.EXIT_NO_HELPER and "丸ごと" in cp.stdout
+    assert G.EXIT_NO_HELPER != G.EXIT_BUSY
+
+
+def test_extract_only_passes_through_busy_exit(tmp_path):
+    """抽出ロイド君の cli が「取得中なので始めない」（3）を返したら、そのまま 3 を返す（版違いの 9 にしない）。"""
+    app = _fake_extractor(tmp_path)
+    (app / "cli.py").write_text(_FAKE_CLI.replace("    return 0", "    return 3"), encoding="utf-8")
+    assert _helper(app, "batch_stop_pre", "jax").returncode == G.EXIT_BUSY
 
 
 def test_auto_extract_on_uses_only_missing_parts_when_gapfill_is_on(repo, droid):
