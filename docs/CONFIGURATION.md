@@ -6,7 +6,7 @@
 
 - **数字はコードに書かず設定ファイルに置く**（設計書 15.2）。
 - `config/<名前>.local.toml` があれば `config/<名前>.toml` の上に重ねて読む（この PC だけの設定。画面で保存するとここに書く。git に入らない＝.gitignore）。
-- 対象の local: `collect`・`outputs`・`watch`・`export`・`gui`・`marks`・`control`・`ai`・`predict_types`・`store`。
+- 対象の local: `collect`・`outputs`・`watch`・`autopilot`・`export`・`gui`・`marks`・`control`・`ai`・`predict_types`・`store`。
 - 設定の書き方が壊れていないかは `health_check.bat`・`start_all.bat` が起動前に確かめる（必須の8本: sources・outputs・watch・control・gui・collect・setup・holidays.csv）。
 - 秘密（Webhook の URL など）は `*.toml` に書かず、環境変数か `outputs.local.toml` に書く（[SECURITY.md](SECURITY.md)）。
 
@@ -24,6 +24,7 @@
 | `config/outputs.toml` | 出力形式・ファイル名・列見出し・`min_confidence`・`[notify]` | — | writers/ |
 | `config/collect.toml` | 抽出ロイド君の場所・時間窓・自動抽出・日付フォルダ `[folders]` | 設定 → 抽出ロイド君 | collect.py・extractor.py |
 | `config/watch.toml` | 自動読み込み | — | watch.py |
+| `config/autopilot.toml` | 統合自動運転: 時間帯ごとの始め・締め切り `[slots.*]`、やり直しの回数と間隔 `[run]`、配信 `[deliver] mode`（forbid=禁止・既定／dryrun=計画まで・エルメに触れない／draft=下書きまで／approve=毎回承認のうえ登録／auto=条件付き完全自動。前の名前の off・register も読める）、条件付き完全自動の承認の記録 `[deliver.auto_approval]`、配信の目標 `deliver_target` と最終締切 `deliver_until`、肥しの場所 `[koyashi]`、受け渡しの記録を書くか `[link] enabled`（既定 true。false だと配信へ進まない）、運転の札 `[ticket] enabled`（既定 false）、肥しに入れる前の写し `[spool]`、始める前の点検 `[preflight]`（空き容量・時計・想定する版）、知らせの段階 `[notify] level`、画面も起動するか `[apps]` | — | autopilot.py |
 | `config/control.toml` | トリガー・オプションボタン・銘柄数・画像・ファクトチェック・モニター・つながり・T_N_E `[tne]` | 設定の各タブ（`[tne]` は「保存先（T_N_E）」） | control.py・tne.py |
 | `config/gui.toml` | メイン画面 | 表示メニュー・倍率 | gui/ |
 | `config/export.toml` | 予想データのダウンロードの既定 | ダウンロードの窓 | export.py |
@@ -78,6 +79,9 @@
 | `[links]` | enabled=true・interval_sec=30・erume_dir=""・extractor_dir=""（入れたフォルダがアプリ本体でなければ、近くの本体を自動で使う。設定ファイルは書き換えない。2026-12-28。erume_dir が空なら、仲良し君・抽出ロイド君・T_N_E の隣から scripts/deliver.mjs か scripts/import_images.py のあるフォルダを erume として自動で探す。T_N_E があれば erume が見つからなくても out＝T_N_E/仲良し君out で「使う」になる。2026-12-13） |
 | `[trio]` | 3アプリを一緒に起動（2026-12-15 追加。stoppred/trio.py・「設定 → 一緒に起動」）: enabled=true・extractor=true・nakayoshi=true（抽出ロイド君・erume が起動したらメイン画面も開く）・erume=true・follow=true（自動読み込みが動いている間、抽出ロイド君・erume の起動を見て残りを起動）・check_sec=10（5〜300）・open_browser=true・wait_sec=120（30〜900）・stop_together=true（stop_all.bat で一緒に起動したものも止める）・erume_port=5152。フォルダは `[links]` と同じ決め方 |
 | `[tne]` | enabled=true（T_N_E のフォルダがあるときだけ使う。false なら読みも書きもしない）・root=""（空＝デスクトップの T_N_E。環境変数 STOPPRED_TNE_ROOT が次の候補）・read_raw=true・read_in=true・save_types=true・save_images=true |
+| `[link]` | ticket=true（統合運転の札 T_N_E/連携/運転の札.json がある間は予約を見送る。false なら札を見ない）・lock=true（同じ予想日と同じパターンを1度に1つだけにする） |
+| `[link]`（過去の日足） | handoff=false（足りない過去の日足を肥しの受け渡しファイルから補う）・handoff_file=""（空なら T_N_E/貯めて溜めて肥しout/tamete_handoff.sqlite） |
+| `[backup]` | enabled=true（毎日の答え合わせの最後に控えを取る）・keep=10（世代）・folder=""（空なら backups/） |
 
 ### config/outputs.toml
 
@@ -99,7 +103,7 @@
 | `[predict]` from / until / require_modes | 15:30 / 08:30 / [batch_stop_pre] | 予想用に使う取得の時間窓 |
 | `[judge]` from / require_modes / logicals | 15:30 / [batch_stop] / [quote_today, labels_daily] | 答え合わせ用 |
 | `[limit_master]` night_from / night_until | 16:30 / 16:00 | ナイトを値幅表に固定する時間 |
-| `[auto_extract]` enabled ほか | false・command=[{python}, cli.py, run, --mode, {mode}]・timeout_min=240 | 足りない分の自動抽出 |
+| `[auto_extract]` enabled ほか | false・command=[{python}, cli.py, run, --mode, {mode}]・timeout_min=240・reserve_min=10（朝の待ちの最後に、取らせる時間として残す分数） | 足りない分の自動抽出 |
 | `[gapfill]` enabled / wait_running / wait_max_min | true / true / 30 | 自動抽出で取りに行くとき、足りないデータだけにする（一括を丸ごと流さない）。抽出ロイド君が取得中なら終わるまで待つ（最大30分）。自動抽出が切・抽出ロイド君の本体が無いときは取りに行かず、何を取ればよいかだけを collect の表示と data/raw/<予想日>/.gapfill.json に残す。画面は 設定 → 抽出ロイド君、`extractor gap-on` / `gap-off` |
 | `[gapfill.parts]`・`[gapfill.judge_parts]` | 論理名 → "<一括>:<取得>"（例 pts_night = "batch_stop_pre:jpts"） | 足りない入力ごとに、抽出ロイド君のどの一括のどの取得で取れるか。表に無い入力は [auto_extract.modes] の一括を丸ごと |
 | `[release_times]` enabled / timeout_sec | true / 180 | 答え合わせに☆があるとき、その銘柄だけ抽出ロイド君に1分足を取らせ、解除時刻を備考に入れる。取りに行くのは当日 16:00 より後・約1か月以内。抽出ロイド君を待つのは最大 timeout_sec 秒。画面は 設定 → 抽出ロイド君、`extractor release-on` / `release-off` |

@@ -52,6 +52,7 @@ setup がやること（結果は画面と `out/setup.log` に出る。✗ が�
 | `start_all.bat` | 起動の前の確認（Python・`.venv`・ライブラリ・tkinter・フォルダ・設定ファイルの書き方・ローカルAI がオンならつながるか）→ 自動読み込み（`watch`）→ メイン画面（`gui`）の順に起動。動いているものは起動しない。起動して4秒以内に落ちたら理由（`logs/<名前>.out.log` の最後）を出す。`--only watch` / `--only gui` で1つだけ |
 | `stop_all.bat` | メイン画面 → 自動読み込み の順に「閉じて」と頼み（`out/monitor/quit_<名前>.request`。1秒以内に自分で閉じる）、15秒答えなければそのプロセスと子だけを止める。止めたあと残っていないか確かめる |
 | `health_check.bat` | 何も起動・終了せず、上の確認＋動いているか＋自動読み込みが固まっていないかを出す。`--full` で `python -m stoppred doctor` も |
+| `autopilot.bat` | 統合自動運転: 抽出ロイド君 → 肥し → 仲良し君 → erume を、寄り前（5:40〜）と大引け後（17:40〜）に順番に流す。配信は既定でしない（`config/autopilot.toml`）。`--dry-run` で配信だけしない |
 
 - 中身は `python -m stoppred.tools.launcher start|stop|status|health`（`stoppred/tools/launcher.py`。常駐しない）。
 - 止める相手は、起動したときの記録 `logs/run/<名前>.json`（PID と「プロセスの作られた時刻」）で確かめる。記録の無い自動読み込み（ログオン時のタスクが起動したもの）は `out/monitor/watch.json` の PID を、コマンドラインに `stoppred` と `watch` があるときだけ相手にする。ポート番号や名前だけでは止めない。
@@ -448,7 +449,7 @@ T_N_E/
 
 | スクリプト | いつ | 中身 |
 | --- | --- | --- |
-| `daily_predict.sh` / `.bat` | 平日 6:00 | 休場日カレンダーの確認（`calendar --quiet`）→ collect（「予想直前」の終わりを最大30分待つ。`WAIT_MIN`）→ predict。手で置く運用は `COLLECT=0` で、書き終わって必須がそろう（`readiness --start-ok` が0）のを待つ。`ALLOW_MISSING=1` なら足りなくても代用して予想する（既定は止まる） |
+| `daily_predict.sh` / `.bat` | 平日 6:00 | 休場日カレンダーの確認（`calendar --quiet`）→ collect（「予想直前」の終わりを最大30分待つ。足りない分を取らせる・集め直す時間も合わせた合計。`WAIT_MIN`）→ predict。手で置く運用は `COLLECT=0` で、書き終わって必須がそろう（`readiness --start-ok` が0）のを待つ。`ALLOW_MISSING=1` なら足りなくても代用して予想する（既定は止まる） |
 | `daily_judge.sh` / `.bat` | 平日 19:00 | collect --for judge（「大引け後」の jpxquote の終わりを最大200分＝22:20 まで待つ。`JUDGE_WAIT_MIN`）→ judge |
 | `weekly_calibrate.sh` / `.bat` | 土曜 9:00 | calibrate（到達率表の更新案を出すだけ） |
 

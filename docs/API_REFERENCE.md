@@ -36,6 +36,8 @@ j = api.judge("2026-12-08")                  # judge.json と同じ形の dict
 
 例外 `StopPredError` の子クラスと終了コード: `MissingInputError`=1、`UnreadableFileError`=1（ファイルを開けない。`LayoutError` の子なので、推奨の入力なら使わずに続く。2026-12-23）、`DateGateError`=2、`HolidayError`=3、`LayoutError`=5（候補不足 4 は例外にしない）。定義は `stoppred/contracts.py`（`CONTRACT_VERSION = "1.0"`）。
 
+終了コード 7（`EXIT_BUSY`、2026-12-27）: 同じ予想日・同じパターンがほかで動いている。例外ではなく `RunResult(7, None, …)` で返り、何も書かない。`python -m stoppred ticket` は 0（今までどおり動く）か 7（統合運転の札があるので予約を見送る）を返す。札の形は core/runticket.py の先頭。
+
 ### 補助スコアのプラグイン
 
 `plugins/<名前>.py` に `score(row, direction, params) -> float`。`row` は候補の1行、`direction` は `"up"`/`"down"`、`params` は `strategies/stop_next_day.toml` の `[scorer_params.<名前>]`。加点 = score × `[scorers]` の加点幅（[plugins/README.md](../plugins/README.md)）。
@@ -126,6 +128,49 @@ URL は `url_env`（環境変数の名前）か git に入らない `config/outp
 - 記録: `logs/run/trio.json`（`last_start`・`origin`・`started.{extractor|erume}` に `at`・`how`・`dir`・`pid`・`create_time`、抽出ロイド君は `server_pid`・`port`）・`logs/run/trio.lock`・`logs/trio.out.log`（別のプロセスで流したときの出力）・`logs/trio_<名前>.out.log`（Mac/Linux の相手の出力）。
 - 相手に使うもの: 抽出ロイド君 `run/server.json`（読むだけ）・GET `/api/jobs`（起動の確認）・`.venv` の python で `tools/launcher.py stop --port N`（止める。取得中なら相手が止めない）。erume 127.0.0.1:`erume_port` への接続・GET `/api/status`。プロキシは通さない。
 - 環境変数 `NAKAYOSHI_TRIO=1`: これが付いて開いたメイン画面は一緒に起動を流さない（start_all.bat・一緒に起動から開いたとき）。
+
+## 統合自動運転（stoppred/autopilot.py、2026-12-26）
+
+- コマンド: `python -m stoppred autopilot`（TECHNICAL_REFERENCE）。見るだけなら `plan`・`dashboard`。常駐は `serve`、タスク スケジューラなどから1回ずつなら `run --slot morning|close`。
+- 工程: `check` → `extract` → `collect` → `store_raw` → `predict` → `store_predict` → `prepare` → `deliver` → `store_delivery`。
+- 相手に流すもの: 抽出ロイド君 `cli.py run --mode batch_stop_pre|batch_stop`、肥し `-m app.ops start --no-browser`・`-m app.cli import-source extractor_files|extractor|nakayoshikun|erume … --since`、erume `scripts/import_images.py`・`plan_delivery.py`（`node scripts/py.mjs` 経由）と `python -m stoppred erume`。
+- 相手から読むもの: 抽出ロイド君 `output/manifest/*.json`、erume の `output/manifest.json`・`registered.json`（配信登録したかは registered.json で決める）。
+- 記録 `out/autopilot/<日付>/<slot>.json`（`schema: nakayoshi-autopilot/1`）: `steps.<工程>.{state,attempts,why,at}`・`versions`・`seal`（予想と画像の sha256）・`spool`（肥しに入れ直す工程）。state は pending・running・done・waiting・retry・failed・held・confirm（配信したか不明）・off・spooled。
+- `steps.<工程>.code` は異常の番号、`partial` は「進めてよいが、できなかったものがある」（どちらも当てはまるときだけ付く）。
+- `remake`: 人が predict 以前からのやり直しを選んだ印。予想・答え合わせが出来たら消える。寄り前は `deliver_until` を過ぎると、出来ている予想は作り直さず前のまま続け、書き換わっていれば止める（まだ1回も出していない予想は出す）。
+
+### 受け渡しの記録 tool-link/1（stoppred/link.py、2026-12-27）
+
+- 場所は `T_N_E/連携/<対象日>/<run_id>/`（T_N_E を使わない設定なら `out/autopilot/link/`）。工程ごとに `<番号>_<工程>.json`、運転全体が `run.json`。形は [schemas/tool-link-1.schema.json](../schemas/tool-link-1.schema.json)。書く前に自分で検証する。
+- `run_id` は `<YYYYMMDD>-morning|night-<2桁の番号>`。`off` だった工程を後から流すと番号が1つ上がる。
+- `revision` は中身が変わったときに1つ上がり、前の版は `<番号>_<工程>.r<版>.json` に残る。`file_path` は各ツールのフォルダからの場所（PC の絶対パスは書かない）。
+- `run.json` の `wrong_moves` は、表に無い状態の移り方をした回数の記録（普段は空）。
+- 書けないとき・検証に合わないときも、取得と予想は止めない。ただし配信へは進まない（配信の証拠がそろわない）。
+
+| processing_status | いつ |
+|---|---|
+| PENDING・QUEUED・RUNNING・VALIDATING | まだ・順番待ち・実行中・中身の確かめ中 |
+| WAITING_DATA・WAITING_APPROVAL | データ待ち・erume の画面の承認待ち |
+| RETRYING・PAUSED | やり直し待ち（肥しへの入れ直しも）・一時停止と緊急停止 |
+| SUCCESS・PARTIAL_SUCCESS | できた・一部だけできた |
+| FAILED・BLOCKED・UNKNOWN・CANCELLED | 失敗・止めた・結果が不明・流さない設定 |
+
+| 番号 | 意味 | 自動でやり直すか |
+|---|---|---|
+| E101・E102・E103 | ツールが見つからない・異常終了・時間切れ | 配信以外はする |
+| E201・E202・E203 | 通信の失敗・取得元の拒否・まだ公表されていない | E202 はしない |
+| E301〜E305 | 必須データの不足・日付違いか古い・形式の変化・ハッシュの不一致・件数の異常 | E303・E305 はしない |
+| E401・E402 | 予想の失敗・答え合わせの失敗 | 締切まで |
+| E501〜E505 | 画像の不足・承認なし・配信先の画面かログイン・配信の結果が不明・二重配信のおそれ | 画像の作り直しだけ |
+| E601 | 肥しへの保存の失敗 | する |
+| E701・E702・E703 | 空き容量・時計・締切 | しない |
+
+### 運転の札・写し・整合性（2026-12-27）
+
+- 運転の札 `T_N_E/連携/運転の札.json`: `schema_version`（tool-link/1）・`data_type`（run.ticket）・`run_id`・`target_date`・`session`（morning・night）・`started_at`・`expires_at`。今日の札で期限内なら、各ツールは自分の予約を見送る。手での操作と、統合自動運転からの依頼は止めない。
+- 肥しへは `import-source … --result-json`（肥し 0.9.33 から）で頼み、返った `originals[].sha256` と写しの SHA-256 が同じときだけ「一致を確認」とする。それより古い肥しでは一致を確かめられないので、写しを消さない。
+- 整合性15項目の結果 `mismatch.json`: `items[]` に `no`・`check`・`result`（OK・NG・不明・対象外）・`detail`。肥しが `result = NG` を相違として読む。
+- erume へは `python -m stoppred erume … --caller controller --delivery-mode <配信モード> --deadline <HH:MM> --image-sha256 <画像>`。送信の確認は erume の `scripts/check_sent.mjs --json`。
 
 ## erume に配信予約を頼む（stoppred/erume_deliver.py、2026-12-15）
 

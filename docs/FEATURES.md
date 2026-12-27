@@ -27,6 +27,7 @@
 | 照合ゲート（別営業日・2倍値幅帯・コード破損など E01〜E21） | 実装済み | predict の中で自動 | core/gates.py・core/layout.py | R-07（E10 で停止を確認） |
 | 補助スコア（新A 業種・新C 取組比率・新D 貸株・新E 前日S高） | 実装済み・既定オフ（加点幅すべて 0） | strategies/stop_next_day.toml `[scorers]` | plugins/ | 自動テストのみ |
 | 予想タイプ一覧（短期1〜16・長期L1〜L11を毎回流して SQLite に残す、G1〜G11 はデータが増えたら） | 一部実装（タイプごとの状態は config/predict_types.toml の `status` 列。「稼働」「部品あり」「未着手」などが混在） | `types list/run/judge/stats/data`・ツール → 予想タイプ | ptypes/ | R-15（list のみ） |
+| 足りない過去の日足を肥しの受け渡しファイルから補う | 実装済み（既定オフ） | control.toml `[link] handoff`・`handoff` | handoff.py | 自動テスト（test_handoff）。本物のファイルは未確認 |
 | 新しい銘柄を探す（scout、予想とは別の参考一覧） | 実装済み | `scout`・保守「新しい銘柄を探す」 | scout.py | R-16 |
 | ローカルAIの解説（Ollama / LM Studio） | 実装済み・既定オフ | ツール → ローカルAIの設定・`ai` | ai/ | R-21（オフ表示のみ。AI 接続は NOT TESTED） |
 
@@ -52,7 +53,7 @@
 | 予想の前の前日/当日確認（足りないデータのファイル名を出す。予想は止めない） | 実装済み | `daycheck`・predict の前に自動（標準エラー） | core/dayfolders.py | R-31 |
 | T_N_E から取りに行く（抽出ロイド君out/manifest・抽出ロイド君out/Raw/<日付>原本・加工・仲良し君in） | 実装済み（T_N_E のフォルダがあるときだけ） | 自動（control.toml `[tne]` read_raw・read_in） | tne.py・collect.py・core/dayfolders.py | 自動テストのみ |
 | 抽出ロイド君を PC から探す・使う／使わない・足りない分の自動抽出 | 実装済み（自動抽出は既定オフ） | 設定 → 抽出ロイド君・`extractor` | extractor.py | R-22（show のみ） |
-| 予想に足りないデータだけを抽出ロイド君に取らせる（足りない入力ごとに、一括のうちその取得だけ。取得中なら終わるのを待つ。jpxquote は抽出ロイド君の「続きから」） | 実装済み（2026-12-20、[gapfill] は既定で入。取りに行くのは自動抽出が入のときだけ。切のときは何を取ればよいかだけ記録） | 設定 → 抽出ロイド君・`extractor gap-on` / `gap-off`・collect.toml `[gapfill]` | gapfill.py・tools/extract_only.py・collect.py | 自動テスト（test_gapfill 15件）・本物の抽出ロイド君（rxo-1-2-3/extractor-droid-no1 `efe8d04` の写し）で選んだ取得だけ流れることを確認。取得そのもの（通信）・Windows 実機・設定の画面は未確認 |
+| 予想に足りないデータだけを抽出ロイド君に取らせる（足りない入力ごとに、一括のうちその取得だけ。取得中なら終わるのを待つ。朝の予想では、待つ・取らせるの合計は --wait-min まで。jpxquote は抽出ロイド君の「続きから」） | 実装済み（2026-12-20、[gapfill] は既定で入。取りに行くのは自動抽出が入のときだけ。切のときは何を取ればよいかだけ記録） | 設定 → 抽出ロイド君・`extractor gap-on` / `gap-off`・collect.toml `[gapfill]` | gapfill.py・tools/extract_only.py・collect.py | 自動テスト（test_gapfill 15件・test_wait_limit 6件）・本物の抽出ロイド君（rxo-1-2-3/extractor-droid-no1 `efe8d04` の写し）で選んだ取得だけ流れることを確認。取得そのもの（通信）・Windows 実機・設定の画面は未確認 |
 | 抽出ロイド君のファイルを「貯めて溜めて肥し」の窓口から受け取る（同じ名前・同じ中身。使えない・足りないときはファイルから集め直す） | 実装済み（2026-12-26、既定は切＝ファイルだけ） | 設定 → 抽出ロイド君の「受け取り方」・`extractor koyashi-auto` / `koyashi-only` / `koyashi-off` / `koyashi-check`・collect.toml `[koyashi]` | koyashi.py・collect.py | 自動テスト（test_koyashi 26件）・本物の肥しのサーバー（Linux）とつないで同じファイル・同じ予想になることを確認。Windows 実機・本物のデータは未確認 |
 | 当日の4本値が無いとき別のデータで代わりを作る（途中までの JPX株価 → JPX株価の日足 → JPXクオート。--allow-missing のときは JAX・PTS も） | 実装済み（設定で切れる） | 自動（control.toml `[substitute]`）・設定 → オプション機能 | loaders/substitute.py | 自動テストのみ（test_quote_substitute） |
 | JAX の値幅表が無い日に、東証の値幅の決まりで翌営業日の上限・下限を計算して予想する（値幅の拡大・分割などの除外つき。JAX の空売り規制が無いときは東証の分で続ける） | 実装済み（設定で切れる） | 自動（control.toml `[substitute] jax_missing`）・設定 → オプション機能 | loaders/limit_calc.py | 自動テスト（test_limit_calc。JAX がある過去9日との突き合わせを含む）。JAX が本当に無い日の通しは未確認 |
@@ -91,6 +92,8 @@
 
 | 機能 | 状態 | 入口 | 主なコード | 動作確認 |
 |---|---|---|---|---|
+| 予想・答え合わせを1度に1つだけにする・統合運転の日は予約を見送る | 実装済み（どちらも既定オン。札が無い PC では今までどおり） | 自動・`ticket` | core/runlock.py・core/runticket.py | 自動テスト（test_run_once）。Windows 実機は未確認 |
+| 記録と設定の自動の控え（1日1回・10 世代・戻して確かめる） | 実装済み（既定オン） | 毎日の答え合わせの最後・`backup` | backup.py | 自動テスト（test_backup）。Windows 実機は未確認 |
 | 自動読み込み（watch、level 1 分析 / 2 予想 / 3 erume） | 実装済み（level 2 が既定） | `watch`・ログオン時のタスク | watch.py | R-02・R-24（--once）・B-03（置いたファイル → 予想3パターン → 通知） |
 | 予想のトリガー（ファイル・ボタン・時刻） | 実装済み（時刻は既定オフ） | 設定 → トリガー | control.py・watch.py | 自動テストのみ |
 | 分析の中断・いらないデータの削除（SQLite の古い日も。`store_keep_days`、既定は消さない） | 実装済み | オプションボタン・`stop`・`cleanup` | control.py・cleanup.py・core/store.py | R-17（cleanup の一覧のみ）・U-05（SQLite の整理）・C-09（画面から削除・処理の中止） |
@@ -115,6 +118,11 @@
 | 画面に収まらないときの縦スクロールバー | 実装済み | gui/vscroll.py（gui.toml `scrollbar`、表示メニュー） | 自動テスト（xvfb、test_gui の test_main_window_vertical_scrollbar）。Windows 実機は未確認 |
 | 設定ウィンドウ（10タブ。「一緒に起動」「保存先（T_N_E）」を含む） | 実装済み | gui/settings.py | 自動テスト |
 | 3アプリの見守りモニター（抽出ロイド君・仲良し君・erume をロボットのアニメで見る。進み具合・残り時間・エラーの吹き出し・各アプリの今の設定・デモ） | 実装済み（2026-12-14） | appwatch.py・gui/monitor_window.py（表示メニュー・monitor.bat・`appmonitor`。control.toml `[appmonitor]`） | 自動テスト（test_appmonitor 20件）・本物の抽出ロイド君（release 20261213_2100 を Linux で起動）と erume の daily.mjs のログで確認（TEST-MON）。Windows 実機は未確認 |
+| 統合自動運転（抽出ロイド君 → 肥し → 仲良し君 → erume を、寄り前と大引け後の2回、順番と条件を守って流す。運転モード11種・配信モード5段階・続きから・やり直し・緊急停止・計画の表示・配信したか不明のときの人の判断・送信の確認） | 実装済み（2026-12-27）。配信は既定で禁止。外への通知・前場／後場／夜間の運転は未実装 | autopilot.py（autopilot.bat・`autopilot`。config/autopilot.toml） | 自動テスト（test_autopilot）・4ツールの実コードを見本データで通した（TEST-C200）。Windows 実機・本物の取得・本物の配信は未確認（TD-30） |
+| 4ツールの受け渡しの記録（`tool-link/1`。どのツールのどの版が何を作り、どこまで進んだかを同じ形で残す。作り直したら前の版も残す） | 実装済み（2026-12-27）。既定で書く。肥し 0.9.34 から取り込める | link.py（autopilot.toml `[link] enabled`） | 自動テスト（test_link）。Windows 実機・本物のデータは未確認（TD-30） |
+| 運転の前後の点検（始める前の点検・配信へ進む7つの証拠・整合性15項目・肥しからの再供給の比較） | 実装済み（2026-12-27）。宛先と人数は erume が確かめ、ここでは「不明」（KI-61） | flightcheck.py | 自動テスト（test_flight） |
+| 肥しに入れる前の写し（実体コピー・版・SHA-256 の一致を確かめてから片付け） | 実装済み（2026-12-27） | spool.py（autopilot.toml `[spool]`） | 自動テスト（test_flight）・TEST-C200 |
+| 知らせ・運転結果の報告・読むだけの画面 | 実装済み（2026-12-27）。外へは送らない | flightreport.py（`autopilot plan`・`dashboard`） | 自動テスト（test_flight） |
 | 3アプリを一緒に起動（抽出ロイド君・仲良し君・erume のどれかを起動すると残りも起動。動いているものは起動しない・一緒に起動したものだけ一緒に止める。設定に受け渡しフォルダが入っていても、近くのアプリ本体を探して起動する） | 実装済み（2026-12-15、本体探しは 2026-12-28） | trio.py（start_all.bat・stop_all.bat・main.bat／メイン画面・自動読み込みの見張り・「設定 → 一緒に起動」・`trio`。control.toml `[trio]`） | 自動テスト（test_trio 8件）・release 20261213_2100 の本物の抽出ロイド君・erume を Linux で起動して確認（TEST-TRIO）。Windows 実機は未確認（TD-21） |
 | 動いている版の表示と、古い版のまま動いているときの知らせ | 実装済み（2026-12-28） | version_info.py（メイン画面の題名・実行中ログ・logs/launcher.log・`health_check.bat`・自動読み込みの開始の行） | 自動テスト（test_peer_dirs_version）。Windows 実機は未確認 |
 

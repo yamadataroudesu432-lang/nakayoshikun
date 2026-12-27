@@ -7,6 +7,7 @@ __pycache__/
 /data/history/
 /data/store/
 /data/koyashi_cache/
+/backups/
 !/data/raw/.gitkeep
 !/data/history/.gitkeep
 /.venv/
@@ -14,6 +15,7 @@ __pycache__/
 *.tmp
 /config/outputs.local.toml
 /config/watch.local.toml
+/config/autopilot.local.toml
 /config/export.local.toml
 /config/gui.local.toml
 /config/marks.local.toml

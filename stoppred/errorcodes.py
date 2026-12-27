@@ -1,7 +1,7 @@
 """エラーコードの一覧（意味・原因・対処）。メイン画面の「エラーコード」タブと `python -m stoppred codes` が読む。
 
 仲良し君が出すコードはこの4種類だけ。値の正はそれぞれの持ち主にあり、ここは説明を1か所に集めたもの:
-  終了コード  0〜5       … stoppred/contracts.py の EXIT_*（predict・judge・collect などの戻り値。status.json・日付の一覧の数字）
+  終了コード  0〜7       … stoppred/contracts.py の EXIT_*（predict・judge・collect などの戻り値。status.json・日付の一覧の数字）
   画面の記録  -1・127    … メイン画面のボタンで流したとき（stoppred/gui/app.py の Runner）
   E01〜E21               … 入力データで起きる想定エラー（docs/設計書.md の 6 章。run.log・status.json の警告）
   入力の診断  D-種類     … 悪い入力ファイルの判定（stoppred/core/diagnose.py の Problem.kind。out/errors/）
@@ -54,6 +54,12 @@ CODES: list[Code] = [
          "入力ファイルの列名・形が config/layouts/ の決まりと合わない（取得元のサイトが表を変えた等）。",
          "status.json の列名とファイル名を見て config/layouts/ に別名を足す。「入力の検査」ボタンで中身を確かめる。",
          _EXIT_WHERE),
+    Code("6", G_EXIT, "ファクトチェックで食い違い", "答え合わせの記号・騰落率・集計・4本値のどれかが計算と合わない（factcheck）。",
+         "factcheck.json の problems を見て、入力を直してから答え合わせを流し直す。", _EXIT_WHERE),
+    Code("7", G_EXIT, "同じ予想日・同じパターンがほかで動いている",
+         "画面・コマンド・毎日の予約・統合コントローラーのどれかが、同じ予想か答え合わせを流している。"
+         "ticket では「統合運転の実行中なので予約を見送る」の意味。",
+         "先に動いている方が終わるのを待つ。何も書いていないので、そのままでよい。", _EXIT_WHERE),
     # ---- 画面の記録（gui/app.py の Runner）---------------------------------------------------
     Code("-1", G_GUI, "中止で止めた", "「中止」ボタン・分析の中断で、途中で止めた。",
          "そのままでよい。続きをするときはもう一度ボタンを押す。", "実行ログ・日付の一覧"),

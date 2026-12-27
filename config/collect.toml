@@ -47,6 +47,8 @@ app_dir = ""
 # 1モードの打ち切り（分）
 # 大引け後の一括（batch_stop）は株価を全銘柄（約3,700）取るので、目安で約130分かかる。途中で切ると取得記録が残らないので余裕を持たせる
 timeout_min = 240
+# 朝の予想（collect --wait-min）で、取らせる時間として待ちの最後に残す分数。待つ・取らせるの合計は --wait-min を超えない
+reserve_min = 10
 # 足りない入力が下の表に無いときに流すモード
 predict_mode = "batch_stop_pre"
 judge_mode = "batch_stop"

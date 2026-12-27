@@ -28,6 +28,8 @@ EXIT_DATE_GATE = 2         # 日付照合に失敗（別営業日のデータ）
 EXIT_HOLIDAY = 3           # 休場日
 EXIT_FEW_CANDIDATES = 4    # 候補が n 未満（出力はされる）… B が使う
 EXIT_LAYOUT = 5            # 入力のレイアウト不一致
+# 6 はファクトチェックの食い違い（stoppred/factcheck.py）
+EXIT_BUSY = 7              # 同じ予想日・同じパターンがほかで動いている（core/runlock.py）。ticket では「見送る」
 
 
 class StopPredError(Exception):
