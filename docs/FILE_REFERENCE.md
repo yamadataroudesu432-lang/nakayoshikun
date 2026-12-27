@@ -30,6 +30,7 @@
 | `.gitignore` | Git の管理外の指定 | out/・data/raw/・data/history/・data/store/・.venv/・*.local.toml・logs/*・assets/fonts/ を除外 | 秘密・PC ごとの設定・生成物を入れないため | *.local.toml を外すと秘密がコミットされる恐れ | 実装済み |
 | `README.md` | 取扱説明書（利用者向けの本体） | 導入・毎日の操作・出力・設定・自動実行・テスト | docs/manual/index.html と内容を合わせる決まり（README 冒頭） | コマンド・設定を変えたら直す | 実装済み |
 | `health_check.bat` | Windows 稼働チェック | python -m stoppred.tools.launcher health [--full] | launcher.py（--full で doctor） | UTF-8・CRLF | 実装済み |
+| `autopilot.bat` | Windows 統合自動運転 | python -m stoppred autopilot serve [--dry-run] | autopilot.py・config/autopilot.toml | UTF-8・CRLF | 実装済み（Windows 実機は未確認） |
 | `logs/README.txt` | logs フォルダの説明 | launcher.log・*.out.log・実行中ログ.log・run/*.json の意味 | launcher.py | logs/ の中身は git に入れない（README.txt だけ） | 実装済み |
 | `main.bat` | Windows メイン画面を開く | pythonw -m stoppred gui（無ければ python）。開けない原因を表示 | stoppred.gui | UTF-8・CRLF | 実装済み |
 | `monitor.bat` | Windows 3アプリの見守りモニターを開く（`--demo` でデモ） | pythonw -m stoppred appmonitor（無ければ python）。開けない原因を表示。2つ目は開かない | stoppred.appwatch・gui/monitor_window.py | UTF-8・CRLF | 実装済み |
@@ -60,6 +61,7 @@
 | パス | 役割 | 主な処理・中身 | 関係・依存 | 変更時の注意 | 状態 |
 |---|---|---|---|---|---|
 | `config/ai.toml` | ローカルAI（既定オフ）と scout の点数。画面保存は ai.local.toml | 設定（TOML/CSV） | CONFIGURATION.md | 数字はコードでなくここで変える。*.local.toml が上に重なる | 実装済み |
+| `config/autopilot.toml` | 統合自動運転の時刻・やり直し・配信（既定はしない） | 設定（TOML/CSV） | CONFIGURATION.md | 数字はコードでなくここで変える。*.local.toml が上に重なる | 実装済み |
 | `config/backtest_compose.toml` | バックテスト専用の組み合わせ表（日次の predict は読まない） | 設定（TOML/CSV） | CONFIGURATION.md | 数字はコードでなくここで変える。*.local.toml が上に重なる | 実装済み |
 | `config/collect.toml` | 抽出ロイド君→data/raw の集め方・時間窓・自動抽出・日付フォルダ [folders]。PC別は collect.local.toml | 設定（TOML/CSV） | CONFIGURATION.md | 数字はコードでなくここで変える。*.local.toml が上に重なる | 実装済み |
 | `config/control.toml` | トリガー・オプションボタン・銘柄数・画像・ファクトチェック・モニター・つながり・T_N_E [tne]。画面保存は control.local.toml | 設定（TOML/CSV） | CONFIGURATION.md | 数字はコードでなくここで変える。*.local.toml が上に重なる | 実装済み |
@@ -123,6 +125,7 @@
 | `plugins/sector_strength.py` | 新A 業種（設計書 3.3）: 33業種の前日比率で上位 top_n（S安は下位 top_n）に入る銘柄に 1。 | 10 行 | 標準ライブラリのみ | 加点幅は strategies/stop_next_day.toml の [scorers]（現在すべて 0＝無効）。例外は加点0で予想は止めない | 実装済み・加点幅 0 で無効 |
 | `plugins/short_squeeze.py` | 新C 取組比率（設計書 3.3）: 取組比率（売残÷買残）が高く売残が増えている銘柄は S高側に 1（踏み上げ）。 | 24 行 | 標準ライブラリのみ | 加点幅は strategies/stop_next_day.toml の [scorers]（現在すべて 0＝無効）。例外は加点0で予想は止めない | 実装済み・加点幅 0 で無効 |
 | `schemas/predict.schema.json` | predict.json の JSON Schema（★ 約束） | writers/json.py が書く前に検証 | erume（scripts/from_predictor.py）が読む形 | 項目を足すときは schema_version を上げる | 実装済み |
+| `schemas/tool-link-1.schema.json` | 4ツールの共通連携仕様 tool-link/1 の受け渡しの記録の JSON Schema（28項目と足せる項目） | tests/test_link.py が検証 | stoppred/link.py が書く形・肥しが読む形 | 項目を消す・意味を変えるときは仕様の版を上げる（肥しも直す） | 実装済み |
 
 ## stoppred/（本体）
 
@@ -153,6 +156,7 @@
 | `stoppred/core/jp_calendar.py` | 東証の休場日カレンダーを Python で作る（config/holidays.csv の自動入れ込み）。 | 392 行 | 内部: core.calendar | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
 | `stoppred/core/layout.py` | レイアウト検証（設計書 14.1 の L1〜L7）。 | 348 行 | 内部: contracts・core.io_utils<br>外部: numpy・pandas | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
 | `stoppred/core/marks.py` | オリジナルの的中記号（ユーザーが記号と式を決める）。 | 276 行 | 標準ライブラリのみ | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
+| `stoppred/core/mask.py` | 鍵・トークン・Webhook の URL を伏せる（gui/livelog.py から移した。中身は同じ）。2026-12-26 | 18 行 | 標準ライブラリのみ | 画面のログと link.py が使う。tkinter を使わない | 実装済み |
 | `stoppred/core/price_limit.py` | 制限値幅とストップ値段（設計書 3.1、E03・E04）。 | 72 行 | 外部: numpy・pandas | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
 | `stoppred/core/readiness.py` | 入力データの集まり具合と、今のデータで予想したときの信用度（目安）。 | 332 行 | 内部: core.discover・loaders._pts | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
 | `stoppred/core/ready.py` | 入力フォルダを読んでよいかの自動判定（合図のファイルは使わない）。 | 128 行 | 内部: core.unzip | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
@@ -173,6 +177,7 @@
 | `stoppred/export.py` | 予想で使ったデータのダウンロード（項目別・一括、Excel / CSV）。 | 555 行 | 内部: stoppred・contracts・core.calendar・core.io_utils・core.store・features・ptypes・strategies.registry…<br>外部: openpyxl・pandas | 変えたら関係する資料（PROJECT_RULES.md の対応表）を確認する | 実装済み |
 | `stoppred/extractor.py` | 抽出ロイド君（extractor-droid-no1）とのつながり: PC の中から探す・出力を調べる・使うかどうかの設定。 | 759 行 | 内部: collect・core.discover・tne・tools.setup_env | 変えたら関係する資料（PROJECT_RULES.md の対応表）を確認する | 実装済み |
 | `stoppred/gapfill.py` | 予想・答え合わせに足りないデータだけを抽出ロイド君に取らせる（足りない入力→一括のうちその取得、取得中なら待つ、.gapfill.json に記録）。2026-12-20 | 約 210 行 | 内部: extractor・trio・appwatch | [gapfill.parts] の取得の名前は抽出ロイド君の core/settings.py の batch_modes に合わせる。tests/test_gapfill.py | 実装済み |
+| `stoppred/handoff.py` | 肥しの受け渡しファイル（tamete_handoff.sqlite）から、予想タイプの足りない過去の日足だけを補う。 | 約 150 行 | 内部: tne・control・ptypes.bars<br>外部: なし | 形式の正本は rxo-1-2-3/tamete の docs/HANDOFF_FORMAT.md | 実装済み（既定オフ） |
 | `stoppred/koyashi.py` | 肥し（貯めて溜めて肥し）の窓口から、取得記録とファイルを受け取る。collect の「どこから読むか」（FileSource・KoyashiSource）、中身の確認、受け取り場所の片付け、つながるかの確認。2026-12-26 | 約 300 行 | 標準ライブラリだけ。内部: collect | 窓口の約束（tamete-mado/1）は rxo-1-2-3/tamete の docs/API_REFERENCE.md。鍵をログ・記録に出さない。tests/test_koyashi.py | 実装済み |
 | `stoppred/extract_plan.py` | 「抽出ロイド君で抽出」のあと、どの日に集めるか（時計だけで決める）・結果を 0／4／1 のどれで知らせるか。2026-12-22 | 約 140 行 | 内部: collect・gapfill・core.calendar・core.layout | 変えたら SPECIFICATION 1章・トリガーとオプション機能.md | 本体 |
 | `stoppred/release_times.py` | ☆（一時ストップ）の解除時刻。☆の銘柄だけ抽出ロイド君に1分足を取らせ、数えて material の前に足す。2026-12-27 | 約 280 行 | 内部: features.news・extractor・collect。抽出ロイド君の `cli.py minute --result-json`・取得記録・原本 `Yahoo1分足_<日付>_<コード>` | 文の形を変えたら has_release と imaging.spec_remark も。長さは erume の備考に収める（news.WIDTH）。tests/test_release_times.py | 実装済み |
@@ -204,6 +209,11 @@
 | `stoppred/imaging.py` | 提供スペースの画像を PNG に書き出す（上昇・下落をまとめて1枚／別々の2枚／上昇だけ／下落だけ）。 | 712 行 | 内部: control・fonts・gui・sheet・tne<br>外部: PIL | 変えたら関係する資料（PROJECT_RULES.md の対応表）を確認する | 実装済み |
 | `stoppred/links.py` | 抽出ロイド君・erume とのつながり（いま動いていて、つながっているか・in と out のどちら向きか）。 | 583 行 | 内部: stoppred・collect・control・gui.state・tools.launcher・writers | 変えたら関係する資料（PROJECT_RULES.md の対応表）を確認する | 実装済み |
 | `stoppred/erume_deliver.py` | erume に配信予約を頼む: erume のフォルダで `node scripts/deliver.mjs` を1回流す（承認は erume の画面）・`erume` コマンド。 | 402 行 | 内部: links・trio | erume の中身は変えない。配信登録は erume の承認があるときだけ | 実装済み |
+| `stoppred/autopilot.py` | 統合自動運転: 抽出ロイド君 → 肥し → 仲良し君 → 肥し → erume → 肥し を工程の順に流す。運転モード・配信モード・続きから・やり直し・配信の確かめ・送信の確認・運転の札・`autopilot` コマンド | 約 1200 行 | 内部: collect・extractor・erume_deliver・gapfill・monitor・watch・link・spool・flightcheck・flightreport | 配信は自動でやり直さない決まりを崩さない（tests/test_autopilot.py） | 実装済み |
+| `stoppred/spool.py` | 肥しに入れる前の写し（実体コピー・版・状態）と、肥しの返事との一致の確かめ | 約 180 行 | 内部: autopilot | 一致を確かめていない写しを消さない | 実装済み |
+| `stoppred/flightcheck.py` | 始める前の点検・配信へ進む7つの証拠・整合性15項目・肥しからの再供給の比較 | 約 300 行 | 内部: autopilot・link・collect | 証拠を減らさない。分からないものは OK にせず「不明」 | 実装済み |
+| `stoppred/flightreport.py` | 知らせ・報告・計画の表示・読むだけの画面 | 約 280 行 | 内部: autopilot・flightcheck・link・spool | 画面に操作のボタンを付けない。127.0.0.1 だけ | 実装済み |
+| `stoppred/link.py` | 受け渡しの記録（tool-link/1）と運転の札を書く・確かめる。autopilot の状態を共通の14状態に置き換え、表に無い移り方を見つける | 約 540 行 | 内部: autopilot・control・core.mask | 各ツールのファイルは読むだけ。書けなくても取得と予想は止めない（配信へは進まない） | 実装済み・既定で書く（[link] enabled） |
 | `stoppred/trio.py` | 3アプリを一緒に起動: 抽出ロイド君・erume を相手自身の入口で起動・応答の確認・一緒に起動したものだけ止める・自動読み込みの中の見張り（Follower）・`trio` コマンド。 | 729 行 | 内部: control・links・tools.launcher・watch | 相手のアプリの中身は変えない。ポート番号だけで止めない | 実装済み |
 | `stoppred/version_info.py` | 動いている版と、近くに置いてある新しい版・古い版のまま動いているものを調べる（画面・ログ・launcher が使う）。2026-12-28 | 76 行 | 標準ライブラリだけ | 読むだけ。版の書き方（`__version__`）を変えたら直す | 実装済み |
 | `stoppred/loaders/__init__.py` | ローダーの共通部分と一括読み込み（設計書 11.1）。無い・読めない入力は未使用のファイルの中身から代わりを探す（_auto）。 | 576 行 | 内部: contracts・core.autosub・core.calendar・core.discover・core.io_utils・core.layout・core.readiness・loaders.substitute<br>外部: odf・pandas | 入力の読み方が変わる。config/sources.toml・config/layouts/ と合わせ、tests/test_real_1207.py・test_layout.py で確かめる。SQLite の t_<表> の列も変わる（DATABASE.md） | 実装済み |
@@ -225,6 +235,7 @@
 | `stoppred/loaders/substitute.py` | 代用して予想する（predict --allow-missing）ときの、当日の4本値（quote_today）の作り方。 | 319 行 | 内部: core.reference・loaders.limit_master<br>外部: numpy・pandas | 入力の読み方が変わる。config/sources.toml・config/layouts/ と合わせ、tests/test_real_1207.py・test_layout.py で確かめる。SQLite の t_<表> の列も変わる（DATABASE.md） | 実装済み |
 | `stoppred/monitor.py` | 状況モニター（拡張機能の「現在の状況ビュワー」用）。out/monitor/ に今の状態と出来事を書く。 | 138 行 | 内部: control | 変えたら関係する資料（PROJECT_RULES.md の対応表）を確認する | 実装済み |
 | `stoppred/appwatch.py` | 3アプリの見守りモニターの中身: 抽出ロイド君（run/server.json と 127.0.0.1 の読むだけの問い合わせ）・仲良し君（out/monitor）・erume（logs/daily のログ）の様子と設定を読む。デモの模擬データ。`appmonitor` コマンド。 | 764 行 | 内部: control・links・tools.launcher・errorcodes・watch | 相手のアプリは読むだけ（書かない・命令しない）。鍵などの秘密は出さない | 実装済み |
+| `stoppred/backup.py` | 記録と設定の自動の控え（1日1回・10 世代）と、別のフォルダへ戻して確かめる命令。 | 約 290 行 | 内部: control・core.store・watch | 控えの形は manifest.json（nakayoshi-backup/1） | 実装済み |
 | `stoppred/ptypes/__init__.py` | 予想タイプの一覧（config/predict_types.toml）と、そのオン／オフ・データの有無の判定。 | 276 行 | 内部: core.datefmt・core.store | 画面からも読むので ptypes/__init__.py に pandas を持ち込まない（軽さの決まり）。SQLite の ptype_* 表（DATABASE.md） | 実装済み |
 | `stoppred/ptypes/bars.py` | 日足（1銘柄1日1行）を SQLite の bars に貯める。予想タイプの日足の計算と答え合わせに使う。 | 187 行 | 内部: loaders.jpx_json・strategies.long_term<br>外部: pandas | SQLite の bars / ptype_meta を作る | 実装済み |
 | `stoppred/ptypes/report.py` | 管理側が見る、予想タイプの全項目のデータ（集計と明細）。 | 276 行 | 内部: stoppred・core.store<br>外部: numpy・pandas | 画面からも読むので ptypes/__init__.py に pandas を持ち込まない（軽さの決まり）。SQLite の ptype_* 表（DATABASE.md） | 実装済み |
@@ -302,6 +313,7 @@
 | `tests/test_calibrate.py` | 較正（B）。履歴から到達率表の更新案を作り、設定ファイルは書き換えないこと。 | 96 行 | 内部: evaluate.calibrate<br>外部: pandas | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_collect.py` | collect（抽出ロイド君の取得記録 → data/raw/<予想日>/）。 | 319 行 | 内部: __main__・api・collect・contracts・core.discover・evaluate.judge・features<br>外部: pandas・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_contracts.py` | 特徴量の表が contracts.py の列定義どおりか（A → B の約束）＋合成データでの中身。 | 77 行 | 内部: contracts・features<br>外部: pandas・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
+| `tests/test_backup.py` | 記録と設定の自動の控え。 | 約 160 行 | 内部: backup・core.store<br>外部: pytest | テストを消す・飛ばして緑にするのは禁止（DEVELOPMENT 2章） | 実装済み |
 | `tests/test_custom_marks.py` | オリジナルの的中記号（stoppred/core/marks.py）と、その設定ウィンドウ・答え合わせ・成績への反映。 | 140 行 | 内部: stoppred・core・evaluate.judge・gui・gui.marks_dialog<br>外部: pandas・pytest・tkinter | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_day_ref.py` | 1日古いファイルを使わない・代用する・確かめられなければ止める・正しい日は止めない。 | 212 行 | 内部: api・core.price_limit・core.readiness・loaders.day_ref・tests.synth<br>外部: pandas・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_datefmt.py` | フォルダ名・ファイル名の日付をどの書き方でも読む（stoppred/core/datefmt.py）。 | 81 行 | 内部: core.datefmt<br>外部: pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
@@ -321,6 +333,7 @@
 | `tests/test_gui.py` | メイン画面（stoppred/gui）。中身を集める state.py は tkinter なしで確かめる。 | 633 行 | 内部: stoppred・__main__・core.readiness・gui・gui.app・tools.setup_env<br>外部: pytest・tkinter | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_change_rules.py` | 改修の決まり（PROJECT_RULES 5章・6章）と PR の雛形がそろっていること（指示書03の全項目・報告の6欄・未確認の欄）。 | 61 行 | 外部: 標準ライブラリだけ | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_guide.py` | 操作ガイド（docs/guide/index.html）がメニューから開けて、章の形がそろっていること。 | 22 行 | 標準ライブラリのみ | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
+| `tests/test_handoff.py` | 肥しの受け渡しファイルから足りない過去の日足を補う。 | 約 180 行 | 内部: handoff・ptypes・core.calendar<br>外部: pandas・pytest | テストを消す・飛ばして緑にするのは禁止（DEVELOPMENT 2章） | 実装済み |
 | `tests/test_hold_1week.py` | 1週間保有パターン（B）。設計書 13章。見本の特徴量（b_sample）と合成データで確かめる。 | 117 行 | 内部: stoppred・strategies.base・strategies.hold_1week・strategies.registry<br>外部: pandas・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_image_style.py` | 画像の文字と色（[image_style]・「設定」→「画像の文字と色」）。 | 170 行 | 内部: stoppred・gui.settings<br>外部: PIL・pytest・tkinter | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_intake_dock_codes.py` | ドラッグ＆ドロップで入れる（core/intake.py）・下の欄の配置（gui/dock.py）・エラーコードの一覧（errorcodes.py）。 | 142 行 | 内部: stoppred・__main__・core・gui・gui.dock<br>外部: pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
@@ -340,6 +353,9 @@
 | `tests/test_bulk_boxes.py` | メイン画面の一括ボックス「予想を出す」「結果を出す」（予想の種類・工程・止める・保存）と erume_deliver（偽の node）。 | 270 行 | 内部: gui.state・gui.app・erume_deliver・ptypes<br>外部: pytest・tkinter | テストを消す・飛ばして緑にしない | 実装済み |
 | `tests/test_trial_out.py` | 出力先を変えた試しの予想・答え合わせと setup の動作確認が、データベース・T_N_E・台帳に触らない（KI-37・KI-38）。 | 91 行 | 内部: api・evaluate.judge・tne・tools.setup_env<br>外部: PIL・pytest | テストを消す・飛ばして緑にしない | 実装済み |
 | `tests/test_ticks.py` | 呼値の切り上げを見た ◎ の判定（KI-36）。答え合わせ・ファクトチェック・的中記号が同じ答えになること。 | 56 行 | 内部: core.ticks・core.marks・factcheck・strategies.registry<br>外部: pandas・pytest | テストを消す・飛ばして緑にしない | 実装済み |
+| `tests/test_autopilot.py` | 統合自動運転: 順番・締め切り・古いデータ・やり直し・続きから・二重配信の防止・緊急停止・肥しへの入れ直し（各ツールは偽物）。 | 420 行 | 内部: autopilot・__main__<br>外部: pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT に書く | 実装済み |
+| `tests/test_link.py` | 受け渡しの記録: 形の検証・状態の移り方・版・場所・運転の札・伏せ字。 | 約 240 行 | 内部: autopilot・link・tests.test_autopilot<br>外部: pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT に書く | 実装済み |
+| `tests/test_flight.py` | 写し・始める前の点検・7つの証拠・15項目・知らせ・報告・読むだけの画面・再供給の比較。 | 約 470 行 | 内部: autopilot・spool・flightcheck・flightreport・tests.test_autopilot<br>外部: pytest | 同じ | 実装済み |
 | `tests/test_trio.py` | 3アプリを一緒に起動（stoppred/trio.py）: 設定・Windows の入口の選び方・見張りは動き出したときだけ・偽の抽出ロイド君と erume（node）で起動 → 二重起動しない → 一緒に起動したものだけ止める。 | 345 行 | 内部: trio・control・tools.launcher・__main__・gui.settings<br>外部: pytest・node（無ければ1件 skip） | テストを消す・飛ばして緑にしない | 実装済み |
 | `tests/test_appmonitor.py` | 3アプリの見守りモニター（appwatch.py・gui/monitor_window.py）: 偽の抽出ロイド君（HTTP）・erume のログ・out/monitor で状態の決まり方・秘密を出さない・設定・コマンド・画面・メニュー。 | 485 行 | 内部: appwatch・gui.monitor_window・gui.app・__main__<br>外部: pytest・tkinter | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_livelog.py` | 「実行中ログ」の画面（stoppred/gui/livelog.py）: 右の縦のボタンで切り替え・日本語の行・ファイルに残す。 | 91 行 | 内部: gui.app・gui.livelog<br>外部: pytest・tkinter | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |

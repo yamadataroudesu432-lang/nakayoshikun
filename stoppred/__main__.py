@@ -29,6 +29,8 @@
   python -m stoppred erume    --kind morning|result --date D [--mode register|draft|check] [--timing 07:00] [--test]（erume に配信予約を頼む）
   python -m stoppred erume-settings show|set [--morning-time 07:00] [--result-tags "a,b"] …（erume の配信の時刻・タイトル・配信先のタグ）
   python -m stoppred ticket   （統合運転の札を見る。0 = 今までどおり動く、7 = 予約を見送る。毎日の BAT が使う）
+  python -m stoppred handoff  （肥しの受け渡しファイルが使えるかを見る。何も書かない）
+  python -m stoppred backup   [--daily | --list | --verify | --restore-to DIR] [--name NAME]（記録と設定の控え。1日1回・10世代）
   共通: --strategy stop_next_day（予想パターン）
 
 終了コード: 0 正常 / 1 必須ファイル欠落・破損 / 2 日付照合失敗 / 3 休場日 / 4 候補不足（出力はされる）/
@@ -161,6 +163,8 @@ def parser() -> argparse.ArgumentParser:
                    help="register=配信予約（erume の画面で承認）／draft=下書きまで／check=確認一覧だけ")
     p.add_argument("--timing", default="", help="配信の時刻 HH:MM・now（すぐ）・same（前回と同じ）。空なら erume の設定どおり")
     p.add_argument("--test", action="store_true", help="erume の「テスト用のタグ」に送る（本番の友だちには送らない）")
+    for name in ("caller", "delivery-mode", "deadline", "image-sha256"):      # 統合自動運転が erume にそのまま渡す
+        p.add_argument(f"--{name}", default="", help=argparse.SUPPRESS)
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
     p = sub.add_parser("erume-settings", help="erume の配信設定（配信の時刻・管理用タイトル・配信先のタグ）を見る・変える"
@@ -176,6 +180,28 @@ def parser() -> argparse.ArgumentParser:
         p.add_argument(f"--{kind}-tags", dest=f"{kind}_tags", default=None,
                        help=f"set: {label}の配信先のタグ（カンマ区切り。どれか1つでも付いている人に送る）")
     p.add_argument("--dry-run", action="store_true", help="set: 何が変わるかだけ出す（保存しない）")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+
+    p = sub.add_parser("autopilot", help="統合自動運転: 抽出ロイド君 → 肥し → 仲良し君 → erume を順番に流す（config/autopilot.toml）")
+    p.add_argument("action", nargs="?", default="status",
+                   choices=["status", "run", "serve", "pause", "stop", "resume", "retry", "resolve", "plan", "dashboard", "compare"],
+                   help="status=様子／run=1回流す／serve=見張り続ける／plan=何をするか見るだけ／dashboard=読むだけの画面／"
+                        "compare=肥しから受け取ったデータがファイルと同じか比べる／pause=一時停止／stop=緊急停止／resume=再開／"
+                        "retry=止まった工程をやり直す／resolve=配信されたか不明のとき人が決める")
+    p.add_argument("--slot", choices=["morning", "close"], default=None, help="morning=寄り前／close=大引け後")
+    p.add_argument("--date", default=None, help="YYYY-MM-DD（既定は今日）")
+    p.add_argument("--dry-run", action="store_true", help="run・serve: 配信だけせずに全工程を流す")
+    p.add_argument("--step", default=None, choices=["check", "extract", "collect", "store_raw", "predict", "store_predict",
+                                                    "prepare", "deliver", "store_delivery"],
+                   help="retry: この工程から後ろを全部やり直す")
+    p.add_argument("--result", choices=["sent", "unsent"], default=None, help="resolve: sent=配信されていた／unsent=されていない")
+    p.add_argument("--mode", default="full", choices=["full", "semi", "dryrun", "extract", "predict", "judge", "prepare", "deliver",
+                                                      "store", "reimport", "maintenance"],
+                   help="run・plan: どの工程を流すか（full=全部／semi=配信は必ず人が承認／dryrun=配信しない／extract=取得だけ／"
+                        "predict=予想だけ／judge=答え合わせだけ／prepare=配信準備だけ／deliver=配信だけ／store・reimport=肥しに入れるだけ／"
+                        "maintenance=点検だけ）")
+    p.add_argument("--port", type=int, default=5170, help="dashboard: 番号（既定 5170）")
+    p.add_argument("--json", action="store_true", help="status: JSON で出す")
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
     p = sub.add_parser("trio", help="抽出ロイド君・仲良し君・erume を一緒に起動する（動いているものは起動しない）・"
@@ -330,6 +356,18 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
     p = sub.add_parser("ticket", help="統合運転の札（T_N_E/連携/運転の札.json）を見る。0 = 今までどおり動く、7 = 予約を見送る")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+
+    p = sub.add_parser("handoff", help="貯めて溜めて肥しの受け渡しファイル（過去の日足）が使えるかを見る。何も書かない")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+
+    p = sub.add_parser("backup", help="記録と設定の控え（config/*.local.toml・data/history・data/store）。何も付けなければ今すぐ取る")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--daily", action="store_true", help="今日の控えがまだ無いときだけ取る（毎日の BAT が使う）")
+    g.add_argument("--list", action="store_true", help="控えの一覧")
+    g.add_argument("--verify", action="store_true", help="一時フォルダへ戻して、件数と中身が合うかを確かめる")
+    g.add_argument("--restore-to", default=None, metavar="DIR", help="空のフォルダへ戻す（今のデータには触らない）")
+    p.add_argument("--name", default=None, help="控えの名前（既定はいちばん新しいもの）")
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
     p = sub.add_parser("codes", help="エラーコードの一覧（終了コード・E01〜E21・入力の診断・起動の BAT）。言葉かコードで絞り込める")
@@ -601,6 +639,11 @@ def cmd_erume_settings(args) -> int:
     return settings_cli(args, _root(args))
 
 
+def cmd_autopilot(args) -> int:
+    from stoppred.autopilot import cli
+    return cli(args, _root(args))
+
+
 def cmd_trio(args) -> int:
     from stoppred.trio import cli
     return cli(args, _root(args))
@@ -739,6 +782,55 @@ def cmd_ticket(args) -> int:
         print(f"・予約を見送る: {why}")
         return EXIT_BUSY
     print("・運転の札は無い（今までどおり動く）")
+    return 0
+
+
+def cmd_handoff(args) -> int:
+    """終了コード: 0 使える / 1 使えない（無い・壊れた・知らない形式）。"""
+    from stoppred.control import load_control
+    from stoppred.handoff import HandoffError, find, read_info
+    from stoppred.tne import _flag
+    root = _root(args)
+    ctl = load_control(root)
+    on = _flag((ctl.get("link") or {}).get("handoff", False))
+    print(f"・足りない過去の日足を肥しから補う: {'オン' if on else 'オフ（config/control.local.toml の [link] handoff = true でオン）'}")
+    p = find(root, ctl)
+    if p is None:
+        print("✗ 受け渡しファイルが無い", file=sys.stderr)
+        return 1
+    try:
+        i = read_info(p)
+    except HandoffError as e:
+        print(f"✗ {p}: {e}", file=sys.stderr)
+        return 1
+    print(f"✓ {p}: 形式 {i.version}・日足は {i.last_date or '？'} まで・書き出し {i.exported_at or '？'}")
+    return 0
+
+
+def cmd_backup(args) -> int:
+    """終了コード: 0 取れた・合っていた（取らなくてよいときも） / 1 失敗。"""
+    from stoppred import backup as B
+    root = _root(args)
+    try:
+        gens = B.generations(B.folder(root))
+        if args.list:
+            for p in gens:
+                m = B.read_manifest(p) or {"files": []}
+                print(f"  {p.name}  {len(m['files'])} 本  {sum(e['size'] for e in m['files']) / 1e6:,.1f} MB")
+            print(f"控え {len(gens)} 世代: {B.folder(root)}")
+            return 0
+        if args.verify or args.restore_to:
+            src = next((p for p in reversed(gens) if args.name in (None, p.name)), None)
+            if src is None:
+                raise B.BackupError("控えが無い" if not gens else f"その名前の控えは無い: {args.name}")
+            lines = B.restore_to(src, Path(args.restore_to)) if args.restore_to else B.verify(src)
+        else:
+            lines = B.run_backup(root, daily=args.daily).lines
+    except B.BackupError as e:
+        print(f"✗ {e}", file=sys.stderr)
+        return 1
+    for line in lines:
+        print(line)
     return 0
 
 
@@ -987,12 +1079,12 @@ def cmd_export(args) -> int:
 COMMANDS = {"predict": cmd_predict, "readiness": cmd_readiness, "daycheck": cmd_daycheck, "judge": cmd_judge, "backtest": cmd_backtest,
             "calibrate": cmd_calibrate, "check-layout": cmd_check_layout, "collect": cmd_collect,
             "calendar": cmd_calendar, "setup": cmd_setup, "gui": cmd_gui, "doctor": cmd_doctor,
-            "extractor": cmd_extractor, "watch": cmd_watch, "store": cmd_store, "codes": cmd_codes, "ticket": cmd_ticket, "diagnose": cmd_diagnose, "export": cmd_export,
+            "extractor": cmd_extractor, "watch": cmd_watch, "store": cmd_store, "codes": cmd_codes, "ticket": cmd_ticket, "handoff": cmd_handoff, "backup": cmd_backup, "diagnose": cmd_diagnose, "export": cmd_export,
             "calendar-html": cmd_calendar_html, "stop": cmd_stop,
             "cleanup": cmd_cleanup, "urls": cmd_urls, "factcheck": cmd_factcheck,
             "image": cmd_image, "fonts": cmd_fonts, "scout": cmd_scout, "ai": cmd_ai,
             "types": cmd_types, "links": cmd_links, "tne": cmd_tne,
-            "appmonitor": cmd_appmonitor, "trio": cmd_trio, "erume": cmd_erume,
+            "appmonitor": cmd_appmonitor, "trio": cmd_trio, "autopilot": cmd_autopilot, "erume": cmd_erume,
             "erume-settings": cmd_erume_settings}
 
 

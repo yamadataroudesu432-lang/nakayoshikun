@@ -693,6 +693,19 @@ pre{background:var(--well);padding:10px 14px;border-radius:8px;overflow:auto;fon
   <div class="note"><b>やめたいとき</b><b class="menu">設定</b> → <b>一緒に起動</b> の1つ目の印を外して <b>保存</b>。どれを一緒に起動するか・ブラウザも開くか・一緒に止めるかもここで変えられます（次からも同じ）。<b>今の様子を見る</b> で、それぞれ動いているか・どこにあるかが分かります。</div>
 </section>
 
+<section id="autopilot" data-title="取得から配信の準備までを自動で流す（統合自動運転）" data-new>
+  <h2>取得から配信の準備までを自動で流す（統合自動運転）</h2>
+  <p><b>autopilot.bat</b> をダブルクリックして、窓を開いたままにします。営業日になると、4つのツールを順番に動かします。</p>
+  <table>
+    <tr><th>いつ</th><th>すること</th></tr>
+    <tr><td>5:40 から（寄り前）</td><td>データを取る → そろっているか・古くないかを見る → 予想 → erume の画像と配信の準備</td></tr>
+    <tr><td>17:40 から（大引け後）</td><td>データを取る → 答え合わせ → erume の結果の準備</td></tr>
+  </table>
+  <p>取ったデータ・予想・配信の結果は、そのつど「貯めて溜めて肥し」にも入れます。肥しが止まっていても予想は続け、あとで入れ直します。途中で止まっても、もう一度開けば続きから動きます。</p>
+  <p>データが足りない・古いとき、予想に失敗したときは、そこで止まって配信に進みません。<b>最初の設定では、配信はしません</b>（準備まで）。配信もするときは、config フォルダの autopilot.local.toml に <b>[deliver]</b> と <b>mode = "approve"</b> の2行を書き、erume の設定でも統合自動運転からの配信を「毎回承認」にします。それでも、erume の画面で承認するまで配信されません。</p>
+  <div class="note"><b>「要確認」と出たら</b>配信の途中で止まり、送ったかどうか分からない印です。二重に送らないよう、自動ではやり直しません。エルメで配信されたかを見て、<b>python -m stoppred autopilot resolve --slot morning --result sent</b>（されていた）か <b>unsent</b>（されていない）を流してください。結果の配信なら morning を close にします。</div>
+</section>
+
 <section id="erume-settings" data-title="erume の配信の時刻・予約・配信先のタグを仲良し君から変える" data-new>
   <h2>erume の配信の時刻・予約・配信先のタグを仲良し君から変える</h2>
   <p><b class="menu">設定</b> → <b>erume の配信（時刻・予約のしかた・配信先のタグ）</b> で、エルメへの配信のしかたを仲良し君の画面から決められます。erume の画面を開きに行かなくても大丈夫です。</p>

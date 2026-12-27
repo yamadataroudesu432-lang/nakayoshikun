@@ -43,6 +43,7 @@ Windows では `.venv\Scripts\python -m stoppred …`。
 | `erume` | `--kind morning\|result` `--date`（どちらも必須） `--mode register\|draft\|check` `--timing` `--test` | erume に配信予約を頼む（承認は erume の画面） | erume の側 |
 | `erume-settings` | `show\|set`（くわしい引数は [API_REFERENCE.md](API_REFERENCE.md)） | erume の配信設定を見る・変える | erume の config.json・tags.json（erume が書く） |
 | `trio` | `start\|stop\|status` `--from` `--no-wait` | 3アプリを一緒に起動・一緒に起動したものだけ止める・状態 | logs/run/trio.json |
+| `autopilot` | `status\|run\|serve\|plan\|dashboard\|compare\|pause\|stop\|resume\|retry\|resolve` `--slot morning\|close` `--date` `--mode full\|semi\|dryrun\|extract\|predict\|judge\|prepare\|deliver\|store\|reimport\|maintenance` `--dry-run` `--step` `--result sent\|unsent` `--port` `--json` | 統合自動運転: 様子・1回流す・見張り続ける・何をするか見るだけ・読むだけの画面・肥しからの再供給の比較・一時停止・緊急停止・再開・やり直し・配信したか不明のときの判断（0=うまくいった／待っている・1=止まっている・3=休場日） | out/autopilot/・T_N_E/連携/ |
 
 ほかのモジュールの入口:
 

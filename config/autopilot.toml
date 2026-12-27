@@ -1,0 +1,82 @@
+# 統合自動運転（stoppred/autopilot.py・python -m stoppred autopilot・autopilot.bat）。
+# 抽出ロイド君 → 肥し → 仲良し君 → 肥し → erume → 肥し の順に、各ツールの今あるコマンドを流す。
+# この PC だけ変えるときは config/autopilot.local.toml に同じ節を書く（git に入れない）。
+
+[run]
+interval_sec = 60          # serve が見回る間隔（秒）
+max_attempts = 3           # 取得・集める・予想・答え合わせが失敗したときに流す回数（配信は自動でやり直さない）
+retry_wait_min = 5         # やり直すまでの分
+store_retry_min = 10       # 肥しに入れられなかった分を入れ直すまでの分
+strategies = ["stop_next_day", "hold_1week", "long_term"]
+main_strategy = "stop_next_day"   # 配信に使うパターン。これが出来なければ配信しない
+run_types = true           # 予想タイプ（types run / judge）も流す（失敗しても配信は止めない）
+allow_substitute = false   # 必須が足りないとき代用して予想するか（readiness が「代用すれば予想できる」のとき）
+
+# 時間帯ごとの運転。時刻は日本時間。
+# extract_from … ここから始める。抽出ロイド君の予約（5:30・17:30）より少し後にして、予約が動いていればその取得を待って使う
+# extract_until … これより後は取得しない（予想は答えが混ざるため。collect.toml の [predict].until と合わせる）
+# deliver_target … 配信の目標。過ぎたら知らせるが、止めない
+# deliver_until … 最終締切。これより後は配信しない
+[slots.morning]            # 寄り前: 予想直前の取得 → 予想 → 朝の配信
+enabled = true
+extract_from = "05:40"
+extract_until = "08:30"
+deliver_target = "07:00"
+deliver_until = "08:55"
+
+[slots.close]              # 大引け後: 大引け後の取得 → 答え合わせ → 結果の配信
+enabled = true
+extract_from = "17:40"
+extract_until = "22:00"
+deliver_target = "22:00"
+deliver_until = "23:30"
+
+[deliver]
+# forbid  … 配信禁止。erume の画像の確認と配信計画まで（既定）
+# dryrun  … erume に配信計画を確かめてもらうまで。エルメには触れない
+# draft   … エルメに下書き保存まで
+# approve … 毎回承認。erume の操作画面の「配信前の確認」で人が承認したときだけ配信登録する
+# auto    … 条件付き完全自動。下の [deliver.auto_approval] と、erume 側の許可・事前承認がそろわなければ使えない
+# erume 側の設定（統合自動運転からの配信。既定は禁止）と、控えめなほうが効く。前の名前の off・register も読める
+mode = "forbid"
+timeout_min = 60           # erume の承認待ち（既定30分）より長くする
+sent_wait_min = 60         # 予約の時刻からこの分を過ぎても送信を確かめられなければ「要確認」にする
+
+[deliver.auto_approval]    # 開発者が条件付き完全自動を承認した記録（3つとも書いてあるときだけ mode = "auto" を選べる）
+by = ""
+at = ""
+note = ""
+
+[timeout]                  # 1つの工程を打ち切る分
+extract_min = 240
+step_min = 60
+
+[koyashi]
+dir = ""                   # 貯めて溜めて肥し（tamete）のフォルダ。空なら隣のフォルダから探す
+start = true               # 運転の始めに肥し（PostgreSQL とアプリ）を起動する（動いていれば何もしない）
+
+[link]                     # 受け渡しの記録（共通連携仕様 tool-link/1。schemas/tool-link-1.schema.json）
+enabled = true             # T_N_E/連携/ に書く。false なら書かない（整合性の点検ができず、配信へも進まない）
+
+[ticket]                   # 運転の札（T_N_E/連携/運転の札.json）
+enabled = false            # true にすると、見張りが動いている間、各ツールの予約（取得・予想・配信）を見送らせる
+
+[spool]                    # 肥しに入れる前に取っておく写し
+dir = ""                   # 空なら out/autopilot/spool/。変えても、前の場所のものは消さない
+tidy = true                # 肥しが返した SHA-256 と同じと確かめた写しだけを消す（false なら全部残す）
+
+[preflight]                # 始める前の点検
+min_free_gb = 20           # 空きがこれより少なければ、始めない・新しく取得しない
+require_jst = true         # PC の時計が日本時間でなければ始めない
+
+[preflight.versions]       # 想定するツールの版（"0.9.33" のように書く。空なら確かめない。違えば始めない）
+extractor = ""
+nakayoshi = ""
+erume = ""
+koyashi = ""
+
+[notify]
+level = "info"             # out/autopilot/notices.jsonl に書く段階（info・warn・critical）。外へは送らない
+
+[apps]
+start = false              # 運転の始めに抽出ロイド君・erume の画面も起動する（trio start）

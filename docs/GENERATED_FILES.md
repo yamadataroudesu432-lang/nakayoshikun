@@ -47,6 +47,7 @@
 | `universe.csv` | 予想のたび | その予想の対象銘柄とストップ値段（code・stop_high・stop_low）。見逃し率の計算に使う | — | 合成 |
 | `versions/<番号3桁>_<作成時刻 YYYYMMDD-HHMMSS>/` | 同じ日・同じパターンで予想し直すとき、書く前 | 前の予想一式の写し（predict.json・xlsx・画像・evidence.json・`_DONE` など）。**消さない** | — | 合成 |
 | `logs/run/<予想日>_<パターン>.lock` | 予想・答え合わせのたび。core/runlock.py | 空（1度に1つの鍵。残っていても次の実行は止まらない） | control.toml `[link] lock` | 合成 |
+| `backups/<YYYYMMDD-HHMMSS>/`（manifest.json・config/・data/） | 1日1回（毎日の答え合わせの最後）・`backup`。backup.py | 設定・記録・データベースの控えと、件数・SHA-256 の一覧。書いている間は `.part` | control.toml `[backup]` | 合成 |
 | `judge.json` | 答え合わせのたび（`judge`・「結果を出す」・夜の BAT） | 予想した銘柄ごとの結果（記号 mark・オリジナル記号 custom_mark・騰落率・100株損益・4本値） | `[files] judge_json` | 実 |
 | `judge.xlsx` | 答え合わせのたび | 答え合わせの表 | `[judge] formats` | 実 |
 | `run.log` | 予想・答え合わせのたびに**追記**（同じファイルに両方）。writers/log.py | 使った入力ファイル・ゲート（日付照合など）・警告・配信の結果 | — | 実 |
@@ -147,6 +148,16 @@ Git に入っているファイルを書き換えるもの（どれも明示的�
 | `logs/run/trio.json`・`trio.lock` | 3アプリを一緒に起動したとき（[trio]） | 何をいつ起動したか | 実 |
 | `logs/run/trio_start.json` | メイン画面・自動読み込みから「一緒に起動」を流したとき | 流れている途中の PID と作られた時刻（一括終了が使う） | 実 |
 | `logs/run/appmonitor.lock` | 見守りモニターを開いている間 | — | コ |
+| `out/autopilot/<日付>/<morning\|close>.json`・`.log` | 統合自動運転（`autopilot`）を流したとき | 工程ごとの状態・回数・理由、4ツールの版、配信する予想と画像のハッシュ、肥しに入れ直す予定／各ツールの出力。消すと続きから流せない | 実 |
+| `T_N_E/連携/<日付>/<run_id>/<番号>_<工程>.json`・`….r<版>.json`・`run.json` | 統合自動運転を流したとき（`[link] enabled`。既定で書く。T_N_E が無ければ `out/autopilot/link/`） | 受け渡しの記録（tool-link/1）／中身が変わる前の版／運転全体の様子。消すと整合性の点検ができない。肥しに入る | 実 |
+| `T_N_E/連携/<日付>/<run_id>/mismatch.json`・`report.md` | 運転が終わりまで進んだとき・止まったとき | 整合性15項目の結果／運転結果の報告 | 実 |
+| `T_N_E/連携/運転の札.json` | `[ticket] enabled = true` で見張りが動いている間（既定は作らない） | 各ツールが自分の予約を見送るための札。期限が過ぎれば効かない | 実 |
+| `out/autopilot/spool/<日付>/<時間帯>/<工程>/r<版>/…`・`<時間帯>.json` | 肥しに入れる直前 | 肥しに渡すファイルの写し／写しごとの SHA-256 と状態。一致を確かめた写しだけ自動で消える。手で消さない | 実 |
+| `out/autopilot/notices.jsonl` | 止まった・遅れた・終わったとき | 知らせ（情報・警告・重大）。外へは送らない | 実 |
+| `out/autopilot/resupply.json` | `autopilot compare` | ファイルで受け取ったデータと、肥しから受け取ったデータの比較の記録 | 実 |
+| `out/autopilot/<日付>/<morning\|close>/old/<パターン>_<predict\|judge>_<ハッシュの先頭12字>.json` | 統合自動運転が予想・答え合わせを作り直す直前 | 作り直す前の predict.json・judge.json の写し。自動では消さない | 実 |
+| `out/autopilot/PAUSE`・`STOP`・`run.lock`・`serve.lock` | 一時停止・緊急停止／運転中・見張り中 | PAUSE・STOP は `autopilot resume` で消える | 実 |
+| `out/monitor/autopilot.json`（出来事は `events.jsonl`） | 統合自動運転 | 今の工程・最後のエラー | 実 |
 | `logs/trio_<extractor\|erume>.out.log` | Mac/Linux で抽出ロイド君・erume を一緒に起動したときの相手の出力 | — | 実 |
 | `logs/実行中ログ.log`（`.1`・`.2`） | メイン画面の「実行中ログ」 | 1 MB で回して3世代 | コ |
 

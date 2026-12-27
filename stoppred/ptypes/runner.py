@@ -362,7 +362,7 @@ def run_types(target_date: date | str, *, root: str | Path, raw_dir: str | Path 
         have_metrics = _has_metrics(con, t)
         if have_metrics and long_due:
             res.notes.append("長期の指標（PER・PBR・日足の指標）はこの日の分がもうデータベースにあるので、JSON は読み直していない")
-        bars_short = B.day_count(con) < 26
+        bars_short = B.day_count(con, own=True) < 26
         if ((long_due and not have_metrics) or (need_bars and bars_short)) and (force or not B.meta_get(con, json_key)):
             if any(raw.glob("JPX株価_*.json")) if raw.is_dir() else False:
                 from stoppred.core.store import save_table
@@ -374,6 +374,8 @@ def run_types(target_date: date | str, *, root: str | Path, raw_dir: str | Path 
             else:
                 res.notes.append("JPX株価 JSON が入力フォルダに無いので、日足・長期の指標は貯めたものだけを使う")
 
+        from stoppred.handoff import fill_for_types
+        res.notes += fill_for_types(root, con, t)              # 既定はオフ（control.toml [link] handoff）
         from stoppred.ptypes.rules import RULES, NoData
         for item in items:
             row = {"id": item.id, "title": item.title, "group": item.group, "status": "", "n": 0, "note": "",
