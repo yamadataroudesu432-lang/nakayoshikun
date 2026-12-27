@@ -350,6 +350,7 @@
 | `tests/test_quote_substitute.py` | 当日の4本値が無いとき、手元の別のデータ（途中までの JPX株価・JPX株価の日足・JPXクオート）で代わりを作る | 164 行 | 内部: contracts・core.calendar・core.discover・core.readiness・features・gui・loaders・loaders.substitute<br>外部: pandas・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_readiness.py` | データの集まり具合・信用度（core/readiness.py）と、足りなくても代用して予想する（predict --allow-missing）。 | 218 行 | 内部: stoppred・__main__・core.calendar・core.discover・core.readiness・tools.measure_confidence<br>外部: pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_run_once.py` | 1度に1つ（runlock）と統合運転の札（runticket）。 | 約 190 行 | 内部: api・control・core・evaluate・watch<br>外部: pytest | テストを消す・飛ばして緑にするのは禁止（DEVELOPMENT 2章） | 実装済み |
+| `tests/test_wait_limit.py` | 朝の取り込みの待ちの合計の上限（KI-39）。 | 約 90 行 | 内部: collect・extractor・gapfill<br>外部: pytest | テストを消す・飛ばして緑にするのは禁止（DEVELOPMENT 2章） | 実装済み |
 | `tests/test_real_1207.py` | 12/07 の実データ（抽出roid君1号の 2026-12-07 フォルダ）で入力側を確かめる。 | 141 行 | 内部: contracts・core.discover・core.io_utils・core.price_limit・features・loaders・strategies.registry<br>外部: pandas・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_reference.py` | 銘柄参照表と33業種の書き方（実データで見つけた日報の業種ずれ・jpxquote の略し方）。 | 27 行 | 内部: core.reference<br>外部: pandas | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_scout_ai.py` | 新しい銘柄を探す（scout）とローカルAI（任意）。AI は偽のサーバーで確かめる（本物の AI は要らない）。 | 181 行 | 内部: __main__・ai・ai.client・scout<br>外部: pandas・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |

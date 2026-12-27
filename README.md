@@ -448,7 +448,7 @@ T_N_E/
 
 | スクリプト | いつ | 中身 |
 | --- | --- | --- |
-| `daily_predict.sh` / `.bat` | 平日 6:00 | 休場日カレンダーの確認（`calendar --quiet`）→ collect（「予想直前」の終わりを最大30分待つ。`WAIT_MIN`）→ predict。手で置く運用は `COLLECT=0` で、書き終わって必須がそろう（`readiness --start-ok` が0）のを待つ。`ALLOW_MISSING=1` なら足りなくても代用して予想する（既定は止まる） |
+| `daily_predict.sh` / `.bat` | 平日 6:00 | 休場日カレンダーの確認（`calendar --quiet`）→ collect（「予想直前」の終わりを最大30分待つ。足りない分を取らせる・集め直す時間も合わせた合計。`WAIT_MIN`）→ predict。手で置く運用は `COLLECT=0` で、書き終わって必須がそろう（`readiness --start-ok` が0）のを待つ。`ALLOW_MISSING=1` なら足りなくても代用して予想する（既定は止まる） |
 | `daily_judge.sh` / `.bat` | 平日 19:00 | collect --for judge（「大引け後」の jpxquote の終わりを最大200分＝22:20 まで待つ。`JUDGE_WAIT_MIN`）→ judge |
 | `weekly_calibrate.sh` / `.bat` | 土曜 9:00 | calibrate（到達率表の更新案を出すだけ） |
 

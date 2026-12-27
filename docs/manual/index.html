@@ -548,7 +548,7 @@ python -m stoppred judge --date 2026-12-08</pre></div>
 <h2 id="au-scripts">仲良し君のスクリプト</h2>
 <p><code>scripts/</code> に毎日の予想・答え合わせと週1回の較正のスクリプトがあります。予想する日は日本時間の今日で、休場日は終了コード 3 で何もしません。結果と終了コードは <code>out/daily.log</code> に追記されます。どのスクリプトも setup が作った <code>.venv</code> の Python を使います。</p>
 <div class="tw"><table class="stack"><thead><tr><th>スクリプト</th><th>いつ</th><th>中身</th></tr></thead><tbody>
-  <tr><td class="k">daily_predict.sh / .bat</td><td class="t">平日 6:00</td><td>休場日カレンダーの確認（<code>calendar --quiet</code>）→ collect（「予想直前」の終わりを最大30分待つ）→ predict</td></tr>
+  <tr><td class="k">daily_predict.sh / .bat</td><td class="t">平日 6:00</td><td>休場日カレンダーの確認（<code>calendar --quiet</code>）→ collect（「予想直前」の終わりを最大30分待つ。足りない分を取らせる時間も合わせた合計）→ predict</td></tr>
   <tr><td class="k">daily_judge.sh / .bat</td><td class="t">平日 19:00</td><td>collect --for judge（「大引け後」の4本値の終わりを最大200分＝22:20 まで待つ）→ judge。予想が無いパターンは飛ばす</td></tr>
   <tr><td class="k">weekly_calibrate.sh / .bat</td><td class="t">土曜 9:00</td><td>calibrate（到達率表の更新案を出すだけ）</td></tr>
 </tbody></table></div>
@@ -801,7 +801,7 @@ r_min = <span class="c-n">0.5</span></pre></div>
 <h1>collect</h1>
 <div class="sig"><span class="badge">CLI</span>python -m stoppred collect --date YYYY-MM-DD [--for predict|judge] [--extractor-out DIR] [--raw DIR] [--wait-min N] [--dry-run] [--force]</div>
 <p class="lead">抽出ロイド君が実行ごとに残す取得記録 <code>output/manifest/&lt;開始日時&gt;_&lt;モード&gt;.json</code> だけを頼りに、予想日のフォルダを作ります。原本のフォルダ名（保存した瞬間の日付）は見ないので、0時をまたいだ取得も1回分として扱えます。</p>
-<p>あわせて、抽出ロイド君のフォルダの <code>data</code>・<code>output</code>（<code>[folders].dirs</code>）の下の日付フォルダ・日付名の zip のうち、前営業日 D と T の分からも読みます（<code>stoppred/core/dayfolders.py</code>。フォルダ名は <code>core/datefmt.py</code> でどの書き方でも読む）。D は <code>[predict].from</code> 以降の保存を優先し、T は <code>[predict].until</code> までの保存だけ。取得記録で集めた論理名はそちらが優先。取得記録が無くても、日付フォルダから必須がそろえば <code>_READY</code> を置きます。<code>[folders].enabled = false</code> で止まります。</p>
+<p>あわせて、抽出ロイド君のフォルダの <code>data</code>・<code>output</code>（<code>[folders].dirs</code>）の下の日付フォルダ・日付名の zip のうち、前営業日 D と T の分からも読みます（<code>stoppred/core/dayfolders.py</code>。フォルダ名は <code>core/datefmt.py</code> でどの書き方でも読む）。D は <code>[predict].from</code> 以降の保存を優先し、T は <code>[predict].until</code> までの保存だけ。取得記録で集めた論理名はそちらが優先。取得記録が無くても、日付フォルダから必須がそろえば予想に使います。<code>[folders].enabled = false</code> で止まります。</p>
 <p>予想（<code>predict</code>）の前に、D・T の日付のフォルダ・ファイルの有無と足りない入力のファイル名（<code>source_info.toml</code> の <code>file</code>）を標準エラーに出します（止めない。<code>[folders].daycheck</code>）。単独では <code>python -m stoppred daycheck --date T</code>（終了コード 0 そろっている / 1 足りない）。</p>
 <h2 id="co-args">引数</h2>
 <div class="tw"><table><thead><tr><th>引数</th><th>既定</th><th>説明</th></tr></thead><tbody>
