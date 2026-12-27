@@ -27,6 +27,7 @@
 | 照合ゲート（別営業日・2倍値幅帯・コード破損など E01〜E21） | 実装済み | predict の中で自動 | core/gates.py・core/layout.py | R-07（E10 で停止を確認） |
 | 補助スコア（新A 業種・新C 取組比率・新D 貸株・新E 前日S高） | 実装済み・既定オフ（加点幅すべて 0） | strategies/stop_next_day.toml `[scorers]` | plugins/ | 自動テストのみ |
 | 予想タイプ一覧（短期1〜16・長期L1〜L11を毎回流して SQLite に残す、G1〜G11 はデータが増えたら） | 一部実装（タイプごとの状態は config/predict_types.toml の `status` 列。「稼働」「部品あり」「未着手」などが混在） | `types list/run/judge/stats/data`・ツール → 予想タイプ | ptypes/ | R-15（list のみ） |
+| 足りない過去の日足を肥しの受け渡しファイルから補う | 実装済み（既定オフ） | control.toml `[link] handoff`・`handoff` | handoff.py | 自動テスト（test_handoff）。本物のファイルは未確認 |
 | 新しい銘柄を探す（scout、予想とは別の参考一覧） | 実装済み | `scout`・保守「新しい銘柄を探す」 | scout.py | R-16 |
 | ローカルAIの解説（Ollama / LM Studio） | 実装済み・既定オフ | ツール → ローカルAIの設定・`ai` | ai/ | R-21（オフ表示のみ。AI 接続は NOT TESTED） |
 
@@ -92,6 +93,7 @@
 | 機能 | 状態 | 入口 | 主なコード | 動作確認 |
 |---|---|---|---|---|
 | 予想・答え合わせを1度に1つだけにする・統合運転の日は予約を見送る | 実装済み（どちらも既定オン。札が無い PC では今までどおり） | 自動・`ticket` | core/runlock.py・core/runticket.py | 自動テスト（test_run_once）。Windows 実機は未確認 |
+| 記録と設定の自動の控え（1日1回・10 世代・戻して確かめる） | 実装済み（既定オン） | 毎日の答え合わせの最後・`backup` | backup.py | 自動テスト（test_backup）。Windows 実機は未確認 |
 | 自動読み込み（watch、level 1 分析 / 2 予想 / 3 erume） | 実装済み（level 2 が既定） | `watch`・ログオン時のタスク | watch.py | R-02・R-24（--once）・B-03（置いたファイル → 予想3パターン → 通知） |
 | 予想のトリガー（ファイル・ボタン・時刻） | 実装済み（時刻は既定オフ） | 設定 → トリガー | control.py・watch.py | 自動テストのみ |
 | 分析の中断・いらないデータの削除（SQLite の古い日も。`store_keep_days`、既定は消さない） | 実装済み | オプションボタン・`stop`・`cleanup` | control.py・cleanup.py・core/store.py | R-17（cleanup の一覧のみ）・U-05（SQLite の整理）・C-09（画面から削除・処理の中止） |
