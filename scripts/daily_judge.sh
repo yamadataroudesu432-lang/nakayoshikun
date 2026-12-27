@@ -14,6 +14,11 @@ PY="${PYTHON:-python3}"
 DATE="${1:-$(TZ=Asia/Tokyo date +%F)}"
 mkdir -p out
 LOG="out/daily.log"
+# 統合運転の日（T_N_E/連携/運転の札.json が今日の日付で期限内）は、この予約を見送る。日付を渡して手で流したときは見送らない。
+if [ $# -eq 0 ]; then
+  "${PY}" -m stoppred ticket >> "${LOG}" 2>&1
+  [ $? -eq 7 ] && exit 0
+fi
 if [ "${COLLECT:-1}" != "0" ]; then
   echo "[$(TZ=Asia/Tokyo date '+%F %T')] collect --for judge ${DATE} 開始" >> "${LOG}"
   "${PY}" -m stoppred collect --for judge --date "${DATE}" --wait-min "${JUDGE_WAIT_MIN:-200}" >> "${LOG}" 2>&1

@@ -16,6 +16,11 @@ DATE="${1:-$(TZ=Asia/Tokyo date +%F)}"
 WAIT_MIN="${WAIT_MIN:-30}"
 mkdir -p out
 LOG="out/daily.log"
+# 統合運転の日（T_N_E/連携/運転の札.json が今日の日付で期限内）は、この予約を見送る。日付を渡して手で流したときは見送らない。
+if [ $# -eq 0 ]; then
+  "${PY}" -m stoppred ticket >> "${LOG}" 2>&1
+  [ $? -eq 7 ] && exit 0
+fi
 SECONDS=0
 
 # 休場日カレンダーに今年・来年が無ければ足す（年が変わったとき用。入っていれば何もしない）

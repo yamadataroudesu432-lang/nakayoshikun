@@ -178,6 +178,10 @@ class Watcher:
             if not ok:
                 self.say_once(st, "wait", f"{d}: 待つ（{why}）")
                 continue
+            why = self.ticket()
+            if why:                                           # 済みにはしない。期限が過ぎたら、いつもどおり進める
+                self.say_once(st, "ticket", f"{d}: 自動の予想を見送る（{why}）")
+                continue
             did += self.advance(d, st)
             st.handled = st.sig
             if self.stopped:
@@ -275,11 +279,20 @@ class Watcher:
         if t.get("time_business_days_only", True) and not self._business_day(d):
             self.log(f"{d}: 時刻トリガー {at} — 休場日なので予想しない")
             return []
+        why = self.ticket()
+        if why:
+            self.log(f"{d}: 時刻トリガー {at} — 見送る（{why}）")
+            return []
         target = C.predict_target(now, self._business_day, self.control)
         self.log(f"{d}: 時刻トリガー {at} で予想を始める（予想する日 {target}）")
         self._mark_fired("time")
         self._publish_triggers(write=False)
         return self.run_timed(target, trigger_at=at)
+
+    def ticket(self) -> str:
+        """統合運転の札があって見送るなら、その理由（core/runticket.py）。"""
+        from stoppred.core.runticket import check
+        return check(self.root, self.now(), ctl=self.control)[1]
 
     def run_timed(self, d: date, *, trigger_at: str = "") -> list[str]:
         t = self.control["trigger"]

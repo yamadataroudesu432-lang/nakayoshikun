@@ -36,6 +36,8 @@ j = api.judge("2026-12-08")                  # judge.json と同じ形の dict
 
 例外 `StopPredError` の子クラスと終了コード: `MissingInputError`=1、`UnreadableFileError`=1（ファイルを開けない。`LayoutError` の子なので、推奨の入力なら使わずに続く。2026-12-23）、`DateGateError`=2、`HolidayError`=3、`LayoutError`=5（候補不足 4 は例外にしない）。定義は `stoppred/contracts.py`（`CONTRACT_VERSION = "1.0"`）。
 
+終了コード 7（`EXIT_BUSY`、2026-12-27）: 同じ予想日・同じパターンがほかで動いている。例外ではなく `RunResult(7, None, …)` で返り、何も書かない。`python -m stoppred ticket` は 0（今までどおり動く）か 7（統合運転の札があるので予約を見送る）を返す。札の形は core/runticket.py の先頭。
+
 ### 補助スコアのプラグイン
 
 `plugins/<名前>.py` に `score(row, direction, params) -> float`。`row` は候補の1行、`direction` は `"up"`/`"down"`、`params` は `strategies/stop_next_day.toml` の `[scorer_params.<名前>]`。加点 = score × `[scorers]` の加点幅（[plugins/README.md](../plugins/README.md)）。

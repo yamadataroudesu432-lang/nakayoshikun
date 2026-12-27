@@ -21,6 +21,11 @@ if "%PYTHON%"=="" set PYTHON=python
 set D=%1
 if "%D%"=="" for /f %%i in ('powershell -NoProfile -Command "[TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTime]::UtcNow,'Tokyo Standard Time').ToString('yyyy-MM-dd')"') do set D=%%i
 if not exist out mkdir out
+rem 統合運転の日（T_N_E\連携\運転の札.json が今日の日付で期限内）は、この予約を見送る。日付を渡して手で流したときは見送らない。
+if not "%1"=="" goto noticket
+"%PYTHON%" -m stoppred ticket >> out\daily.log 2>&1
+if %ERRORLEVEL% EQU 7 exit /b 0
+:noticket
 if "%JUDGE_WAIT_MIN%"=="" set JUDGE_WAIT_MIN=200
 if "%COLLECT%"=="0" goto nocollect
 >> out\daily.log echo [%date% %time%] collect --for judge %D% 開始
