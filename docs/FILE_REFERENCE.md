@@ -279,7 +279,7 @@
 | `docs/使えていないデータ_2026-12-26.md` | 抽出ロイド君が取れるのに、仲良し君がまだ予想に使っていないデータの一覧と使い道の案。コードの変更なし | — | 同上 |  | 既存資料 |
 | `docs/GENERATED_FILES.md` | 3つのアプリが動いたときに作る・書き換えるファイルとフォルダの定義（名前の決まり・場所・中身・いつ何が作るか・設定での切り替え・確かめ方） | — | writers/・tne.py・imaging.py・export.py・watch.py・monitor.py・launcher.py など出力を書く所全部 | 出力の名前・場所を変えたら直す（PROJECT_RULES） | 既存資料 |
 | `docs/予想タイプ一覧.md` | 予想タイプ（短期1〜16・L1〜L11・G1〜G11）の説明 | — | config/predict_types.toml・stoppred/ptypes/ |  | 既存資料 |
-| `docs/ストップ高安の検証_2026-12.md` | ストップ高・安の予想の検証結果（2026-12-18・12-20。採用候補・棄却・保留した条件） | — | tests/fixtures/records/予想記録.csv・backtest_days | 再検証したら章を足す | 既存資料 |
+| `docs/ストップ高安の検証_2026-12.md` | ストップ高・安の予想の検証結果（第1〜4回、2026-12-18〜12-24。採用候補・棄却・保留した条件） | — | tests/fixtures/records/予想記録.csv・backtest_days | 再検証したら章を足す | 既存資料 |
 | `docs/提供スペース画像の仕様.md` | 提供スペース画像の寸法・フォント・色の仕様 | — | stoppred/imaging.py・config/control.toml [image]/[image_style] |  | 既存資料 |
 | `docs/設計書.md` | 設計書（目的・仕様・規格・ルール・想定エラー E01〜E21・工程・担当） | — | README の元（第10章） | 既存の正本。今回は変更していない | 既存資料 |
 
