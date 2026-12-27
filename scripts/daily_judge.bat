@@ -24,7 +24,9 @@ if not exist out mkdir out
 rem 統合運転の日（T_N_E\連携\運転の札.json が今日の日付で期限内）は、この予約を見送る。日付を渡して手で流したときは見送らない。
 if not "%1"=="" goto noticket
 "%PYTHON%" -m stoppred ticket >> out\daily.log 2>&1
-if %ERRORLEVEL% EQU 7 exit /b 0
+if not %ERRORLEVEL% EQU 7 goto noticket
+"%PYTHON%" -m stoppred backup --daily >> out\daily.log 2>&1
+exit /b 0
 :noticket
 if "%JUDGE_WAIT_MIN%"=="" set JUDGE_WAIT_MIN=200
 if "%COLLECT%"=="0" goto nocollect
@@ -42,6 +44,8 @@ if "%TYPES%"=="0" goto notypes
 "%PYTHON%" -m stoppred types judge >> out\daily.log 2>&1
 >> out\daily.log echo [%date% %time%] types judge 終了コード %ERRORLEVEL%
 :notypes
+rem 記録と設定の控え（1日1回・10世代。config\control.toml の [backup]）。失敗しても終了コードには入れない
+"%PYTHON%" -m stoppred backup --daily >> out\daily.log 2>&1
 exit /b %CODE%
 
 :one

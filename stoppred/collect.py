@@ -233,6 +233,42 @@ def _resolve(out_dir: Path, rel: str) -> Path:
     return p if p.is_absolute() else out_dir / rel
 
 
+class _Limit:
+    """予想の取り込みにかけてよい時間の残り（--wait-min の合計。KI-39）。待った分と、取らせるのにかかった分を引く。
+
+    min が 0 以下のとき・答え合わせのときは None（決めない。前と同じ）を返す。
+    """
+
+    def __init__(self, minutes: float, purpose: str, sleep):
+        self.minutes = minutes if purpose == "predict" and minutes > 0 else None
+        self._sleep, self._slept, self._t0 = sleep, 0.0, time.monotonic()
+
+    def sleep(self, sec: float) -> None:
+        self._sleep(sec)
+        self._slept += sec
+
+    def left(self) -> float | None:
+        if self.minutes is None:
+            return None
+        return max(0.0, self.minutes - max(self._slept, time.monotonic() - self._t0) / 60)
+
+
+def _fetch(run, items: list, cfg: dict[str, Any], limit: _Limit) -> tuple[list, list[str]]:
+    """items を1つずつ run([item], cfg) で取らせる。残り時間があるときだけ始め、残り時間で打ち切る。(記録, 始めなかったもの)"""
+    if limit.minutes is None:
+        return run(items, cfg), []
+    done, skipped = [], []
+    for x in items:
+        left = limit.left()
+        if left < 1:
+            skipped.append(x if isinstance(x, str) else x.label())
+            continue
+        ae = dict(cfg.get("auto_extract") or {})
+        ae["timeout_min"] = min(float(ae.get("timeout_min", 240)), left)
+        done += run([x], {**cfg, "auto_extract": ae})
+    return done, skipped
+
+
 def run_collect(target_date: date | str, *, purpose: str = "predict", root: str | Path | None = None,
                 extractor_out: str | Path | None = None, raw_dir: str | Path | None = None,
                 now: datetime | None = None, wait_min: float = 0, write: bool = True,
@@ -245,6 +281,7 @@ def run_collect(target_date: date | str, *, purpose: str = "predict", root: str 
     集めても必須が足りない・必要な取得記録が無いとき、auto_extract（None なら設定 [auto_extract].enabled）が
     真なら、抽出ロイド君に足りない分のモードを流させて（python cli.py run --mode …）もう一度集める。
     予想の範囲（T の [predict].until）を過ぎていたら答えが混ざるので流さない。
+    予想のときの wait_min は、待つ・取らせる・集め直すの合計（過ぎたら、その時点のデータで終わる。KI-39）。
     """
     from stoppred.api import ROOT
 
@@ -256,12 +293,33 @@ def run_collect(target_date: date | str, *, purpose: str = "predict", root: str 
         return CollectResult(EXIT_OK, raw, skipped=True,
                              warnings=["設定で抽出ロイド君のデータを使わないことになっているので、何もしない"
                                        f"（使うときはメイン画面の「設定」か python -m stoppred extractor on。config/{LOCAL_CONFIG}）"])
-    kw = dict(purpose=purpose, root=root, extractor_out=extractor_out, raw_dir=raw_dir, now=now, wait_min=wait_min,
-              write=write, force=force, poll_sec=poll_sec, sleep=sleep)
+    auto = bool((cfg.get("auto_extract") or {}).get("enabled", False)) if auto_extract is None else auto_extract
+    limit = _Limit(wait_min, purpose, sleep)
+    first = wait_min
+    if auto and write and limit.minutes is not None:
+        # 足りない分を取らせる時間を残して、いったん集める（最後まで待つと、取らせる時間が無くなる）
+        first = wait_min - min(float((cfg.get("auto_extract") or {}).get("reserve_min", 10)), wait_min / 3)
+    kw = dict(purpose=purpose, root=root, extractor_out=extractor_out, raw_dir=raw_dir, now=now, wait_min=first,
+              write=write, force=force, poll_sec=poll_sec, sleep=limit.sleep)
+    res = _collect_and_fetch(target_date, t, cfg, auto, limit, extract_runner, kw)
+    left = limit.left()
+    if first < wait_min and res.lacking_modes and not res.failed and left > 0:
+        # 取らせても（取らせられなくても）取得記録がまだ無い。残りの時間だけ待つ
+        again = _collect_from(target_date, **{**kw, "wait_min": left})
+        again.extract_runs = res.extract_runs
+        if again.lacking_modes:
+            again.warnings += [w for w in res.warnings if w not in again.warnings]
+        return again
+    return res
+
+
+def _collect_and_fetch(target_date: date | str, t: date, cfg: dict[str, Any], auto: bool, limit: _Limit,
+                       extract_runner, kw: dict[str, Any]) -> CollectResult:
+    """1回集め、足りなければ抽出ロイド君に取らせて集め直す（run_collect の中身）。"""
+    purpose, root, extractor_out, now, write = (kw[k] for k in ("purpose", "root", "extractor_out", "now", "write"))
     res = _collect_from(target_date, **kw)
     from stoppred import gapfill as G
     gap = G.is_enabled(cfg)
-    auto = bool((cfg.get("auto_extract") or {}).get("enabled", False)) if auto_extract is None else auto_extract
     if not write or res.failed or (res.ready and not res.missing and not res.lacking_modes):
         return res
     if not auto:
@@ -289,18 +347,25 @@ def run_collect(target_date: date | str, *, purpose: str = "predict", root: str 
         res.warnings.append("足りない分の自動抽出はしない（答え合わせの取得は当日の大引け後から）")
         return res
     out_dir = extractor_out_dir(cfg, root, extractor_out)
+    if limit.minutes is not None:
+        kw = {**kw, "wait_min": 0}                          # 取らせた後の集め直しでは、もう一度は待たない（残りは run_collect が待つ）
     if not gap:
         modes = X.modes_for(short, res.lacking_modes, purpose, cfg)
-        runs = X.run_extraction(out_dir, modes, cfg=cfg, root=root, runner=extract_runner)
+        runs, skipped = _fetch(lambda m, c: X.run_extraction(out_dir, m, cfg=c, root=root, runner=extract_runner),
+                               modes, cfg, limit)
         lines = [f"足りない（{'・'.join(short + res.lacking_modes)}）ので抽出ロイド君に取らせた:"] + \
-                ["  " + r.line() for r in runs]
+                ["  " + r.line() for r in runs] + _skipped_lines(skipped)
         if not any(r.exit_code == 0 for r in runs):
             res.extract_runs = lines
             return res
         again = _collect_from(target_date, **kw)
         again.extract_runs = lines
         return again
-    return _gapfill(res, target_date, short, purpose, cfg, root, out_dir, extract_runner, sleep, kw)
+    return _gapfill(res, target_date, short, purpose, cfg, root, out_dir, extract_runner, limit, kw)
+
+
+def _skipped_lines(skipped: list[str]) -> list[str]:
+    return [f"  － {x}: 待ち時間の上限になったので取らせなかった（今あるデータで進む）" for x in skipped]
 
 
 def _gap_note(res: CollectResult, short: list[str], purpose: str, cfg: dict[str, Any], why: str) -> None:
@@ -318,7 +383,7 @@ def _gap_note(res: CollectResult, short: list[str], purpose: str, cfg: dict[str,
 
 
 def _gapfill(res: CollectResult, target_date, short: list[str], purpose: str, cfg: dict[str, Any], root: Path,
-             out_dir: Path, extract_runner, sleep, kw: dict[str, Any]) -> CollectResult:
+             out_dir: Path, extract_runner, limit: _Limit, kw: dict[str, Any]) -> CollectResult:
     """足りないデータだけを抽出ロイド君に取らせて集め直す（stoppred/gapfill.py、[gapfill]）。"""
     from stoppred import extractor as X
     from stoppred import gapfill as G
@@ -333,7 +398,9 @@ def _gapfill(res: CollectResult, target_date, short: list[str], purpose: str, cf
         return res
     if st["wait_running"] and extract_runner is None:
         # 抽出ロイド君がいま取得中なら、終わってから集め直す（同じものを2回取らせない）
-        did, waited = G.wait_idle(app, max_sec=st["wait_max_min"] * 60, sleep=sleep)
+        left = limit.left()
+        max_min = st["wait_max_min"] if left is None else min(st["wait_max_min"], left)
+        did, waited = G.wait_idle(app, max_sec=max_min * 60, sleep=limit.sleep)
         if did:
             lines.append(f"抽出ロイド君が {waited} を取得中だったので、終わるのを待って集め直した")
             res = _collect_from(target_date, **kw)
@@ -347,9 +414,10 @@ def _gapfill(res: CollectResult, target_date, short: list[str], purpose: str, cf
     if not parts:
         res.extract_runs = lines
         return res
-    runs = G.run_parts(out_dir, parts, cfg=cfg, root=root, runner=extract_runner)
+    runs, skipped = _fetch(lambda p, c: G.run_parts(out_dir, p, cfg=c, root=root, runner=extract_runner),
+                           parts, cfg, limit)
     lines += [f"足りないデータだけを抽出ロイド君に取らせた（足りない: {'・'.join(short + res.lacking_modes)}）:"] + \
-             [f"  → {p.label()}" for p in parts] + ["  " + r.line() for r in runs]
+             [f"  → {p.label()}" for p in parts] + ["  " + r.line() for r in runs] + _skipped_lines(skipped)
     G.record(res.raw_dir, purpose, parts, runs, waited)
     if not any(r.exit_code == 0 for r in runs):
         res.extract_runs = lines
