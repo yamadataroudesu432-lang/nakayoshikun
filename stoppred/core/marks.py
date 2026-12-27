@@ -29,6 +29,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
+from stoppred.core.ticks import closed_at_stop
+
 BUILTIN = (("◎", "終値がストップ値段（終値ストップ）"),
            ("☆", "ザラ場で一度ストップ値段に触れたが終値は届かず"),
            ("〇", "ストップには届かないが方向は当たり"),
@@ -242,7 +244,7 @@ def row_values(r: dict[str, Any], tol: float = 1e-6) -> dict[str, Any]:
         "騰落率": ret, "利益率": None if ret is None else (ret if up else -ret),
         "始値率": _pct(opn, prev), "高値率": _pct(high, prev), "安値率": _pct(low, prev),
         "前日終値": prev, "始値": opn, "高値": high, "安値": low, "終値": close, "ストップ値段": stop,
-        "終値ストップ": bool(stop is not None and close is not None and abs(close - stop) <= tol),
+        "終値ストップ": closed_at_stop(close, stop, up, tol),
         "ストップ到達": bool(touch), "S高": up, "S安": not up,
         "順位": _f(r.get("rank")), "確度": str(r.get("confidence") or ""), "既定記号": str(r.get("mark") or ""),
         "損益": _f(r.get("pnl_100")),

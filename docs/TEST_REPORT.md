@@ -206,6 +206,7 @@ PR #66 で日付フォルダの取り込み（#62）・実行中ログ（#62）�
 | TEST-ERUMENOTE | 2026-12-26 | erume 向けの備考・重複。Linux・Python 3.13（画面なし）で全テスト 745 passed・25 skipped・失敗 0（2つに分けて流した。はじめ xlrd が無く 10 件失敗し、main でも同じ 10 件が失敗、入れて全部 PASS）。そのあと画像の備考の置き方だけ直し、関係する 13 ファイルを流し直して 158 passed・4 skipped。新しい項目の見張りのテストは直す前の main でも PASS（形が同じ）。12/24 の実データで main と比べ、20 銘柄は material 以外すべて同じ。erume（2026-12-13 の版）の from_predictor に、いちばん長い備考（一時S高・一時S安の両方＋34文字）の予想と答え合わせを読ませ、予想・結果の画像ができた。NOT TESTED: Windows 実機・今の版の erume |
 | TEST-REL-0.4.0 | 2026-12-28 | 配布 0.4.0（`nakayoshikun_latest_20261228_0700.zip`）の前の確認。main `31d5e9a` の写しで全テスト: Linux・Python 3.12.3（Tk 8.6・Xvfb）。テストのファイルを3つに分けて同時に流し、**833 passed・2 skipped・1 failed**。落ちた test_gui.py の test_monitor_tabs_detach_resize_and_drop（切り離した窓の大きさ）は、単独で流し直すと成功した（同時に流したときの画面の遅れとみているが、原因は確かめていない）。そのあと版の行と資料だけを直し、資料のテストを流し直した（結果は PR の本文）。zip は `git archive` で作り、中身を確かめた（結果は PR の本文）。**NOT TESTED**: Windows 実機（RELEASE_CHECKLIST 3章すべて。KI-08）・Python 3.11 と 3.13・実データの取得・本物の抽出ロイド君との通し |
 | TEST-REL-0.5.0 | 2026-12-28 | 一緒に起動・版の表示ほかの修正と、配布 0.5.0 の前の確認。Linux・Python 3.12・Xvfb で全テストを3つに分けて同時に流し、860 passed・2 skipped・2 failed。落ちた1件目 test_bulk_boxes の test_runner_stops_after_failed_step は、リポジトリを PYTHONPATH に通していない環境のせいで、main でも落ち、通すと PASS。2件目 test_gui の test_monitor_tabs_detach_resize_and_drop は結果が安定しない: 5回ずつ交互に流して、この版は1回 PASS・4回 FAIL、main は2回 PASS・3回 FAIL。前からの不安定とみているが、原因は確かめておらず、この PR の影響が無いとは言い切れない。新しいテストは test_peer_dirs_version 11件と、別の日の空売り規制を取り込みから取り直しの計画まで通す test_dayfolders 1件（全テストの後に足した。同じファイルの7件すべて PASS）。**NOT TESTED**: Windows 実機・本物の抽出ロイド君と erume の起動・実際の取り直し |
+| TEST-GAPFILL-BUSY | 2026-12-28 | gapfill の終了コード 3（取得中）と 9（版違い）を分けた。環境（Linux・Python 3.13.18・tkinter なし、基準 main `0dcf57e`）で tests/test_gapfill.py **17 passed**（足したテスト: 取得中なら丸ごと流し直さない・extract_only が 3 をそのまま返す）、全テスト **846 passed・25 skipped・失敗 0**。抽出ロイド君 zip 20261228_0700 の cli._run_and_print が取得中に fetchlock.BUSY_EXIT＝3 を返すこと、[gapfill.parts] の 23 本が MODES に合うことをコードで確かめた。**NOT TESTED**: Windows 実機・本物の抽出ロイド君が取得中のときの通し |
 
 ## 11. 総合テスト（指示書04、2026-12-23）
 
@@ -340,4 +341,13 @@ PR #66 で日付フォルダの取り込み（#62）・実行中ログ（#62）�
 | N-04・N-08・N-09（前の版・9つの指標・証拠） | PASS: 全テスト 799 件合格・25 件は飛ばし。残り 2 件は、足した項目とフォルダに合わせてテストを直し、合格。3回出し直して前の2回がバイト単位で残る・☆で逆に終わった銘柄が「方向は外れ、到達は成功」・今までの項目の値は同じ |
 | Windows 実機・本物のデータ・肥しと erume をつないだ動作 | NOT TESTED |
 | N-10（1度に1つ・運転の札） | PASS（全テスト 810 件合格・25 件は飛ばし）: 別プロセスで同時に始めて1つだけ動く・途中で落ちても鍵が残らない・札があれば予約 0 回、無ければ 1 回（sh と見張り）。test_run_once。BAT は文字コードと形のテストだけで、Windows での実行は NOT TESTED |
-| KI-39（朝の待ちの合計の上限。2026-12-28） | 全テストを4つに分けて同時に流し 876 件合格・2 件は飛ばし・失敗 1。失敗は test_gui の test_monitor_tabs_detach_resize_and_drop で、変更前の main（0dcf57e）でも同じ環境で3回とも落ちる。足した test_wait_limit 6件は PASS（取得中のままの朝は 90 分 → 30 分・手が空いていれば 20 分で頼む・断られても残りを待つ・待たないときは前と同じ）。Windows 実機・daily_predict.bat の実走・本物の抽出ロイド君は NOT TESTED |
+| KI-39（朝の待ちの合計の上限。2026-12-28） | 全テストを4つに分けて同時に流し 876 件合格（main の #118・#119 を取り込んだ後は 904 件合格）・2 件は飛ばし・失敗 1。失敗は test_gui の test_monitor_tabs_detach_resize_and_drop で、変更前の main（0dcf57e）でも同じ環境で3回とも落ちる。足した test_wait_limit 6件は PASS（取得中のままの朝は 90 分 → 30 分・手が空いていれば 20 分で頼む・断られても残りを待つ・待たないときは前と同じ）。Windows 実機・daily_predict.bat の実走・本物の抽出ロイド君は NOT TESTED |
+
+## 13. 答え合わせの ◎ の数え漏れ（KI-36、2026-12-28 JST、Linux・Python 3.12・tkinter と xvfb あり）
+
+| 何を | 結果 |
+|---|---|
+| 実際の日報16日分（見本9日＋12/16〜12/24 に集めた7日分）の 130,476 件で、前と今の ◎ を比べる | PASS: 114 件 → 118 件。増えたのは 3778・4994・212A・674A の4件だけで、どれも高値＝終値＝切り上げた値段。S安は変化なし |
+| 足したテスト tests/test_ticks.py（呼値の全段・実例・端数なし・値幅拡大・S安・値なし。3か所の判定が一致） | PASS |
+| 全テスト | 896 件合格・2 件は飛ばし・1 件失敗。失敗は test_gui.py の test_monitor_tabs_detach_resize_and_drop（下の欄の高さ。この変更を外した main でも落ちることがある。別の PR で直す） |
+| Windows 実機 | NOT TESTED |

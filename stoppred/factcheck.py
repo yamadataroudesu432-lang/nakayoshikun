@@ -22,6 +22,8 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from stoppred.core.ticks import closed_at_stop
+
 MARKS = ("◎", "☆", "〇", "×")
 
 
@@ -75,7 +77,7 @@ def expected_mark(r: dict[str, Any], params: dict[str, Any]) -> tuple[str | None
         return None, None, None
     up = r.get("direction") == "up"
     ret = close / prev - 1
-    if stop is not None and abs(close - stop) <= tol:
+    if closed_at_stop(close, stop, up, tol):
         mark = "◎"
     elif stop is not None and ((up and high is not None and high >= stop - tol)
                                or (not up and low is not None and low <= stop + tol)):
