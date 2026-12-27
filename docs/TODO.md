@@ -10,7 +10,7 @@
 | TD-04 | Windows 実機で RELEASE_CHECKLIST の Windows の項目を通し、TEST_REPORT に結果を書く | KI-08 | ユーザー（実機が要る） | 一部済（2026-12-22〜23。TEST_REPORT 11章 G。11章 W で T_N_E・monitor.bat・エラー時の一時停止も確認。残りはショートカット・erume への配信） |
 | TD-05 | KI-01〜KI-07 の小さな食い違いを直すか決める（テストの skip・setup.sh・説明文の Pillow・errorcodes の説明・health_check の説明・odfpy） | KNOWN_ISSUES.md | 開発 | 済（2026-12-13・PR #67。KI-01〜07 のうち直せるものを直した） |
 | TD-06 | release/ の古い zip（20261212）をどうするか決める | KI-10 | ユーザー | 未 |
-| TD-07 | 次に配布するときにバージョンを上げ、CHANGELOG の「未リリース」を版の節に移す | PROJECT_RULES.md | 開発 | 済（2026-12-20 に 0.2.0＝PR #88、2026-12-22 に 0.3.0＝PR #91。次の配布でも同じ手順） |
+| TD-07 | 次に配布するときにバージョンを上げ、CHANGELOG の「未リリース」を版の節に移す | PROJECT_RULES.md | 開発 | 済（2026-12-20 に 0.2.0＝PR #88、2026-12-22 に 0.3.0＝PR #91、2026-12-28 に 0.4.0。次の配布でも同じ手順） |
 | TD-08 | hold_1week・long_term の閾値と補助スコアの加点幅の見直し（記録がたまってから） | KI-11 | 開発・ユーザー | 未 |
 | TD-09 | docs/ の管理資料を追加（この作業） | 2026-12-13 のユーザーの指示書 | Claude | 済（PR #65） |
 | TD-10 | 見つけた問題を別の作業で直したら、その PR の中で資料も直す: [KNOWN_ISSUES.md](KNOWN_ISSUES.md) の行の「状態」を「対応済み（日付・PR）」にする（行は消さない）／[TEST_REPORT.md](TEST_REPORT.md) にその修正を確かめた結果（FAIL だった T-xx・R-xx を流し直した結果）を1行足す／[CHANGELOG.md](CHANGELOG.md) の「未リリース」に PR を足す／[CHANGE_IMPACT.md](CHANGE_IMPACT.md) の変更の記録に1行／[PROJECT_STATUS.md](PROJECT_STATUS.md) の既知の問題の件数を直す。ほかに直す資料は下の表のとおり | 2026-12-13 R「任せる！やり切れ」のあと、問題の修正は別の作業で進めると決まった。[PROJECT_RULES.md](PROJECT_RULES.md) | 修正する人 | 済（PR #67 で、この手順どおり資料を直した。次からの修正も同じ手順で） |
