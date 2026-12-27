@@ -28,6 +28,7 @@ import pandas as pd
 
 from stoppred import ptypes as P
 from stoppred.core.io_utils import write_csv
+from stoppred.features.supply import ratio_times
 from stoppred.ptypes import bars as B
 
 SCHEMA = """
@@ -110,6 +111,10 @@ def load_inputs(root: Path, t: date, con: sqlite3.Connection, raw_dir: Path | No
         if td is None:
             from stoppred.core.calendar import Calendar
             td = Calendar.load(root / "config" / "holidays.csv").prev_business_day(t).isoformat()
+        m = tables.get("margin")
+        if m is not None and "short_long_ratio" in m:
+            # 前の版が貯めた特徴量の取組比率は％のまま。もとの表（いつも％）から倍に直して使う（KI-56）
+            f["short_long_ratio"] = f["code"].map(ratio_times(m))
         notes.append("入力は予想がデータベースに入れた表を使った（ファイルは読み直していない）")
         return _cast_features(f), tables, td
     from stoppred.features import build
@@ -209,11 +214,14 @@ class Context:
             return None
 
     def margin_history(self, days: int) -> pd.DataFrame | None:
+        """日ごとの取組比率（倍）。貯めてある t_margin は JPX のままの％。"""
         try:
-            return pd.read_sql_query(
+            h = pd.read_sql_query(
                 'SELECT "_date", code, short_long_ratio FROM "t_margin" WHERE "_date" IN '
                 '(SELECT DISTINCT "_date" FROM "t_margin" WHERE "_date" <= ? ORDER BY "_date" DESC LIMIT ?)',
                 self.con, params=(self.t.isoformat(), days))
+            h["short_long_ratio"] = pd.to_numeric(h["short_long_ratio"], errors="coerce") / 100
+            return h
         except (pd.errors.DatabaseError, sqlite3.Error):
             return None
 

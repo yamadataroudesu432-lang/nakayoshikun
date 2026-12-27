@@ -182,7 +182,7 @@ LOADER_TABLES: dict[str, tuple[Col, ...]] = {
     # 信用残・貸借申込制限。1行1銘柄。
     "margin": _cols(
         Col("code", "code", False),
-        Col("short_long_ratio", "float", True, "取組比率（売残÷買残）"),
+        Col("short_long_ratio", "float", True, "取組比率（％。JPX の表のまま、売残÷買残×100）"),
         Col("short_change", "float", True, "売残の前日比（株）"),
         Col("lending_restricted", "bool", False, "日証金の貸借申込制限あり"),
     ),
@@ -241,7 +241,7 @@ FEATURE_COLUMNS: tuple[Col, ...] = _cols(
     Col("short_sale_trigger", "bool", False, "空売り価格規制に抵触（条件④）"),
     Col("short_sale_time", "datetime", True, "抵触日時"),
     Col("short_sale_source", "str", True, "jax_night / jax_day / jpx"),
-    Col("short_long_ratio", "float", True, "取組比率（新C）"),
+    Col("short_long_ratio", "float", True, "取組比率（新C。倍＝売残÷買残）"),
     Col("short_change", "float", True, "売残前日比（新C）"),
     Col("lending_restricted", "bool", False, "貸借申込制限（新D）"),
     # 業種
