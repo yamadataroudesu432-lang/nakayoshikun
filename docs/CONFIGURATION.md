@@ -102,7 +102,7 @@
 | `[predict]` from / until / require_modes | 15:30 / 08:30 / [batch_stop_pre] | 予想用に使う取得の時間窓 |
 | `[judge]` from / require_modes / logicals | 15:30 / [batch_stop] / [quote_today, labels_daily] | 答え合わせ用 |
 | `[limit_master]` night_from / night_until | 16:30 / 16:00 | ナイトを値幅表に固定する時間 |
-| `[auto_extract]` enabled ほか | false・command=[{python}, cli.py, run, --mode, {mode}]・timeout_min=240 | 足りない分の自動抽出 |
+| `[auto_extract]` enabled ほか | false・command=[{python}, cli.py, run, --mode, {mode}]・timeout_min=240・reserve_min=10（朝の待ちの最後に、取らせる時間として残す分数） | 足りない分の自動抽出 |
 | `[gapfill]` enabled / wait_running / wait_max_min | true / true / 30 | 自動抽出で取りに行くとき、足りないデータだけにする（一括を丸ごと流さない）。抽出ロイド君が取得中なら終わるまで待つ（最大30分）。自動抽出が切・抽出ロイド君の本体が無いときは取りに行かず、何を取ればよいかだけを collect の表示と data/raw/<予想日>/.gapfill.json に残す。画面は 設定 → 抽出ロイド君、`extractor gap-on` / `gap-off` |
 | `[gapfill.parts]`・`[gapfill.judge_parts]` | 論理名 → "<一括>:<取得>"（例 pts_night = "batch_stop_pre:jpts"） | 足りない入力ごとに、抽出ロイド君のどの一括のどの取得で取れるか。表に無い入力は [auto_extract.modes] の一括を丸ごと |
 | `[release_times]` enabled / timeout_sec | true / 180 | 答え合わせに☆があるとき、その銘柄だけ抽出ロイド君に1分足を取らせ、解除時刻を備考に入れる。取りに行くのは当日 16:00 より後・約1か月以内。抽出ロイド君を待つのは最大 timeout_sec 秒。画面は 設定 → 抽出ロイド君、`extractor release-on` / `release-off` |
