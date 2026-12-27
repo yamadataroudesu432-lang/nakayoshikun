@@ -7,6 +7,7 @@ import re
 import numpy as np
 import pandas as pd
 
+from stoppred.core.freshness import note_day
 from stoppred.core.io_utils import nfkc
 from stoppred.core.layout import apply_layout
 
@@ -62,6 +63,8 @@ def _limit_hits(ctx, logical: str) -> pd.DataFrame:
         df["direction"] = ""
     if "date" not in df:
         df["date"] = pd.Timestamp(ctx.trade_date)
+    else:
+        note_day(ctx, logical, df["date"])
     df["date"] = pd.to_datetime(df["date"], errors="coerce").fillna(pd.Timestamp(ctx.trade_date))
     if "consecutive_days" not in df:
         df["consecutive_days"] = np.nan

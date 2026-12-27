@@ -108,6 +108,9 @@ def message(ctx, top: int = 10) -> str:
                 lines.append(s)
             if len(g) > top:
                 lines.append(f"…ほか {len(g) - top} 銘柄")
+    if ctx.kind == "predict":
+        from stoppred.core.freshness import notes_of
+        lines += [f"⚠ {t}" for t in notes_of(ctx.warnings)[:3]]
     if ctx.warnings:
         lines.append(f"⚠ 警告 {len(ctx.warnings)} 件（run.log を参照）")
     return "\n".join(lines)
