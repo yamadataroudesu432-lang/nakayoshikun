@@ -125,7 +125,7 @@ URL は `url_env`（環境変数の名前）か git に入らない `config/outp
 ## 3アプリを一緒に起動（stoppred/trio.py、2026-12-15）
 
 - コマンド: `python -m stoppred trio start [--from extractor|erume|nakayoshi] [--no-wait]`（きっかけのアプリ以外を起動。0=うまくいった・1=起動できないものがあった）・`trio stop`（一緒に起動したものだけ止める）・`trio status`。`python -m stoppred.tools.launcher start|stop` に `--no-trio`（仲良し君だけ）。
-- 記録: `logs/run/trio.json`（`last_start`・`origin`・`started.{extractor|erume}` に `at`・`how`・`dir`・`pid`・`create_time`、抽出ロイド君は `server_pid`・`port`）・`logs/run/trio.lock`・`logs/trio.out.log`（別のプロセスで流したときの出力）・`logs/trio_<名前>.out.log`（Mac/Linux の相手の出力）。
+- 記録: `logs/run/trio.json`（`last_start`・`origin`・`started.{extractor|erume}` に `at`・`how`・`dir`・`pid`・`create_time`、抽出ロイド君は `server_pid`・`port`、erume は `ui`＝操作画面の PID と開始時刻）・`logs/run/trio_start.json`・`logs/run/trio.lock`・`logs/trio.out.log`（別のプロセスで流したときの出力）・`logs/trio_<名前>.out.log`（Mac/Linux の相手の出力）。
 - 相手に使うもの: 抽出ロイド君 `run/server.json`（読むだけ）・GET `/api/jobs`（起動の確認）・`.venv` の python で `tools/launcher.py stop --port N`（止める。取得中なら相手が止めない）。erume 127.0.0.1:`erume_port` への接続・GET `/api/status`。プロキシは通さない。
 - 環境変数 `NAKAYOSHI_TRIO=1`: これが付いて開いたメイン画面は一緒に起動を流さない（start_all.bat・一緒に起動から開いたとき）。
 

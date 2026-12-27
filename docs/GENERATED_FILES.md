@@ -145,6 +145,7 @@ Git に入っているファイルを書き換えるもの（どれも明示的�
 | `logs/watch.out.log`・`logs/gui.out.log` | start_all.bat で起動した watch・メイン画面の画面出力（落ちたときの Python のエラー） | — | コ |
 | `logs/run/<watch\|gui>.json`・`<名前>.lock` | 起動したとき（PID とプロセスの作られた時刻。二重起動の防止と、安全に止めるため） | 止めたら消す | 実 |
 | `logs/run/trio.json`・`trio.lock` | 3アプリを一緒に起動したとき（[trio]） | 何をいつ起動したか | 実 |
+| `logs/run/trio_start.json` | メイン画面・自動読み込みから「一緒に起動」を流したとき | 流れている途中の PID と作られた時刻（一括終了が使う） | 実 |
 | `logs/run/appmonitor.lock` | 見守りモニターを開いている間 | — | コ |
 | `logs/trio_<extractor\|erume>.out.log` | Mac/Linux で抽出ロイド君・erume を一緒に起動したときの相手の出力 | — | 実 |
 | `logs/実行中ログ.log`（`.1`・`.2`） | メイン画面の「実行中ログ」 | 1 MB で回して3世代 | コ |
