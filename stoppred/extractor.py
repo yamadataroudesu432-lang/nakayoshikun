@@ -191,6 +191,9 @@ def normalize(p: Path) -> Path:
         return p
     if (p / "output").is_dir():
         return p / "output"
+    for up in list(p.parents)[:3]:                 # output/raw/<日付> など、output の中を選んだとき
+        if up.name == "output" and ((up / "manifest").is_dir() or is_app(up.parent)):
+            return up
     return p
 
 
@@ -530,8 +533,62 @@ class ExtractRun:
         return f"{mark} 抽出ロイド君 {self.mode}: 終了コード {self.exit_code}（{self.seconds:.0f} 秒）{self.message}"
 
 
+APP_ENTRIES = (("start_all.bat",), ("起動.bat",), ("tools", "launcher.py"))
+_FIND_EVERY = 600.0
+_found_app: dict[tuple[str, ...], tuple[float, str]] = {}
+
+
+def is_app(d: str | Path) -> bool:
+    """抽出ロイド君の本体のフォルダか（cli.py と起動の入口がある）。T_N_E や output はここで外れる。"""
+    d = Path(d)
+    return (d / "cli.py").is_file() and any(d.joinpath(*e).is_file() for e in APP_ENTRIES)
+
+
+def find_app(root: str | Path, wrong: str | Path) -> Path | None:
+    """wrong（本体ではないフォルダ）の代わりに、抽出ロイド君の本体を探す。
+    「設定 → つながり」のフォルダ → wrong の上のフォルダ → 仲良し君・wrong の隣（1段だけ。PC 全体は探さない）。
+    隣に何個もあれば、取得記録が一番新しいもの。結果は 10 分覚えておく（軽くするため）。"""
+    root, wrong = Path(root), Path(wrong)
+    try:
+        from stoppred.links import links_config
+        given = links_config(root)["extractor_dir"]
+    except Exception:  # noqa: BLE001
+        given = ""
+    key = (str(root), str(wrong), given)
+    hit = _found_app.get(key)
+    now = time.monotonic()
+    if hit and (is_app(hit[1]) if hit[1] else now - hit[0] < _FIND_EVERY):
+        return Path(hit[1]) if hit[1] else None
+    ups = list(wrong.parents)[:4]
+    near = [p for p in (Path(given) if given else None, *ups) if p is not None and is_app(p)]
+    if not near:
+        kids: set[Path] = set()
+        for par in {root.parent, *ups[:2]}:
+            try:
+                kids |= {k for k in par.iterdir() if not k.name.startswith(".") and is_app(k)}
+            except OSError:
+                continue
+
+        def newest(d: Path) -> tuple[float, str]:
+            try:
+                return (d / "output" / "manifest").stat().st_mtime, str(d)
+            except OSError:
+                return 0.0, str(d)
+        near = sorted(kids, key=newest, reverse=True)
+    _found_app[key] = (now, str(near[0]) if near else "")
+    return near[0] if near else None
+
+
 def extractor_app_dir(out_dir: Path, cfg: dict[str, Any] | None = None, root: Path | None = None) -> Path:
-    """抽出ロイド君の本体のフォルダ（cli.py がある所）。[auto_extract].app_dir が無ければ output の1つ上。"""
+    """抽出ロイド君の本体のフォルダ（cli.py がある所）。[auto_extract].app_dir が無ければ output の1つ上。
+    そこが本体でなければ（設定に T_N_E の受け渡しフォルダや output の中の日付フォルダが入っている）本体を探す。"""
+    d = _configured_app_dir(out_dir, cfg, root)
+    if root is None or (d / "cli.py").is_file():
+        return d
+    return find_app(root, d) or d
+
+
+def _configured_app_dir(out_dir: Path, cfg: dict[str, Any] | None, root: Path | None) -> Path:
     raw = str(((cfg or {}).get("auto_extract") or {}).get("app_dir", "") or "")
     if raw:
         p = Path(raw).expanduser()

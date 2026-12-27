@@ -94,6 +94,22 @@ def test_collect_reads_date_and_output_folders(world):
         {k: v for k, v in before.items() if not k.startswith(("collect", "_"))}
 
 
+def test_collect_does_not_accept_short_sale_of_another_day(world):
+    """空売り規制の冊が別の日のシートだけなら「そろった」にせず、足りないものとして取り直しに回す（12/28 実機）。"""
+    import pandas as pd
+    from stoppred import gapfill as G
+    from stoppred.collect import load_collect_config
+    f = world["home"] / "data" / "20261207" / "jpx_空売り規制_トリガー抵触.xlsx"
+    with pd.ExcelWriter(f) as w:
+        pd.DataFrame({"コード": ["7003"], "抵触時刻": ["10:05:00"]}).to_excel(w, sheet_name="1204", index=False)
+    os.utime(f, (_ts(f"{D}T17:36:00"),) * 2)
+    res = run_collect(T, root=world["root"], extractor_out=world["out"], now=datetime(2026, 12, 8, 6, 0))
+    assert res.missing == ["short_sale_jpx"] and not res.ready and res.exit_code != 0, res.lines()
+    assert "1207" in "\n".join(res.warnings) and "1204" in "\n".join(res.warnings)
+    parts = G.plan(res.missing, [], "predict", load_collect_config(world["root"]))
+    assert [(p.parent, p.children) for p in parts] == [("batch_stop_pre", ["jpx"])]
+
+
 def test_folders_can_be_turned_off(world):
     local = world["root"] / "config" / "collect.local.toml"
     local.write_text("[folders]\nenabled = false\n", encoding="utf-8")

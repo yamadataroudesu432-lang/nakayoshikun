@@ -568,6 +568,7 @@ def write_images(root: str | Path, out_dir: str | Path, *, kind: str, body: dict
     """(書いた PNG, 書けなかった理由)。body が無ければ out_dir の predict.json / judge.json を読む。
     to_tne=False なら T_N_E には写さない（出力先を変えた試しの予想）。"""
     from stoppred.control import image_spec, load_control, pick_counts
+    from stoppred.core.io_utils import replace_retry
     out_dir = Path(out_dir)
     cfg = cfg or load_control(root)
     split = split or str(cfg["image"].get("split", "both"))
@@ -604,7 +605,7 @@ def write_images(root: str | Path, out_dir: str | Path, *, kind: str, body: dict
                      root=root, style=cfg.get("image_style"), counts=counts)
         tmp = p.with_name(p.stem + ".tmp.png")
         img.save(tmp, "PNG", optimize=True)
-        os.replace(tmp, p)
+        replace_retry(tmp, p)
         written.append(p)
     if not written:
         return [], "上昇・下落の銘柄数がどちらも 0（設定 → 銘柄数）なので画像は書かない"
@@ -637,6 +638,7 @@ def _erume_judge(root, out_dir: Path, *, body: dict[str, Any], cfg: dict[str, An
             and counts.get("up") == ERUME_ROWS and counts.get("down") == ERUME_ROWS:
         return written
     from stoppred.control import image_spec
+    from stoppred.core.io_utils import replace_retry
     c9 = dict(cfg, image=dict(cfg["image"], judge_columns=list(ERUME_JUDGE_COLUMNS)))
     try:
         img = render(body, judged=True, spec=image_spec(c9, True), dirs=["up", "down"], day_text=day_text,
@@ -645,7 +647,7 @@ def _erume_judge(root, out_dir: Path, *, body: dict[str, Any], cfg: dict[str, An
         p = out_dir / ERUME_JUDGE_FILE
         tmp = p.with_name(p.stem + ".tmp.png")
         img.save(tmp, "PNG", optimize=True)
-        os.replace(tmp, p)
+        replace_retry(tmp, p)
     except Exception as e:  # noqa: BLE001  描けなくても out の画像はできている
         import sys
         print(f"⚠ erume 用の9列の結果画像を書けなかった: {type(e).__name__}: {e}", file=sys.stderr)

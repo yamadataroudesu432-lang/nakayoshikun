@@ -19,6 +19,8 @@ from pathlib import Path
 from tkinter import ttk
 from typing import Any, Callable
 
+from stoppred import __version__
+
 LIMIT = 3000
 LOG_NAME = "実行中ログ.log"
 LOG_MAX = 1024 * 1024
@@ -139,7 +141,7 @@ class LiveLog:
         for k, v in TAG_FG.items():
             self.text.tag_configure(k, foreground=v)
         self.text.tag_configure("head", foreground=NAVY, font=fonts.get("bold"))
-        self.add("● 仲良し君のメイン画面を開きました")
+        self.add(f"● 仲良し君のメイン画面を開きました（版 {__version__}・{Path(__file__).resolve().parents[2]}）")
 
     # ---- 切り替え ----------------------------------------------------------
     def set_button_visible(self, on: bool) -> None:
