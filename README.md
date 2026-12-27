@@ -50,7 +50,7 @@ setup がやること（結果は画面と `out/setup.log` に出る。✗ が�
 | --- | --- |
 | `setup.bat` | 初回だけ。Python・`.venv`・足りないライブラリだけ入れる（入っている物はアップグレードしない）→ `python -m stoppred setup` |
 | `start_all.bat` | 起動の前の確認（Python・`.venv`・ライブラリ・tkinter・フォルダ・設定ファイルの書き方・ローカルAI がオンならつながるか）→ 自動読み込み（`watch`）→ メイン画面（`gui`）の順に起動。動いているものは起動しない。起動して4秒以内に落ちたら理由（`logs/<名前>.out.log` の最後）を出す。`--only watch` / `--only gui` で1つだけ |
-| `stop_all.bat` | メイン画面 → 自動読み込み の順に「閉じて」と頼み（`out/monitor/quit_<名前>.request`。1秒以内に自分で閉じる）、15秒答えなければそのプロセスと子だけを止める。止めたあと残っていないか確かめる |
+| `stop_all.bat` | メイン画面 → 自動読み込み の順に「閉じて」と頼み（`out/monitor/quit_<名前>.request`。1秒以内に自分で閉じる）、15秒答えなければそのプロセスと子だけを止める。止めたあと残っていないか確かめる。erume の配信の途中なら、erume と、配信を頼んだ画面は止めない |
 | `health_check.bat` | 何も起動・終了せず、上の確認＋動いているか＋自動読み込みが固まっていないかを出す。`--full` で `python -m stoppred doctor` も |
 
 - 中身は `python -m stoppred.tools.launcher start|stop|status|health`（`stoppred/tools/launcher.py`。常駐しない）。

@@ -19,7 +19,8 @@
 
 止める（stop_all.bat。[trio] stop_together = true のとき）: ここから起動したものだけ（logs/run/trio.json の記録で確かめる）。
   抽出ロイド君  相手の tools/launcher.py stop（取得中なら止めない＝相手の決まり）
-  erume         起動した窓のプロセス（PID と作られた時刻が記録と同じもの）と子だけ
+  erume         相手の scripts/service.mjs stop（配信などの途中なら止めない＝相手の決まり）。そのあと残った、起動した窓の
+                プロセス（PID と作られた時刻が記録と同じもの）と子だけ。service.mjs が無い古い erume は窓のプロセスを止めるだけ
 
 記録: logs/run/trio.json（何をいつ起動したか）・logs/launcher.log（結果）・logs/trio_<名前>.out.log（Mac/Linux の相手の出力）。
 """
@@ -27,6 +28,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -442,7 +444,7 @@ def stop(root: str | Path, *, say: Say | None = None, force_setting: bool = Fals
             if dirs.get(app) is not None and is_up(root, app, dirs, cfg):
                 say("・", f"{TITLE[app]}は一緒に起動したものではないので止めない（動いたまま。止めるときは{TITLE[app]}の側で）")
             continue
-        done = _stop_erume(root, ent, cfg, say) if app == "erume" else _stop_extractor(ent, dirs, say)
+        done = _stop_erume(root, ent, cfg, say, dirs.get("erume")) if app == "erume" else _stop_extractor(ent, dirs, say)
         if done:
             started.pop(app, None)
         ok = done and ok
@@ -451,14 +453,44 @@ def stop(root: str | Path, *, say: Say | None = None, force_setting: bool = Fals
     return ok
 
 
-def _stop_erume(root: Path, ent: dict[str, Any], cfg: dict[str, Any], say: Say) -> bool:
+def _ask_erume_stop(d: Path | None, cfg: dict[str, Any], say: Say) -> bool:
+    """erume 自身の一括終了（scripts/service.mjs stop）に頼む。止まった・動いていないなら True。
+    配信などの途中（4）や止められないとき（1）は False（呼んだ側は窓のプロセスを止めてはいけない）。"""
+    node = shutil.which("node")
+    if d is None or not (d / "scripts" / "service.mjs").is_file() or not node:
+        return True                                      # 古い erume: 今までどおり窓のプロセスを止める
+    kw: dict[str, Any] = {"creationflags": subprocess.CREATE_NO_WINDOW} if IS_WIN else {}
+    try:
+        r = subprocess.run([node, str(d / "scripts" / "service.mjs"), "stop", "--port", str(cfg["erume_port"])],
+                           cwd=str(d), env=_child_env(), stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=60, **kw)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        say("✗", f"erume に終了を頼めなかった（{type(e).__name__}）。erume は動いたまま", "erume の stop_all.bat で止める")
+        return False
+    if r.returncode == 0:
+        return True
+    why = next((s.strip().lstrip("✗ ") for s in r.stdout.splitlines() if s.strip().startswith("✗")), "理由は erume の logs/service/service.log")
+    if r.returncode == 4:
+        say("✗", f"erume は配信などの途中なので止めない（動いたまま）。{why}", "終わってから、もう一度 stop_all.bat")
+    else:
+        say("✗", f"erume を止められなかった（動いたまま）。{why}", "erume の stop_all.bat で止める")
+    return False
+
+
+def _stop_erume(root: Path, ent: dict[str, Any], cfg: dict[str, Any], say: Say, d: Path | None = None) -> bool:
     from stoppred.tools.launcher import create_time, descendants, is_alive, kill_tree
     pid = int(ent.get("pid") or 0)
     if not (pid and is_alive(pid) and create_time(pid) == ent.get("create_time")):
         say("✓", "erume: 一緒に起動した erume はもう止まっている")
         return True
     kids = descendants(pid)
-    kill_tree(pid)
+    if not _ask_erume_stop(d, cfg, say):
+        return False
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < 3 and is_alive(pid):   # 操作画面が終わると窓も自分で閉じる
+        time.sleep(0.2)
+    if is_alive(pid) and create_time(pid) == ent.get("create_time"):
+        kill_tree(pid)
     t0 = time.monotonic()
     while time.monotonic() - t0 < 10 and any(is_alive(p) for p in [pid, *kids]):
         time.sleep(0.2)

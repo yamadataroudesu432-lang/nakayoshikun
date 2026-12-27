@@ -47,6 +47,7 @@
 | 夜の答え合わせが遅い | 抽出ロイド君「大引け後」の終わる時刻（最大 22:20 まで待つ） | 運用チェックの ⚠ を見る |
 | 自動読み込みが動いていない | health_check の「自動読み込み」・out/watch.log | start_all.bat。ずっと止めるなら watch.toml の enabled=false |
 | 自動読み込みが固まっている | health_check が「固まっていないか」を見る | stop_all.bat → start_all.bat |
+| stop_all.bat が「erume は配信などの途中なので止めない」「erume に頼んだ配信の途中なので止めない」 | erume の操作画面で、配信の様子と「配信前の確認」を見る | 配信が終わって（または承認の時間が切れて）から、もう一度 stop_all.bat |
 
 ## 抽出ロイド君・erume
 

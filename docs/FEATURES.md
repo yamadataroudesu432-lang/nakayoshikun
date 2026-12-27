@@ -116,7 +116,7 @@
 | 画面に収まらないときの縦スクロールバー | 実装済み | gui/vscroll.py（gui.toml `scrollbar`、表示メニュー） | 自動テスト（xvfb、test_gui の test_main_window_vertical_scrollbar）。Windows 実機は未確認 |
 | 設定ウィンドウ（10タブ。「一緒に起動」「保存先（T_N_E）」を含む） | 実装済み | gui/settings.py | 自動テスト |
 | 3アプリの見守りモニター（抽出ロイド君・仲良し君・erume をロボットのアニメで見る。進み具合・残り時間・エラーの吹き出し・各アプリの今の設定・デモ） | 実装済み（2026-12-14） | appwatch.py・gui/monitor_window.py（表示メニュー・monitor.bat・`appmonitor`。control.toml `[appmonitor]`） | 自動テスト（test_appmonitor 20件）・本物の抽出ロイド君（release 20261213_2100 を Linux で起動）と erume の daily.mjs のログで確認（TEST-MON）。Windows 実機は未確認 |
-| 3アプリを一緒に起動（抽出ロイド君・仲良し君・erume のどれかを起動すると残りも起動。動いているものは起動しない・一緒に起動したものだけ一緒に止める。設定に受け渡しフォルダが入っていても、近くのアプリ本体を探して起動する） | 実装済み（2026-12-15、本体探しは 2026-12-28） | trio.py（start_all.bat・stop_all.bat・main.bat／メイン画面・自動読み込みの見張り・「設定 → 一緒に起動」・`trio`。control.toml `[trio]`） | 自動テスト（test_trio 8件）・release 20261213_2100 の本物の抽出ロイド君・erume を Linux で起動して確認（TEST-TRIO）。Windows 実機は未確認（TD-21） |
+| 3アプリを一緒に起動（抽出ロイド君・仲良し君・erume のどれかを起動すると残りも起動。動いているものは起動しない・一緒に起動したものだけ一緒に止める・erume は配信の途中なら止めない。設定に受け渡しフォルダが入っていても、近くのアプリ本体を探して起動する） | 実装済み（2026-12-15、本体探しは 2026-12-28） | trio.py（start_all.bat・stop_all.bat・main.bat／メイン画面・自動読み込みの見張り・「設定 → 一緒に起動」・`trio`。control.toml `[trio]`） | 自動テスト（test_trio 8件）・release 20261213_2100 の本物の抽出ロイド君・erume を Linux で起動して確認（TEST-TRIO）。Windows 実機は未確認（TD-21） |
 | 動いている版の表示と、古い版のまま動いているときの知らせ | 実装済み（2026-12-28） | version_info.py（メイン画面の題名・実行中ログ・logs/launcher.log・`health_check.bat`・自動読み込みの開始の行） | 自動テスト（test_peer_dirs_version）。Windows 実機は未確認 |
 
 ## 7. 廃止・使わないもの

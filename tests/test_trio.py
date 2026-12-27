@@ -226,6 +226,54 @@ def test_start_no_double_and_stop_only_ours(world, monkeypatch):
             kill_tree(int(ent["pid"]))
 
 
+FAKE_SERVICE = textwrap.dedent('''
+    // erume の scripts/service.mjs の代わり。code.txt の終了コードを返し、0 なら操作画面（ui.pid）を止める
+    import fs from "node:fs";
+    fs.writeFileSync("asked.txt", process.argv.slice(2).join(" "));
+    const code = Number(fs.readFileSync("code.txt", "utf-8"));
+    if (code) console.log("  ✗ 操作画面: 配信の処理が動いているので終了しませんでした（結果の配信登録）");
+    else process.kill(Number(fs.readFileSync("ui.pid", "utf-8")));
+    process.exitCode = code;
+''')
+
+
+@pytest.mark.skipif(os.name == "nt" or not shutil.which("node"), reason="本物のプロセスの試験は Windows 以外・node があるとき")
+def test_stop_asks_erume_and_never_kills_while_delivering(world):
+    from stoppred.tools.launcher import create_time, is_alive, kill_tree
+    root, _, er = world
+    port = _free_port()
+    C.save_control(root, {"trio": {"erume_port": port}})
+    (er / "scripts" / "bootstrap.mjs").write_text(FAKE_ERUME, encoding="utf-8")
+    (er / "scripts" / "service.mjs").write_text(FAKE_SERVICE, encoding="utf-8")
+    p = subprocess.Popen(["node", str(er / "scripts" / "bootstrap.mjs"), "--port", str(port)], cwd=er)
+    try:
+        t0 = time.monotonic()
+        while not T.port_open(port) and time.monotonic() - t0 < 10:
+            time.sleep(0.1)
+        (er / "ui.pid").write_text(str(p.pid))
+        T.write_record(root, {"started": {"erume": {"pid": p.pid, "create_time": create_time(p.pid)}}})
+        lines = []
+
+        def say(m, t, f=""):
+            lines.append(f"{m} {t}")
+
+        for code, word in ((4, "配信などの途中なので止めない"), (1, "止められなかった")):
+            lines.clear()
+            (er / "code.txt").write_text(str(code))
+            assert T.stop(root, say=say) is False
+            assert p.poll() is None and T.port_open(port), "配信の途中の erume を強制終了しない"
+            assert any(word in s and "結果の配信登録" in s for s in lines), lines
+            assert "erume" in T.read_record(root)["started"], "次の stop_all.bat でもう一度止められる"
+        assert (er / "asked.txt").read_text() == f"stop --port {port}"
+        (er / "code.txt").write_text("0")
+        assert T.stop(root, say=say) is True, lines
+        p.wait(10)
+        assert T.read_record(root)["started"] == {}
+    finally:
+        if is_alive(p.pid) and p.poll() is None:
+            kill_tree(p.pid)
+
+
 def test_launcher_has_no_trio_flag():
     from stoppred.tools import launcher as L
     src = Path(L.__file__).read_text(encoding="utf-8")
