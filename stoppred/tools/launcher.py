@@ -704,6 +704,13 @@ def start_tool(root: Path, tool: str, log: logging.Logger) -> bool:
     return True
 
 
+def erume_delivering(pid: int, skip: set[int] | frozenset[int] = frozenset()) -> bool:
+    """この本体が頼んだ erume の配信（node … deliver.mjs）が、子として動いているか。"""
+    table = process_table()
+    return any("deliver.mjs" in command_line(p) for p in descendants(pid, table, skip=skip)
+               if table[p][1].lower().startswith("node"))
+
+
 def stop_tool(root: Path, tool: str, log: logging.Logger) -> bool:
     name = TITLES[tool]
     r = find_running(root, tool)
@@ -714,6 +721,9 @@ def stop_tool(root: Path, tool: str, log: logging.Logger) -> bool:
     from stoppred import control as C
     from stoppred.trio import running_starters
     peers = set(running_starters(root))                  # 一緒に起動の途中なら、その下の抽出ロイド君・erume は画面の子ではない（KI-43）
+    if r.pid and erume_delivering(r.pid, peers):         # 閉じると、子の配信も途中で止まる
+        say(log, "✗", f"{name}は erume に頼んだ配信の途中なので止めない（動いたまま）", "終わってから、もう一度 stop_all.bat")
+        return False
     kids_before = descendants(r.pid, skip=peers) if r.pid else []
     C.request_quit(root, tool)
     t0 = time.monotonic()
