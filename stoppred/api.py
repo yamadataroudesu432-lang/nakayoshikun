@@ -18,6 +18,7 @@ from typing import Any
 
 from stoppred.contracts import EXIT_FEW_CANDIDATES, EXIT_OK, StopPredError
 from stoppred.core.calendar import to_date
+from stoppred.strategies.base import drop_repeated_codes
 from stoppred.strategies.registry import load_strategy
 from stoppred.writers import WriteContext, load_outputs, write_all
 from stoppred.writers.json import payload
@@ -100,10 +101,12 @@ def run_predict(target_date: date | str, strategy: str = "stop_next_day",
         table = prepare(fs, raw, history_dir=Path(history_dir or root / "data" / "history"),
                         backfill_root=raw.parent)
     pred = st.score(st.select(table, st.cfg), st.cfg)
+    repeated: list[str] = []
+    pred = _with_news(drop_repeated_codes(pred, repeated), fs)
     ctx.prediction = pred
     ctx.trade_date = fs.trade_date
     ctx.meta = fs.meta
-    ctx.warnings = list(dict.fromkeys(list(fs.warnings) + list(getattr(st, "warnings", []))))
+    ctx.warnings = list(dict.fromkeys(list(fs.warnings) + list(getattr(st, "warnings", [])) + repeated))
     ctx.exit_code = EXIT_FEW_CANDIDATES if getattr(st, "few_candidates", False) else EXIT_OK
     from stoppred.writers.status import held_by_confidence
     held = held_by_confidence(ctx)
@@ -120,6 +123,19 @@ def run_predict(target_date: date | str, strategy: str = "stop_next_day",
         write_all(ctx)
         _record_substitutes(root, t, fs, out_root)
     return RunResult(ctx.exit_code, payload(ctx), ctx)
+
+
+def _with_news(pred, fs):
+    """予想の material（キーワードだけ）を、ニュースの表題まで入れた文にする（features/news.py）。
+    項目は増やさない。理由文 reason と判定は変わらない。長期目線のように自分の材料を書いた行はそのまま。"""
+    news = (fs.meta or {}).get("news") or {}
+    if pred is None or pred.empty or not news:
+        return pred
+    short = fs.table.set_index("code")["material_text"].fillna("").astype(str)
+    pred = pred.copy()
+    pred["material"] = [news.get(c, m) if str(m or "") in ("", short.get(c, "")) else m
+                        for c, m in zip(pred["code"], pred["material"])]
+    return pred
 
 
 def _record_substitutes(root: Path, t: date, fs, out_root) -> None:

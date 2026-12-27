@@ -146,6 +146,7 @@
 | `stoppred/core/dayfolders.py` | 抽出ロイド君のフォルダの中の日付フォルダ（data・output）から、予想用のデータを読む・確かめる。 | 371 行 | 内部: collect・core.calendar・core.datefmt・core.discover・core.readiness・extractor・tne | 予想日 T には前営業日 D と T のフォルダだけ、T は 8:30 までの保存だけを使う（答えが混ざらない）決まりを守る。抽出ロイド君のフォルダに書かない | 実装済み |
 | `stoppred/core/diagnose.py` | 入力ファイルの中身の判定と、別の AI に貼れば直せる「修復プロンプト」の書き出し。 | 848 行 | 内部: core.calendar・core.datefmt・core.discover・core.io_utils・core.layout<br>外部: pandas | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
 | `stoppred/core/discover.py` | 入力フォルダの探索: 読んでよいかの確認（集め終わったか・書き終わったかの自動判定）、論理名ごとのファイル選択、md5 重複排除（E09）。 | 261 行 | 内部: contracts・core.io_utils・core.ready・core.unzip | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
+| `stoppred/core/freshness.py` | 予想に使うデータが古い・無いことを、予想に書く文（「データの注意」）にする。 | 79 行 | 内部: loaders が残す日付・core.readiness の結果<br>外部: pandas | 注意が出ない・余計に出る元になる。予想の選び方には関わらない。変えたら test_freshness を流す | 実装済み |
 | `stoppred/core/gates.py` | 照合ゲート（設計書 4章・6章 E01 E02 E05 E20）。 | 90 行 | 内部: contracts・core.price_limit<br>外部: numpy・pandas | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
 | `stoppred/core/intake.py` | メイン画面の左下に落とした（ドラッグ＆ドロップ）ファイルを、入力フォルダ data/raw に入れる。 | 233 行 | 内部: core.datefmt・core.unzip | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
 | `stoppred/core/io_utils.py` | 読み込みの土台: 文字コード判定・空行除去・証券コード正規化・数値/日付変換・md5。 | 244 行 | 外部: openpyxl・pandas・xlrd | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
@@ -169,9 +170,11 @@
 | `stoppred/gapfill.py` | 予想・答え合わせに足りないデータだけを抽出ロイド君に取らせる（足りない入力→一括のうちその取得、取得中なら待つ、.gapfill.json に記録）。2026-12-20 | 約 210 行 | 内部: extractor・trio・appwatch | [gapfill.parts] の取得の名前は抽出ロイド君の core/settings.py の batch_modes に合わせる。tests/test_gapfill.py | 実装済み |
 | `stoppred/koyashi.py` | 肥し（貯めて溜めて肥し）の窓口から、取得記録とファイルを受け取る。collect の「どこから読むか」（FileSource・KoyashiSource）、中身の確認、受け取り場所の片付け、つながるかの確認。2026-12-26 | 約 300 行 | 標準ライブラリだけ。内部: collect | 窓口の約束（tamete-mado/1）は rxo-1-2-3/tamete の docs/API_REFERENCE.md。鍵をログ・記録に出さない。tests/test_koyashi.py | 実装済み |
 | `stoppred/extract_plan.py` | 「抽出ロイド君で抽出」のあと、どの日に集めるか（時計だけで決める）・結果を 0／4／1 のどれで知らせるか。2026-12-22 | 約 140 行 | 内部: collect・gapfill・core.calendar・core.layout | 変えたら SPECIFICATION 1章・トリガーとオプション機能.md | 本体 |
+| `stoppred/release_times.py` | ☆（一時ストップ）の解除時刻。☆の銘柄だけ抽出ロイド君に1分足を取らせ、数えて material の前に足す。2026-12-27 | 約 280 行 | 内部: features.news・extractor・collect。抽出ロイド君の `cli.py minute --result-json`・取得記録・原本 `Yahoo1分足_<日付>_<コード>` | 文の形を変えたら has_release と imaging.spec_remark も。長さは erume の備考に収める（news.WIDTH）。tests/test_release_times.py | 実装済み |
 | `stoppred/factcheck.py` | 結果配信のファクトチェック。erume が配信する前に、答え合わせ（judge.json）の数字が正しいかを確かめる。 | 223 行 | 内部: core.calendar・features | 変えたら関係する資料（PROJECT_RULES.md の対応表）を確認する | 実装済み |
 | `stoppred/features/__init__.py` | A → B の入口。data/raw/<target_date>/ を読み、特徴量の表（contracts.FEATURE_COLUMNS）を作る。 | 157 行 | 内部: contracts・core.calendar・core.datefmt・core.discover・core.layout・core.readiness・core.universe・features.material…<br>外部: pandas | 特徴量の列は contracts.FEATURE_COLUMNS が正。列を足すときは contracts.py と tests/test_contracts.py も | 実装済み |
 | `stoppred/features/material.py` | 材料の特徴量（条件③・v3.2）: 適時開示と JPX の出来事をキーワード辞書で分類（設計書 4章）。 | 92 行 | 内部: core.calendar・core.io_utils<br>外部: pandas | 特徴量の列は contracts.FEATURE_COLUMNS が正。列を足すときは contracts.py と tests/test_contracts.py も | 実装済み |
+| `stoppred/features/news.py` | ニュース（適時開示の表題）の要約。predict.json・judge.json の material と、画像の備考に入れる文。 | 89 行 | 内部: なし<br>外部: なし | 長さの上限 WIDTH は erume の備考（2行）に合わせてある | 実装済み |
 | `stoppred/features/price.py` | 価格の特徴量: 当日のストップ到達・翌日の値幅・PTS と r（設計書 3.1・3.2・v3.3・v3.4、E14）。 | 90 行 | 内部: core.price_limit<br>外部: numpy・pandas | 特徴量の列は contracts.FEATURE_COLUMNS が正。列を足すときは contracts.py と tests/test_contracts.py も | 実装済み |
 | `stoppred/features/sector.py` | 業種の特徴量（新A）: 33業種指数の前日比率と順位。 | 46 行 | 内部: core.io_utils・core.reference<br>外部: numpy・pandas | 特徴量の列は contracts.FEATURE_COLUMNS が正。列を足すときは contracts.py と tests/test_contracts.py も | 実装済み |
 | `stoppred/features/supply.py` | 需給の特徴量: 空売り価格規制（条件④）・取組比率（新C）・貸借申込制限（新D）。 | 48 行 | 外部: numpy・pandas | 特徴量の列は contracts.FEATURE_COLUMNS が正。列を足すときは contracts.py と tests/test_contracts.py も | 実装済み |
@@ -270,6 +273,7 @@
 | `docs/取得一覧の差分_2026-12-16.md` | 12/15 版との差分、仲良し君の読み方、代用と予想タイプの取り違えを直したこと | — | 同上 |  | 既存資料 |
 | `docs/抽出ロイド君1号_取得一覧_2026-12-17.md` | 抽出ロイド君1号の取得一覧 2026-12-17 版（main 9da79ad、59 モード）。利用者が渡したファイルの「取得一覧（最新）」の部分。正とする | — | config/sources.toml・predict_types.toml・tests/test_extractor_list_1217.py |  | 既存資料 |
 | `docs/取得一覧の差分_2026-12-17.md` | 12/16 版との差分（EDINET・e-Stat・Hyperliquid の3モード、JPX詳細_基本情報の列）と仲良し君の読み方。コードの変更なし | — | 同上 |  | 既存資料 |
+| `docs/使えていないデータ_2026-12-26.md` | 抽出ロイド君が取れるのに、仲良し君がまだ予想に使っていないデータの一覧と使い道の案。コードの変更なし | — | 同上 |  | 既存資料 |
 | `docs/GENERATED_FILES.md` | 3つのアプリが動いたときに作る・書き換えるファイルとフォルダの定義（名前の決まり・場所・中身・いつ何が作るか・設定での切り替え・確かめ方） | — | writers/・tne.py・imaging.py・export.py・watch.py・monitor.py・launcher.py など出力を書く所全部 | 出力の名前・場所を変えたら直す（PROJECT_RULES） | 既存資料 |
 | `docs/予想タイプ一覧.md` | 予想タイプ（短期1〜16・L1〜L11・G1〜G11）の説明 | — | config/predict_types.toml・stoppred/ptypes/ |  | 既存資料 |
 | `docs/ストップ高安の検証_2026-12.md` | ストップ高・安の予想の検証結果（2026-12-18・12-20。採用候補・棄却・保留した条件） | — | tests/fixtures/records/予想記録.csv・backtest_days | 再検証したら章を足す | 既存資料 |
@@ -299,10 +303,12 @@
 | `tests/test_diagnose.py` | 入力ファイルの中身の判定と修復プロンプト（core/diagnose.py）。壊した見本で「何が・どこが」悪いかを言えること。 | 156 行 | 内部: api・core.diagnose<br>外部: pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_doctor.py` | 運用チェック（python -m stoppred doctor）。 | 191 行 | 内部: __main__・gui・tools<br>外部: pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_encoding.py` | 文字化け対策: 書き出す CSV は UTF-8 BOM付き、Windows のバッチは UTF-8・CRLF・chcp 65001、ログは UTF-8。 | 96 行 | 内部: __main__・core.io_utils<br>外部: pandas | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
+| `tests/test_erume_contract.py` | erume との取り決め（2026-12-26 R）: ファイルの形と _DONE は変えない・備考にニュースの内容・同じ銘柄は1回だけ。 | 128 行 | 内部: api・evaluate・features・imaging・strategies<br>外部: pandas・pytest | 項目の一覧を書きかえるのは、ユーザーに知らせた後だけ | 実装済み |
 | `tests/test_erume_settings.py` | erume の配信設定を仲良し君から変える（erume_deliver.py・設定タブ）。にせの erume の setup.py で確かめる。 | 236 行 | 内部: __main__・erume_deliver・gui.settings<br>外部: pytest・tkinter | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直す | 実装済み |
 | `tests/test_export.py` | 予想で使ったデータのダウンロード（stoppred/export.py・python -m stoppred export）。 | 131 行 | 内部: stoppred・__main__・api・evaluate.judge・features・gui<br>外部: openpyxl・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_extractor_link.py` | 抽出ロイド君とのつながり（stoppred/extractor.py）: 探す・調べる・設定の保存・collect の使わない設定・足りない分の自動抽出。 | 264 行 | 内部: stoppred・__main__・collect・gui.settings・tools.setup_env<br>外部: pytest・tkinter | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_gapfill.py` | 足りないデータだけ抽出（plan・collect から流す・前の版の抽出ロイド君で丸ごとに戻る・本体が無いとき・自動抽出が切のとき記録だけ・取得中を待つ・extract_only.py を偽の抽出ロイド君で）。 | 約 260 行 | 内部: collect・extractor・gapfill・test_extractor_link | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
+| `tests/test_release_times.py` | ☆の解除時刻（1分足の数え方・文の長さ・☆だけ1回取る・時間外・失敗しても答え合わせは止まらない・judge.json の項目が同じ）。 | 約 210 行 | 内部: release_times・extractor・evaluate.judge | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_koyashi.py` | 肥しから受け取る collect（ファイルから集めたときと同じ名前・中身・時刻、使えないときに戻る、肥しだけ、受け取り場所の外に書かない、設定とコマンド）。窓口のまねのサーバーを立てる。 | 約 280 行 | 内部: collect・extractor・koyashi・test_collect | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_extract_plan.py` | 「抽出ロイド君で抽出」の集める日・終了コード（にせの cli.py を起動して通す）と、入力の検査の JPX株価 JSON。2026-12-22 | 約 190 行 | 内部: stoppred・__main__・extract_plan・core.check_layout | テストを変えたら TEST_REPORT | テスト |
 | `tests/test_gates.py` | 照合ゲート（E01 別日混入・E02 2倍帯・E05 コード破損・E20 同日測定）。 | 80 行 | 内部: contracts・core.gates・core.price_limit・features<br>外部: pandas・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
@@ -317,6 +323,7 @@
 | `tests/test_extractor_list_1215.py` | 抽出ロイド君1号の取得一覧 2026-12-15 版と sources.toml の突き合わせ（原本の名前が1つの入力にだけ当たる・整えた版は読まない）。 | 97 行 | 内部: core.discover | 台帳を差し替えたら EXPECTED を見直す | 実装済み |
 | `tests/test_extractor_list_1216.py` | 抽出ロイド君1号の取得一覧 2026-12-16 版との突き合わせ（原本の名前・必須の列・代用で別の表を取り違えない・予想タイプの要るデータを似た名前の別の表で満たさない）。 | 227 行 | 内部: core.autosub・core.discover・core.layout・ptypes | 台帳を差し替えたら EXPECTED と当たってよい代用を見直す |
 | `tests/test_extractor_list_1217.py` | 抽出ロイド君1号の取得一覧 2026-12-17 版との突き合わせ（12/16 版の確かめ方を 12/17 版の台帳で流す・増えた3モードがどの入力にも当たらない・EDINET は大量保有報告の要るデータにだけ当たる）。 | 74 行 | 内部: core.discover・（tests の）test_extractor_list_1216 | 台帳を差し替えたら見直す | 実装済み |
+| `tests/test_freshness.py` | 古い・無いデータが予想（警告・説明シート・画面）に書かれ、選ぶ銘柄と predict.json の項目が変わらない。 | 88 行 | 内部: api・core.freshness・features・gui.state・tests.synth<br>外部: openpyxl・pandas・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に書く | 実装済み |
 | `tests/test_jpxquote_split.py` | 抽出ロイド君の「分割保存」で届く jpxquote（抽出roid君1号_jpxquote_分割01_<日時>.xlsx …＋最後の残り）。 | 128 行 | 内部: core.diagnose・core.discover・（tests の）test_quote_substitute<br>外部: pandas | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_judge.py` | 答え合わせ（B）。設計書 3.6・工程5。 | 109 行 | 内部: stoppred・core.price_limit・evaluate.judge・strategies.registry<br>外部: pandas・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_launcher.py` | 一括起動・一括終了（stoppred/tools/launcher.py）と「閉じて」の頼み（control.quit_*）。 | 166 行 | 内部: stoppred・tools・watch<br>外部: pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |

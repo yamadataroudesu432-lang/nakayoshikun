@@ -11,11 +11,13 @@ from pathlib import Path
 
 import pandas as pd
 
+from stoppred import release_times as RT
 from stoppred.api import ROOT, RunResult, is_trial_out, now_iso, out_dir_for
 from stoppred.contracts import EXIT_OK, MissingInputError, StopPredError
 from stoppred.core.calendar import Calendar, to_date
 from stoppred.core.gates import assert_forward
 from stoppred.core.io_utils import write_csv
+from stoppred.strategies.base import drop_repeated_codes
 from stoppred.strategies.registry import load_strategy
 from stoppred.writers import WriteContext, load_outputs, write_all
 from stoppred.writers.json import payload, read_prediction
@@ -94,6 +96,7 @@ def run_judge(target_date: date | str, strategy: str = "stop_next_day",
         if not pj.exists():
             raise MissingInputError(f"予想がありません: {pj}", file=str(pj))
         meta, pred = read_prediction(pj)
+        pred = drop_repeated_codes(pred, ctx.warnings, renumber=False)       # 直す前に出した予想に重複があるとき
         ctx.trade_date = meta.get("trade_date")
         lab = load_labels(t, raw_dir, root=root)
         if lab.empty:
@@ -115,6 +118,11 @@ def run_judge(target_date: date | str, strategy: str = "stop_next_day",
 
     labels = st.label(pred, lab)
     labels = add_custom_marks(root, pred, labels)
+    if strategy == RT.STRATEGY:
+        # ☆ が解除された時刻を備考（material）に足す。1分足を取りに行くのは本番の書き出しのときだけ
+        from stoppred.core.datefmt import default_raw
+        pred = RT.add_release_times(pred, labels, t, Path(raw_dir) if raw_dir else default_raw(root, t), root=root,
+                                    warnings=ctx.warnings, can_fetch=write and not ctx.trial, now=now)
     ctx.prediction, ctx.labels = pred, labels
     missing = int((labels["mark"] == "－").sum())
     if missing:

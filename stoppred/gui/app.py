@@ -2218,6 +2218,9 @@ class App:
             dq = S.quality_text(p)
             if dq:
                 lines.append(dq)
+            notes = S.data_notes_text(p)
+            if notes:
+                lines.append(notes)
             subst = bool((p.get("data_quality") or {}).get("substituted"))
             if code:
                 lines.insert(0, f"終了コード {code}: {S.exit_text(code)}")
