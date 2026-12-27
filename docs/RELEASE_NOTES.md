@@ -10,6 +10,15 @@
 | `nakayoshikun_latest_20261212.zip` | 2026-12-12（ファイルの更新時刻 15:51 UTC） | 286 ファイル。PR #40〜#48 を統合した PR #49 のころの main | main `4969cd2` と比べると 47 ファイルが違い、PR #52 以降のファイル（store.py・errorcodes.py など）が無い。古い版 |
 | `nakayoshikun_latest_20261213.zip` | 2026-12-13（同 08:18 UTC） | 311 ファイル | **全 311 ファイルが main `4969cd2` と同じ中身**（md5 で照合）。今の main `91c86e6`（PR #66 まで）より古く、日付フォルダの取り込み・実行中ログ・T_N_E は入っていない |
 
+## 0.4.0（2026-12-28）
+
+- 配布物: `nakayoshikun_latest_20261228_0700.zip`（プロジェクトの共有フォルダ release/）。対応するコミット: 版を上げた PR のブランチの先頭（main `31d5e9a`（PR #111・#108 まで）にその PR を足したもの。main にマージすると同じ中身になる）。`git archive` で作ったので、中身は Git で追跡しているファイルだけ（data/・out/・logs/ の中身・.venv/・`*.local.toml` は入らない）。
+- 版の判定: 副（機能と設定の項目を足した。predict.json の schema_version 1.0・SQLite の表の形は 0.3.0 と同じ）。変更の一覧は [CHANGELOG.md](CHANGELOG.md) の「0.4.0」。
+- 主に入ったもの: 1日前の相場で翌日の予想を出す不具合の修正（#100）・空売り規制の一覧に外国株が1つあるだけで予想が止まる不具合の修正（#108）・備考にニュースの内容、同じ銘柄を2回載せない（#101）・古い／無いデータを「データの注意」に書く（#102）・☆の解除時刻を備考に（#111）・JAX の値幅表が無い日の値幅の計算（#97）・`_READY` の廃止（#95）・総合テストで見つけた不具合の修正（#96）・抽出の打ち切り 240 分（#93）・「抽出ロイド君で抽出」の終わり方（#92）・肥しの窓口からの受け取り（#103、既定は使わない）。
+- **抽出ロイド君も一緒に入れ替える**: ☆の解除時刻（#111）は、抽出ロイド君の `cli.py minute`（抽出ロイド君の PR #175、main `ba5deb2`）が要る。同じ日に `extractor-droid-no1_latest_20261228_0700.zip` を置いた。古い抽出ロイド君のままでも、備考に時刻が入らないだけでほかは動く。
+- 検証: [TEST_REPORT.md](TEST_REPORT.md) の TEST-REL-0.4.0（Linux の作業環境の全テストと zip の中身）。**この版は Windows の実機では検証していない**（KI-08）。
+- 前の版から設定が増えた（collect.toml の [release_times]・[koyashi]、control.toml の `[substitute] jax_missing`）。古い `*.local.toml` はそのまま使える（足りない項目は既定で動く。`ready_mode`・`ready_marker` が残っていても無視する）。入れ替えの手順は [BACKUP_RESTORE.md](BACKUP_RESTORE.md) 3章。
+
 ## 0.3.0（2026-12-22）
 
 - 配布物: `nakayoshikun_latest_20261222_1640.zip`（プロジェクトの共有フォルダ release/）。対応するコミット: 版を上げた PR のブランチの先頭（main `e6a6b99`（PR #89・#90 まで）にその PR を足したもの。main にマージすると同じ中身になる）。`git archive` で作ったので、中身は Git で追跡しているファイルだけ（data/・out/・logs/ の中身・.venv/・`*.local.toml` は入らない）。
