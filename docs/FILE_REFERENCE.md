@@ -35,7 +35,7 @@
 | `monitor.bat` | Windows 3アプリの見守りモニターを開く（`--demo` でデモ） | pythonw -m stoppred appmonitor（無ければ python）。開けない原因を表示。2つ目は開かない | stoppred.appwatch・gui/monitor_window.py | UTF-8・CRLF | 実装済み |
 | `main.command` | macOS ダブルクリック用 | main.sh を呼ぶ | main.sh | LF | 実装済み |
 | `main.sh` | macOS/Linux メイン画面を開く | tkinter を確かめて python -m stoppred gui | stoppred.gui | LF | 実装済み |
-| `pyproject.toml` | パッケージ定義 | 名前 stoppred・version 0.3.0・Python>=3.11・依存（pandas<4・openpyxl・Pillow・xlrd）・任意 [dev] pytest・[dnd] tkinterdnd2 | setup.bat の pip install -e .[dev] | 依存の上限（pandas<4）は .xls を読む xlrd のため | 実装済み |
+| `pyproject.toml` | パッケージ定義 | 名前 stoppred・version 0.4.0・Python>=3.11・依存（pandas<4・openpyxl・Pillow・xlrd）・任意 [dev] pytest・[dnd] tkinterdnd2 | setup.bat の pip install -e .[dev] | 依存の上限（pandas<4）は .xls を読む xlrd のため | 実装済み |
 | `setup.bat` | Windows 初回セットアップ | Python3.11+ 探索（無ければ winget）→ .venv → 足りない時だけ pip → tkinterdnd2（任意）→ python -m stoppred setup | stoppred.tools.launcher deps・stoppred.tools.setup_env | UTF-8・CRLF、1行目 ASCII のまま | 実装済み |
 | `setup.command` | macOS ダブルクリック用 | setup.sh を呼ぶ | setup.sh | LF | 実装済み |
 | `setup.sh` | macOS/Linux 初回セットアップ | Python探索（tkinter のある物を先に）→.venv→足りないときだけ pip install -e .[dev]（pip も上げない）→ setup | setup_env.py・launcher.py（deps） | LF。setup.bat とふるまいをそろえた（2026-12-13、KI-03） | 実装済み |
@@ -172,6 +172,7 @@
 | `stoppred/gapfill.py` | 予想・答え合わせに足りないデータだけを抽出ロイド君に取らせる（足りない入力→一括のうちその取得、取得中なら待つ、.gapfill.json に記録）。2026-12-20 | 約 210 行 | 内部: extractor・trio・appwatch | [gapfill.parts] の取得の名前は抽出ロイド君の core/settings.py の batch_modes に合わせる。tests/test_gapfill.py | 実装済み |
 | `stoppred/koyashi.py` | 肥し（貯めて溜めて肥し）の窓口から、取得記録とファイルを受け取る。collect の「どこから読むか」（FileSource・KoyashiSource）、中身の確認、受け取り場所の片付け、つながるかの確認。2026-12-26 | 約 300 行 | 標準ライブラリだけ。内部: collect | 窓口の約束（tamete-mado/1）は rxo-1-2-3/tamete の docs/API_REFERENCE.md。鍵をログ・記録に出さない。tests/test_koyashi.py | 実装済み |
 | `stoppred/extract_plan.py` | 「抽出ロイド君で抽出」のあと、どの日に集めるか（時計だけで決める）・結果を 0／4／1 のどれで知らせるか。2026-12-22 | 約 140 行 | 内部: collect・gapfill・core.calendar・core.layout | 変えたら SPECIFICATION 1章・トリガーとオプション機能.md | 本体 |
+| `stoppred/release_times.py` | ☆（一時ストップ）の解除時刻。☆の銘柄だけ抽出ロイド君に1分足を取らせ、数えて material の前に足す。2026-12-27 | 約 280 行 | 内部: features.news・extractor・collect。抽出ロイド君の `cli.py minute --result-json`・取得記録・原本 `Yahoo1分足_<日付>_<コード>` | 文の形を変えたら has_release と imaging.spec_remark も。長さは erume の備考に収める（news.WIDTH）。tests/test_release_times.py | 実装済み |
 | `stoppred/factcheck.py` | 結果配信のファクトチェック。erume が配信する前に、答え合わせ（judge.json）の数字が正しいかを確かめる。 | 223 行 | 内部: core.calendar・features | 変えたら関係する資料（PROJECT_RULES.md の対応表）を確認する | 実装済み |
 | `stoppred/features/__init__.py` | A → B の入口。data/raw/<target_date>/ を読み、特徴量の表（contracts.FEATURE_COLUMNS）を作る。 | 157 行 | 内部: contracts・core.calendar・core.datefmt・core.discover・core.layout・core.readiness・core.universe・features.material…<br>外部: pandas | 特徴量の列は contracts.FEATURE_COLUMNS が正。列を足すときは contracts.py と tests/test_contracts.py も | 実装済み |
 | `stoppred/features/material.py` | 材料の特徴量（条件③・v3.2）: 適時開示と JPX の出来事をキーワード辞書で分類（設計書 4章）。 | 92 行 | 内部: core.calendar・core.io_utils<br>外部: pandas | 特徴量の列は contracts.FEATURE_COLUMNS が正。列を足すときは contracts.py と tests/test_contracts.py も | 実装済み |
@@ -309,6 +310,7 @@
 | `tests/test_export.py` | 予想で使ったデータのダウンロード（stoppred/export.py・python -m stoppred export）。 | 131 行 | 内部: stoppred・__main__・api・evaluate.judge・features・gui<br>外部: openpyxl・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_extractor_link.py` | 抽出ロイド君とのつながり（stoppred/extractor.py）: 探す・調べる・設定の保存・collect の使わない設定・足りない分の自動抽出。 | 264 行 | 内部: stoppred・__main__・collect・gui.settings・tools.setup_env<br>外部: pytest・tkinter | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_gapfill.py` | 足りないデータだけ抽出（plan・collect から流す・前の版の抽出ロイド君で丸ごとに戻る・本体が無いとき・自動抽出が切のとき記録だけ・取得中を待つ・extract_only.py を偽の抽出ロイド君で）。 | 約 260 行 | 内部: collect・extractor・gapfill・test_extractor_link | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
+| `tests/test_release_times.py` | ☆の解除時刻（1分足の数え方・文の長さ・☆だけ1回取る・時間外・失敗しても答え合わせは止まらない・judge.json の項目が同じ）。 | 約 210 行 | 内部: release_times・extractor・evaluate.judge | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_koyashi.py` | 肥しから受け取る collect（ファイルから集めたときと同じ名前・中身・時刻、使えないときに戻る、肥しだけ、受け取り場所の外に書かない、設定とコマンド）。窓口のまねのサーバーを立てる。 | 約 280 行 | 内部: collect・extractor・koyashi・test_collect | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_extract_plan.py` | 「抽出ロイド君で抽出」の集める日・終了コード（にせの cli.py を起動して通す）と、入力の検査の JPX株価 JSON。2026-12-22 | 約 190 行 | 内部: stoppred・__main__・extract_plan・core.check_layout | テストを変えたら TEST_REPORT | テスト |
 | `tests/test_gates.py` | 照合ゲート（E01 別日混入・E02 2倍帯・E05 コード破損・E20 同日測定）。 | 80 行 | 内部: contracts・core.gates・core.price_limit・features<br>外部: pandas・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
@@ -376,7 +378,7 @@
 | パス | 役割 |
 |---|---|
 | `docs/README.md` | 管理資料の入口・概要・資料の一覧 |
-| `docs/VERSION` | 現在のバージョン（0.3.0） |
+| `docs/VERSION` | 現在のバージョン（0.4.0） |
 | `docs/CHANGELOG.md` | 変更履歴 |
 | `docs/RELEASE_NOTES.md` | リリース情報 |
 | `docs/PROJECT_STATUS.md` | 開発・稼働状況 |

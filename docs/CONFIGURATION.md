@@ -102,6 +102,7 @@
 | `[auto_extract]` enabled ほか | false・command=[{python}, cli.py, run, --mode, {mode}]・timeout_min=240 | 足りない分の自動抽出 |
 | `[gapfill]` enabled / wait_running / wait_max_min | true / true / 30 | 自動抽出で取りに行くとき、足りないデータだけにする（一括を丸ごと流さない）。抽出ロイド君が取得中なら終わるまで待つ（最大30分）。自動抽出が切・抽出ロイド君の本体が無いときは取りに行かず、何を取ればよいかだけを collect の表示と data/raw/<予想日>/.gapfill.json に残す。画面は 設定 → 抽出ロイド君、`extractor gap-on` / `gap-off` |
 | `[gapfill.parts]`・`[gapfill.judge_parts]` | 論理名 → "<一括>:<取得>"（例 pts_night = "batch_stop_pre:jpts"） | 足りない入力ごとに、抽出ロイド君のどの一括のどの取得で取れるか。表に無い入力は [auto_extract.modes] の一括を丸ごと |
+| `[release_times]` enabled / timeout_sec | true / 180 | 答え合わせに☆があるとき、その銘柄だけ抽出ロイド君に1分足を取らせ、解除時刻を備考に入れる。取りに行くのは当日 16:00 より後・約1か月以内。抽出ロイド君を待つのは最大 timeout_sec 秒。画面は 設定 → 抽出ロイド君、`extractor release-on` / `release-off` |
 | `[koyashi]` mode / connect_sec / transfer_sec | files / 5 / 300 | 抽出ロイド君のファイルの受け取り方。files＝今までどおり、auto＝肥しの窓口から（使えない・足りないときは files）、koyashi＝肥しだけ。最初の返事を待つ秒数・まとめて受け取るときに待つ秒数。画面は 設定 → 抽出ロイド君、`extractor koyashi-auto` / `koyashi-only` / `koyashi-off`。窓口の住所と鍵はここに書かず、肥しが置く `%LOCALAPPDATA%\tamete\mado.json` を読む（場所は環境変数 `TAMETE_MADO_FILE` で変えられる） |
 | `[folders]` enabled | true | 抽出ロイド君のフォルダの中の日付フォルダからも読む（前営業日 D と当日 T だけ） |
 | `[folders]` dirs | ["data", "output"] | 抽出ロイド君のフォルダ（[auto_extract].app_dir、空なら output の1つ上）の中で見るフォルダ |
@@ -143,7 +144,7 @@ formats=[xlsx]・items=[prediction, overview, features]・dest=""（＝out/<日�
 
 ### config/features.toml
 
-`[gates]` date_match_min=0.5・price_match_tolerance=0.5・known_code_min=0.9・double_band_ratio=2.0 ほか ／ `[price]` pts_price_field="close" ／ `[material]` window_start="15:00"・window_end="08:00"・coverage_min=0.5 ／ `[sector]` top_n=3 ／ `[supply]` lending_keywords ／ `[backtest]` r_bands
+`[gates]` date_match_min=0.5・price_match_tolerance=0.5・known_code_min=0.9（config/layouts の `unknown_codes_ok` に書いた数までは、率が下回っても止めずに注意だけ出す。short_sale_jpx と limit_hits が 2、ほかは 0）・double_band_ratio=2.0 ほか ／ `[price]` pts_price_field="close" ／ `[material]` window_start="15:00"・window_end="08:00"・coverage_min=0.5 ／ `[sector]` top_n=3 ／ `[supply]` lending_keywords ／ `[backtest]` r_bands
 
 ## 4. 予想の閾値（strategies/stop_next_day.toml）
 

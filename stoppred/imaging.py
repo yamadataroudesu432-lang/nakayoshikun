@@ -229,7 +229,10 @@ def spec_return(v: Any) -> tuple[str, str]:
 def spec_remark(r: dict[str, Any]) -> str:
     """備考: ストップが解除された時刻（データにあればそれ）とニュースの内容（material）。
     ☆ で時刻が分からないときは「解除の時刻は未確認」と書く（推測で埋めない）。"""
+    from stoppred.release_times import has_release
     own, news = (str(v).strip() if isinstance(v, str) else "" for v in (r.get("remark"), r.get("material")))
+    if has_release(news):               # 解除時刻は答え合わせが material の前に入れてある（release_times.py）
+        return "・".join(x for x in (own, news) if x)
     return "・".join(x for x in (own or ("解除の時刻は未確認" if r.get("mark") == "☆" else ""), news) if x)
 
 

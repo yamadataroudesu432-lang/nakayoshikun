@@ -5,6 +5,7 @@
   python -m stoppred extractor on|off                   抽出ロイド君のデータを使う／使わない（設定に保存）
   python -m stoppred extractor set --path DIR           output フォルダの場所を設定に保存
   python -m stoppred extractor auto-on|auto-off         集めても必須が足りないとき、抽出ロイド君に足りない分を自動で取らせる
+  python -m stoppred extractor release-on|release-off   答え合わせで☆の銘柄だけ1分足を取らせ、解除時刻を備考に入れる／入れない
   python -m stoppred extractor koyashi-auto|koyashi-only|koyashi-off   肥しの窓口から受け取る（使えなければファイル）／肥しだけ／受け取らない
   python -m stoppred extractor koyashi-check            肥しの窓口につながるか調べる
   python -m stoppred extractor show                     いまの設定
@@ -52,6 +53,7 @@ class LinkSettings:
     extractor_out: str = ""          # 空なら config/collect.toml の既定（../extractor-droid-no1/output）
     auto_extract: bool = False       # 集めても必須が足りないとき、抽出ロイド君に足りない分を取らせる
     gapfill: bool = True             # 予想・答え合わせに足りないデータだけを取らせる（一括を丸ごとにしない。stoppred/gapfill.py）
+    release_times: bool = True       # ☆（一時ストップ）の解除時刻のために、その銘柄だけ1分足を取らせる（stoppred/release_times.py）
     koyashi: str = "files"           # どこから受け取るか files / auto / koyashi（stoppred/koyashi.py）
 
 
@@ -82,6 +84,7 @@ def load_settings(root: Path) -> LinkSettings:
                         extractor_out=str(cfg.get("extractor_out", "") or ""),
                         auto_extract=bool((cfg.get("auto_extract") or {}).get("enabled", False)),
                         gapfill=bool((cfg.get("gapfill") or {}).get("enabled", True)),
+                        release_times=bool((cfg.get("release_times") or {}).get("enabled", True)),
                         koyashi=K.settings(cfg)["mode"])
 
 
@@ -98,7 +101,8 @@ def _toml_value(v: Any) -> str:
 
 def save_settings(root: Path, *, use_extractor: bool | None = None, extractor_out: str | Path | None = None,
                   auto_extract: bool | None = None, folders: dict[str, Any] | None = None,
-                  gapfill: bool | None = None, koyashi: str | None = None) -> Path:
+                  gapfill: bool | None = None, koyashi: str | None = None,
+                  release_times: bool | None = None) -> Path:
     """config/collect.local.toml に書く。渡した項目だけ変え、ほかの項目（手で足した上書きなど）は残す。"""
     data = _read_local(root)
     if use_extractor is not None:
@@ -115,6 +119,9 @@ def save_settings(root: Path, *, use_extractor: bool | None = None, extractor_ou
     if gapfill is not None:
         sec = data.get("gapfill") if isinstance(data.get("gapfill"), dict) else {}
         data["gapfill"] = {**sec, "enabled": bool(gapfill)}
+    if release_times is not None:
+        sec = data.get("release_times") if isinstance(data.get("release_times"), dict) else {}
+        data["release_times"] = {**sec, "enabled": bool(release_times)}
     if koyashi is not None:
         from stoppred.koyashi import MODES
         if koyashi not in MODES:
@@ -130,6 +137,7 @@ def save_settings(root: Path, *, use_extractor: bool | None = None, extractor_ou
             "#   extractor_out … 抽出ロイド君の output フォルダ",
             "#   [auto_extract] enabled … 集めても必須が足りないとき、抽出ロイド君に足りない分を自動で取らせるか",
             "#   [gapfill] enabled … 予想・答え合わせに足りないデータだけを抽出ロイド君に取らせるか（一括を丸ごと流さない）",
+            "#   [release_times] enabled … 答え合わせで☆（一時ストップ）の銘柄だけ1分足を取らせ、解除時刻を備考に入れるか",
             "#   [koyashi] mode … 抽出ロイド君のファイルを files（今までどおり）・auto（肥しから。使えなければファイル）・koyashi（肥しだけ）のどれで受け取るか",
             "#   [folders] enabled … data・output の日付フォルダ（前日・当日）からも読むか / daycheck … 予想の前に前日・当日のファイルを確かめるか",
             ""]
@@ -627,6 +635,7 @@ def cli(args, root: Path) -> int:
         print(f"抽出ロイド君のデータを使う: {'はい' if st.use_extractor else 'いいえ（collect は何もしない）'}")
         print(f"足りない分を自動で抽出させる: {'はい' if st.auto_extract else 'いいえ'}")
         print(f"足りないデータだけを取らせる: {'はい' if st.gapfill else 'いいえ'}")
+        print(f"☆の解除時刻のために1分足を取らせる: {'はい' if st.release_times else 'いいえ'}")
         print(f"受け取り方: {K.MODE_TEXT[st.koyashi]}")
         print(f"output フォルダ: {where}")
         print(f"設定ファイル: {_local_path(root)}")
@@ -643,6 +652,11 @@ def cli(args, root: Path) -> int:
         p = save_settings(root, gapfill=(action == "gap-on"))
         print(f"予想・答え合わせに足りないデータだけを抽出ロイド君に取らせるのを"
               f"{'する' if action == 'gap-on' else 'しない'}ように保存しました → {p}")
+        return 0
+    if action in ("release-on", "release-off"):
+        p = save_settings(root, release_times=(action == "release-on"))
+        print(f"答え合わせで☆の銘柄だけ1分足を抽出ロイド君に取らせ、解除時刻を備考に入れるのを"
+              f"{'する' if action == 'release-on' else 'しない'}ように保存しました → {p}")
         return 0
     if action == "set":
         if not args.path:

@@ -107,6 +107,16 @@ lending_restriction = "batch_stop:jax"
 # 答え合わせ（--for judge）のときだけ上を上書きする（当日の大引け後に取るもの）
 labels_daily = "batch_stop:jpx"
 
+[release_times]
+# 答え合わせで ☆（場中に一度ストップ高・安になり、解除されて引けた銘柄）があるとき、その銘柄だけ抽出ロイド君に
+# その日の1分足を取らせ（cli.py minute。Yahoo・1銘柄1リクエスト）、解除された時刻を備考（judge.json の material）の前に入れる
+# （stoppred/release_times.py。2026-12-27）。取れない・決められないときは入れず、理由を judge.json の warnings に残す。
+# 取りに行くのは当日 16:00 より後・約1か月以内。取れた分は data/raw/<日付>/.minute.json に残し、取り直さない。
+# ふだんはメイン画面の「設定」→「抽出ロイド君」か python -m stoppred extractor release-on / release-off で切り替える
+enabled = true
+# 抽出ロイド君を待つ秒数の上限
+timeout_sec = 180
+
 [koyashi]
 # 抽出ロイド君のファイルを、どこから受け取るか（stoppred/koyashi.py）。
 #   files … 今までどおり、抽出ロイド君の output か T_N_E のファイル（既定）
