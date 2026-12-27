@@ -34,7 +34,7 @@ def test_files_keep_their_shape(synth_raw, tmp_path):
     assert len(_codes(d)) == len(set(_codes(d)))
     run_judge("2026-12-08", raw_dir=synth_raw, out_root=out, history_dir=tmp_path / "h")
     j = json.loads((folder / "judge.json").read_text(encoding="utf-8"))
-    assert set(j) == (TOP - {"data_quality"}) | {"summary"}
+    assert set(j) == (TOP - {"data_quality"}) | {"summary", "prediction", "metrics"}     # 後ろの2つは足した項目（N-08・N-09）
     assert all(set(p) - {"custom_mark"} == JUDGE_PICK for k in ("stop_high", "stop_low") for p in j[k])
     assert (folder / "_JUDGED").exists()
     before = {p["code"]: p["material"] for k in ("stop_high", "stop_low") for p in d[k]}

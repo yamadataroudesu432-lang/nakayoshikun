@@ -35,6 +35,8 @@
 | 機能 | 状態 | 入口 | 主なコード | 動作確認 |
 |---|---|---|---|---|
 | 答え合わせ（◎☆〇×・騰落率・100株損益、4本値も judge.json に） | 実装済み | `judge`・「④ 答え合わせ」 | evaluate/judge.py | R-09 |
+| 予想の前の版と証拠（出し直しても前の版が残る・使った入力の SHA-256） | 実装済み | `predict` のたびに自動 | core/versions.py | 自動テスト（test_versions_metrics） |
+| 9つの評価指標（騰落率の向きの方向的中率・ストップ到達率・終値ストップ率・見逃し率・平均騰落率・件数） | 実装済み（judge.json の metrics。画面の主な表示は今までの方向的中率のまま） | `judge` のたびに自動 | evaluate/metrics.py | 自動テスト（test_versions_metrics） |
 | オリジナルの的中記号（記号と式をユーザーが決める） | 実装済み | 表示 → 的中記号の設定 | core/marks.py・gui/marks_dialog.py | 自動テスト・C-10（設定の窓が開く）・F-02（式の守り） |
 | 結果配信のファクトチェック（記号・騰落率・集計・4本値） | 実装済み（gate は既定オフ） | `factcheck`・答え合わせのたびに自動 | factcheck.py・writers/factcheck.py | R-11 |
 | バックテスト | 実装済み | `backtest --from --to` | evaluate/backtest.py | C-11（画面から実行。2026-12-23 に KI-32 を直した） |

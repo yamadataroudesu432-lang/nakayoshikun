@@ -43,6 +43,9 @@
 |---|---|---|---|---|
 | `predict.json` | 予想のたび（`python -m stoppred predict`・メイン画面「予想を出す」・watch・毎朝の BAT）。writers/json.py | 予想（方向ごとの銘柄・確度・理由）、data_quality（予想信頼度 confidence・代用の記録 items）、警告。schemas/predict.schema.json の検証に通ってから書く | `[files] predict_json` で名前を変えられる | 実 |
 | `predict.xlsx` | 予想のたび。writers/xlsx.py | 人が見る表（シート名と順は strategies/<パターン>.toml の output_sheets、列名は outputs.toml `[columns]`） | `[predict] formats` から外せば書かない | 実 |
+| `evidence.json` | 予想のたび（status より前）。core/versions.py | 予想の証拠（schema nakayoshi-evidence/1）: 版の番号・作った日時・timing（事前／事後）・deliverable_time（8:30 まで）・rule_version・入力ごとの名前／大きさ／SHA-256・predict.json の SHA-256 | — | 合成 |
+| `universe.csv` | 予想のたび | その予想の対象銘柄とストップ値段（code・stop_high・stop_low）。見逃し率の計算に使う | — | 合成 |
+| `versions/<番号3桁>_<作成時刻 YYYYMMDD-HHMMSS>/` | 同じ日・同じパターンで予想し直すとき、書く前 | 前の予想一式の写し（predict.json・xlsx・画像・evidence.json・`_DONE` など）。**消さない** | — | 合成 |
 | `judge.json` | 答え合わせのたび（`judge`・「結果を出す」・夜の BAT） | 予想した銘柄ごとの結果（記号 mark・オリジナル記号 custom_mark・騰落率・100株損益・4本値） | `[files] judge_json` | 実 |
 | `judge.xlsx` | 答え合わせのたび | 答え合わせの表 | `[judge] formats` | 実 |
 | `run.log` | 予想・答え合わせのたびに**追記**（同じファイルに両方）。writers/log.py | 使った入力ファイル・ゲート（日付照合など）・警告・配信の結果 | — | 実 |

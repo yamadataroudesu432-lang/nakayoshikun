@@ -14,13 +14,15 @@ def write(ctx) -> list[Path]:
     if ctx.kind != "judge" or not ctx.ok or ctx.labels is None:
         return []
     from stoppred.control import load_control
+    from stoppred.core.versions import judged_predict
     from stoppred.factcheck import check, judge_params
     from stoppred.writers.json import payload
     fc = load_control(ctx.root)["factcheck"]
     if not fc.get("auto", True):
         return []
     try:
-        predict = json.loads(ctx.path("predict_json").read_text(encoding="utf-8"))
+        used = judged_predict(ctx.out_dir, {"prediction": ctx.prediction_info}, ctx.files["predict_json"])
+        predict = json.loads(used.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         predict = None
     res = check(payload(ctx), predict, judge_params(ctx.root, ctx.strategy.name))

@@ -17,6 +17,8 @@ from stoppred.contracts import EXIT_OK, MissingInputError, StopPredError
 from stoppred.core.calendar import Calendar, to_date
 from stoppred.core.gates import assert_forward
 from stoppred.core.io_utils import write_csv
+from stoppred.core.versions import CURRENT, UNIVERSE, for_judge
+from stoppred.evaluate import metrics
 from stoppred.strategies.base import drop_repeated_codes
 from stoppred.strategies.registry import load_strategy
 from stoppred.writers import WriteContext, load_outputs, write_all
@@ -95,7 +97,10 @@ def run_judge(target_date: date | str, strategy: str = "stop_next_day",
             return RunResult(EXIT_OK, None, ctx)
         if not pj.exists():
             raise MissingInputError(f"予想がありません: {pj}", file=str(pj))
-        meta, pred = read_prediction(pj)
+        used, ctx.prediction_info = for_judge(out_dir, pred_t, outputs["files"]["predict_json"])
+        if ctx.prediction_info["version"] != CURRENT:
+            ctx.warnings.append(f"寄り付きより後に出し直した予想は使わず、前の版（{ctx.prediction_info['version']}）で答え合わせした")
+        meta, pred = read_prediction(used)
         pred = drop_repeated_codes(pred, ctx.warnings, renumber=False)       # 直す前に出した予想に重複があるとき
         ctx.trade_date = meta.get("trade_date")
         lab = load_labels(t, raw_dir, root=root)
@@ -127,6 +132,10 @@ def run_judge(target_date: date | str, strategy: str = "stop_next_day",
     missing = int((labels["mark"] == "－").sum())
     if missing:
         ctx.warnings.append(f"結果の4本値が無い銘柄が {missing}（－ と表示、集計に入れない）")
+    ctx.metrics = metrics.compute(
+        pred, labels, timing=ctx.prediction_info["timing"], horizon_days=st.cfg.horizon_days,
+        universe=metrics.load_universe(used.parent / UNIVERSE), prices=lab,
+        tol=float((st.cfg.params.get("judge") or {}).get("stop_tolerance", 0.001)))
     ctx.exit_code = EXIT_OK
     if write:
         write_all(ctx)

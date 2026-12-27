@@ -56,6 +56,9 @@ class WriteContext:
     written: list[Path] = field(default_factory=list)
     force: bool = False                          # 強制的に予想を出した（信頼度の基準で止めない）
     trial: bool = False                          # 出力先を out/ 以外にした（T_N_E に写さない。api.is_trial_out）
+    features: pd.DataFrame | None = None         # 予想の対象銘柄（証拠の universe.csv）
+    prediction_info: dict[str, Any] | None = None    # 答え合わせに使った予想の版（core/versions.for_judge）
+    metrics: dict[str, Any] | None = None        # 9つの評価指標（evaluate/metrics.py）
     factcheck: dict[str, Any] | None = None      # 結果配信のファクトチェック（writers/factcheck.py が入れる）
 
     @property
@@ -70,6 +73,16 @@ class WriteContext:
         return self.error is None
 
 
+def _evidence(ctx: WriteContext) -> list[Path]:
+    """予想の証拠（core/versions.py）。書けなくても予想は止めない（警告に残す）。"""
+    from stoppred.core.versions import write_evidence
+    try:
+        return write_evidence(ctx, ctx.features)
+    except OSError as e:
+        ctx.warnings.append(f"予想の証拠（evidence.json）を書けなかった: {type(e).__name__}: {e}")
+        return []
+
+
 def write_all(ctx: WriteContext, formats: list[str] | None = None) -> list[Path]:
     """formats を順に書く。status は必ず最後（_DONE / _JUDGED を置くため）、そのあと notify（配信）。"""
     fmts = list(formats if formats is not None else ctx.outputs[ctx.kind]["formats"])
@@ -81,6 +94,8 @@ def write_all(ctx: WriteContext, formats: list[str] | None = None) -> list[Path]
         fmts.append("notify")               # 配信は合図を置いた後（送れなくても予想は出ている）
     ctx.out_dir.mkdir(parents=True, exist_ok=True)
     for fmt in fmts:
+        if fmt == "status" and ctx.kind == "predict" and ctx.ok:
+            ctx.written.extend(_evidence(ctx))   # 予想のファイルを全部書いてから、合図の前に
         mod = importlib.import_module(f"stoppred.writers.{fmt}")
         ctx.written.extend(mod.write(ctx))
     return ctx.written

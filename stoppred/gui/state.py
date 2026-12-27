@@ -544,7 +544,7 @@ def find_images(root: Path, d: date, extra_dirs: list[str] | None = None, limit:
     found: list[Path] = []
     od = root / "out" / d.isoformat()
     if od.is_dir():
-        found += sorted(od.rglob("*.png"))
+        found += sorted(p for p in od.rglob("*.png") if "versions" not in p.relative_to(od).parts)   # 前の版は出さない
     keys = (d.strftime("%Y%m%d"), d.isoformat())
     for s in extra_dirs or []:
         p = Path(s).expanduser()

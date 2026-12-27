@@ -106,6 +106,7 @@ def run_predict(target_date: date | str, strategy: str = "stop_next_day",
     ctx.prediction = pred
     ctx.trade_date = fs.trade_date
     ctx.meta = fs.meta
+    ctx.features = fs.table
     ctx.warnings = list(dict.fromkeys(list(fs.warnings) + list(getattr(st, "warnings", [])) + repeated))
     ctx.exit_code = EXIT_FEW_CANDIDATES if getattr(st, "few_candidates", False) else EXIT_OK
     from stoppred.writers.status import held_by_confidence
@@ -120,6 +121,11 @@ def run_predict(target_date: date | str, strategy: str = "stop_next_day",
             ctx.warnings += _to_store(root, t, raw_dir, loaded, fs.table)
             if callable(prepare):
                 _metrics_to_store(root, t, table)
+        try:
+            from stoppred.core.versions import archive
+            archive(ctx.out_dir, outputs["files"]["predict_json"])     # 出し直す前の一式を versions/ に残す
+        except OSError as e:
+            ctx.warnings.append(f"前の予想を versions/ に残せなかった: {type(e).__name__}: {e}")
         write_all(ctx)
         _record_substitutes(root, t, fs, out_root)
     return RunResult(ctx.exit_code, payload(ctx), ctx)

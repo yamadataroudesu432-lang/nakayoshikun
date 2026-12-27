@@ -54,6 +54,8 @@ j = api.judge("2026-12-08")                  # judge.json と同じ形の dict
 - `stop_high`・`stop_low` の1行の必須項目: `rank`・`code`・`name`・`base`・`stop`・`pts`・`pts_value`・`r`・`conditions`・`confidence`・`hit_rate`・`material`・`sector`・`reference`・`reason`。
 - `material` は備考に使える文（2026-12-26 から表題入り。例「好材料: 通期連結業績予想の修正(上方修正)」。全角34文字まで。無ければ空）。同じ `code` は `stop_high`・`stop_low` を通して1回だけ。
 - **predict.json・judge.json の形と `_DONE` は、変える前にユーザーに知らせる**（2026-12-26 の決まり。tests/test_erume_contract.py が項目を見張る）。
+- judge.json に足した項目（統合自動運転の準備、今までの項目は同じ）: `prediction`（`version`・`generated_at`・`timing`・`sha256`）と `metrics`（schema nakayoshi-metrics/1。中身は [SPECIFICATION.md](SPECIFICATION.md) 3章）。
+- `evidence.json`（schema nakayoshi-evidence/1）で、配信に使った predict.json の SHA-256 から版が分かる。前の版は `versions/*/predict.json`。貯めて溜めて肥しは `versions/` を予想として数えない（tamete 0.9.31 の仕分けで確かめた）。
 - 時刻は `+09:00`（outputs.toml `[json] timezone`）。
 - 読む側: erume の `scripts/from_predictor.py`（README 3章。erume のリポジトリは今回見ていない＝未確認）。
 
