@@ -565,6 +565,39 @@ def test_monitor_tabs_detach_resize_and_drop(repo, tmp_path):
 
 
 @pytest.mark.skipif(not _can_open_window(), reason="tkinter か画面（DISPLAY）が無い")
+def test_scrollbar_does_not_flip_forever():
+    """スクロールバーを出すと収まり、隠すとはみ出す大きさでも、出し入れをくり返して固まらない（KI-65）。"""
+    import tkinter
+    from stoppred.gui.vscroll import VScroll
+    tk, calls = tkinter.Tk(), []
+    try:
+        tk.geometry("600x400+0+0")
+        sc = VScroll(tk)
+        sc.outer.pack(fill="both", expand=True)
+
+        def need():
+            calls.append(1)
+            assert len(calls) < 100, "計り直しが終わらない"
+            h = sc.canvas.winfo_height()
+            return h - 50 if sc.shown else h + 50
+
+        sc.need = need
+        tk.report_callback_exception = lambda _t, e, _tb: (setattr(sc, "need", lambda: 0), calls.append(e))
+        sc.refresh()
+        tk.update()
+        assert len(calls) < 20 and sc.shown                     # 出したままで落ち着く（下まで見られる方を選ぶ）
+        for _ in range(3):
+            sc.refresh()
+            tk.update()
+        assert len(calls) < 30 and sc.shown
+        sc.need = lambda: 10                                    # 中身が低くなれば、また隠れる
+        sc.refresh()
+        tk.update()
+        assert not sc.shown
+    finally:
+        tk.destroy()
+
+
 def test_main_window_vertical_scrollbar(repo):
     """窓が低い・倍率を上げたときだけ右に縦スクロールバーが出て、下（操作ボタン・下の欄）まで見られる。"""
     import tkinter
