@@ -532,7 +532,7 @@ def test_monitor_tabs_detach_resize_and_drop(repo, tmp_path):
         assert saved["window_geometry"]
         # エラーコードのタブ（ヘルプ → 終了コードの意味）
         app.show_exit_codes()
-        assert len(app.codes_tv.get_children()) == 6
+        assert len(app.codes_tv.get_children()) == 8                 # 終了コード 0〜7
         app.codes_q.set("E02")
         assert app.codes_tv.get_children() == ("入力の想定エラー|E02",)
         # 左下の受け口: 落としたファイルを data/raw に入れる（別スレッド）

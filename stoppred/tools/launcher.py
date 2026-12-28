@@ -198,13 +198,15 @@ def _born_after(child: int, parent: int, born=None) -> bool:
         return True
 
 
-def descendants(pid: int, table: dict[int, tuple[int, str]] | None = None, *, born=None) -> list[int]:
+def descendants(pid: int, table: dict[int, tuple[int, str]] | None = None, *, born=None,
+                skip: set[int] | frozenset[int] = frozenset()) -> list[int]:
+    """pid の子・孫。skip にある PID は、その下も含めて数えない（一緒に起動した別のアプリ）。"""
     table = process_table() if table is None else table
     out, todo = [], [pid]
     while todo:
         p = todo.pop()
         for c, (pp, _name) in table.items():
-            if pp == p and c not in out and c != pid and (not IS_WIN or _born_after(c, p, born)):
+            if pp == p and c not in out and c != pid and c not in skip and (not IS_WIN or _born_after(c, p, born)):
                 out.append(c)
                 todo.append(c)
     return out
@@ -227,14 +229,19 @@ def command_line(pid: int) -> str:
         return ""
 
 
-def kill_tree(pid: int) -> None:
-    """そのプロセスと子だけを止める（ほかのプロセスには触らない）。"""
+def kill_tree(pid: int, skip: set[int] | frozenset[int] = frozenset()) -> None:
+    """そのプロセスと子だけを止める（ほかのプロセスには触らない。skip とその下にも触らない）。"""
+    if IS_WIN and skip:                                  # /T は skip の下まで止めてしまうので、1つずつ止める
+        for p in [pid, *descendants(pid, skip=skip)]:
+            subprocess.run(["taskkill", "/PID", str(p), "/F"], capture_output=True,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return
     if IS_WIN:
         subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True,
                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         return
     import signal
-    kids = descendants(pid)
+    kids = descendants(pid, skip=skip)
     for p in [pid, *kids]:
         try:
             os.kill(p, signal.SIGTERM)
@@ -697,6 +704,13 @@ def start_tool(root: Path, tool: str, log: logging.Logger) -> bool:
     return True
 
 
+def erume_delivering(pid: int, skip: set[int] | frozenset[int] = frozenset()) -> bool:
+    """この本体が頼んだ erume の配信（node … deliver.mjs）が、子として動いているか。"""
+    table = process_table()
+    return any("deliver.mjs" in command_line(p) for p in descendants(pid, table, skip=skip)
+               if table[p][1].lower().startswith("node"))
+
+
 def stop_tool(root: Path, tool: str, log: logging.Logger) -> bool:
     name = TITLES[tool]
     r = find_running(root, tool)
@@ -705,7 +719,12 @@ def stop_tool(root: Path, tool: str, log: logging.Logger) -> bool:
         clear_record(root, tool)
         return True
     from stoppred import control as C
-    kids_before = descendants(r.pid) if r.pid else []
+    from stoppred.trio import running_starters
+    peers = set(running_starters(root))                  # 一緒に起動の途中なら、その下の抽出ロイド君・erume は画面の子ではない（KI-43）
+    if r.pid and erume_delivering(r.pid, peers):         # 閉じると、子の配信も途中で止まる
+        say(log, "✗", f"{name}は erume に頼んだ配信の途中なので止めない（動いたまま）", "終わってから、もう一度 stop_all.bat")
+        return False
+    kids_before = descendants(r.pid, skip=peers) if r.pid else []
     C.request_quit(root, tool)
     t0 = time.monotonic()
     while time.monotonic() - t0 < QUIT_WAIT_SEC:
@@ -720,7 +739,7 @@ def stop_tool(root: Path, tool: str, log: logging.Logger) -> bool:
             say(log, "✗", f"{name}が止まらず、PID も確かめられない（ほかのプロセスを巻き込まないよう触らない）",
                 f"タスク マネージャーで python / pythonw の「stoppred {tool}」を終了する")
             return False
-        kill_tree(r.pid)
+        kill_tree(r.pid, skip=peers)
         how = "強制的に止めた（閉じる頼みに 15 秒答えなかった）"
         t1 = time.monotonic()
         while time.monotonic() - t1 < FORCE_WAIT_SEC and is_alive(r.pid):

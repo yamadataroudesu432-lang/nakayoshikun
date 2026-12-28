@@ -481,6 +481,7 @@ class App:
 
         self.tk.protocol("WM_DELETE_WINDOW", self.on_close)
         self.tk.after(50, lambda: self.refresh(force=True))
+        self._layout_done = False
         self.tk.after(120, self._restore_layout)        # 窓が出てから（仕切りの位置は高さが決まってから戻す）
         self.tk.after(300, self.check_schedule)
         self.tk.after(100, self._poll_queue)
@@ -1619,6 +1620,9 @@ class App:
         if self.vpane.winfo_height() < 100 and tries < 20:     # 高さが決まるまで待つ（最大2秒）
             self.tk.after(100, lambda: self._restore_layout(tries + 1))
             return
+        if self._layout_done:                                  # 戻すのは1回だけ（後から動かした仕切りを戻さない）
+            return
+        self._layout_done = True
         self.dock.restore(self.cfg)
         self._fit_top()
 
