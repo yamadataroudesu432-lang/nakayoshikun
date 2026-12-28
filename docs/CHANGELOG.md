@@ -11,13 +11,20 @@
   - 同じ内容の配布物: `nakayoshikun_latest_20261213.zip`（プロジェクトの共有フォルダ release/。全 311 ファイルが `4969cd2` と一致することを今回確かめた。[RELEASE_NOTES.md](RELEASE_NOTES.md)）。
 - 以後の変更は、この下の「未リリース」に足していく（[PROJECT_RULES.md](PROJECT_RULES.md)）。
 
-## 未リリース（0.6.0 の後に main に入った変更。まだ版を付けていない）
+## 未リリース（0.6.1 の後に main に入った変更。まだ版を付けていない）
 
 版は配布するときに上げる決まり（[PROJECT_RULES.md](PROJECT_RULES.md)）。
 
 | PR | マージ（JST） | 内容（PR の題名のまま） |
 |---|---|---|
-| （この PR） | — | 一括終了が、erume の操作画面の記録（logs/run/ui.json）が無い・壊れているとき、または前の版の仲良し君が起動した erume のときに、erume に確かめず強制で止めていたのを直した（KI-64。#116 の残り）。erume に頼めないときは止めずに知らせる（stoppred/trio.py）。版の判定: 修 |
+
+## 0.6.1（2026-12-28 配布、`nakayoshikun_latest_20261228_0930.zip`）
+
+- 版の判定: **修正**（下の不具合の修正だけ。機能・設定の項目・predict.json は 0.6.0 と同じ）。0.6.0 から 0.6.1 に上げた（docs/VERSION・pyproject.toml・stoppred/__init__.py・docs/manual のフッター）。
+
+| PR | マージ（JST） | 内容（PR の題名のまま） |
+|---|---|---|
+| #126 | 2026-12-28 09:14 | 一括終了が、erume の操作画面の記録（logs/run/ui.json）が無い・壊れているとき、または前の版の仲良し君が起動した erume のときに、erume に確かめず強制で止めていたのを直した（KI-64。#116 の残り）。erume に頼めないときは止めずに知らせる（stoppred/trio.py）。版の判定: 修 |
 
 ## 0.6.0（2026-12-28 配布、`nakayoshikun_latest_20261228_0915.zip`）
 
