@@ -348,6 +348,16 @@ class Tooltip:
             t.cur = ""
 
 
+def wrap_to_width(frame: tk.Misc, label: tk.Label, pad: int, low: int) -> None:
+    """枠の幅に合わせて文字の折り返し幅を変える。狭くなったらすぐ、広くなったら 8 以上変わったときだけ。
+    折り返し幅を変えると枠の幅が 1 だけ動くことがあり、毎回合わせると行き来が終わらず画面が固まる（KI-65）。"""
+    def fit(e: tk.Event) -> None:
+        now, new = int(str(label.cget("wraplength"))), max(low, e.width - pad)
+        if not now or new < now or new >= now + 8:
+            label.configure(wraplength=new)
+    frame.bind("<Configure>", fit)
+
+
 class Card:
     """状態のカード（見出し・大きい一行・説明）。"""
 
@@ -360,7 +370,7 @@ class Card:
         self.detail = tk.Label(self.frame, text="", bg="white", fg="#333333", font=fonts["small"], anchor="nw",
                                justify="left")
         self.detail.pack(fill="both", expand=True)
-        self.frame.bind("<Configure>", lambda e: self.detail.configure(wraplength=max(120, e.width - 24)))
+        wrap_to_width(self.frame, self.detail, 24, 120)
 
     def set(self, main: str, color: str, detail: str) -> None:
         self.main.configure(text=main, fg=color)
@@ -853,7 +863,7 @@ class App:
                                   justify="left")
         self.lv_detail.grid(row=1, column=0, columnspan=6, sticky="ew", pady=(2, 0))
         bar.columnconfigure(4, weight=1)
-        bar.bind("<Configure>", lambda e: self.lv_detail.configure(wraplength=max(200, e.width - 30)))
+        wrap_to_width(bar, self.lv_detail, 30, 200)
         self.tip(bar, "card.level", recursive=True)
         self._draw_meter(0, DIM_FG)
 

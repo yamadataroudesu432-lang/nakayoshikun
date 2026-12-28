@@ -565,6 +565,33 @@ def test_monitor_tabs_detach_resize_and_drop(repo, tmp_path):
 
 
 @pytest.mark.skipif(not _can_open_window(), reason="tkinter か画面（DISPLAY）が無い")
+def test_wrap_to_width_does_not_chase_one_pixel():
+    """折り返し幅を変えると枠の幅が 1 だけ行き来する画面でも、変え続けて固まらない（KI-65）。"""
+    import tkinter
+    from stoppred.gui.app import wrap_to_width
+    tk = tkinter.Tk()
+    try:
+        f = tkinter.Frame(tk)
+        lb = tkinter.Label(f, text="説明")
+        wrap_to_width(f, lb, 24, 120)
+        seen = []
+
+        def resize(w):
+            f.place(x=0, y=0, width=w, height=50)
+            tk.update()
+            seen.append(int(str(lb.cget("wraplength"))))
+
+        for w in (254, 253, 254, 253, 254):
+            resize(w)
+        assert seen == [230, 229, 229, 229, 229]                # 1 の行き来では動かさない
+        resize(300)
+        resize(200)
+        resize(100)
+        assert seen[-3:] == [276, 176, 120]                     # 本当に変わったら合わせる（下限つき）
+    finally:
+        tk.destroy()
+
+
 def test_main_window_vertical_scrollbar(repo):
     """窓が低い・倍率を上げたときだけ右に縦スクロールバーが出て、下（操作ボタン・下の欄）まで見られる。"""
     import tkinter
