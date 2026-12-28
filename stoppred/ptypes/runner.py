@@ -113,7 +113,7 @@ def load_inputs(root: Path, t: date, con: sqlite3.Connection, raw_dir: Path | No
             td = Calendar.load(root / "config" / "holidays.csv").prev_business_day(t).isoformat()
         m = tables.get("margin")
         if m is not None and "short_long_ratio" in m:
-            # 前の版が貯めた特徴量の取組比率は％のまま。もとの表（いつも％）から倍に直して使う（KI-56）
+            # 前の版が貯めた特徴量の取組比率は％のまま。もとの表（いつも％）から倍に直して使う（KI-60）
             f["short_long_ratio"] = f["code"].map(ratio_times(m))
         notes.append("入力は予想がデータベースに入れた表を使った（ファイルは読み直していない）")
         return _cast_features(f), tables, td

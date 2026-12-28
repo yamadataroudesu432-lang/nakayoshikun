@@ -20,6 +20,7 @@ from tkinter import ttk
 from typing import Any, Callable
 
 from stoppred import __version__
+from stoppred.core.mask import mask_secrets
 
 LIMIT = 3000
 LOG_NAME = "実行中ログ.log"
@@ -28,16 +29,6 @@ LOG_KEEP = 3
 NAVY = "#1F3A5F"
 TAG_FG = {"ng": "#B3261E", "warn": "#8A5A00", "ok": "#1E6B34", "head": NAVY, "time": "#7A808A", "dim": "#7A808A"}
 _ERR = re.compile(r"^([A-Za-z_][\w.]*(?:Error|Exception|Interrupt)):\s*(.*)$")
-_SECRET = re.compile(r"(?i)(api[_-]?key|token|password|secret)\s*[=:：＝]\s*\S+")
-_SECRET_BEARER = re.compile(r"(?i)\b(bearer)\s+\S+")
-_SECRET_URL = re.compile(r"(?i)((?:discord(?:app)?\.com/api/webhooks|hooks\.slack\.com/services)/)\S+")   # URL 自体が鍵
-
-
-def mask_secrets(s: str) -> str:
-    """ログに出す前に、鍵・トークン・Webhook の URL を伏せる。"""
-    s = _SECRET.sub(lambda x: f"{x.group(1)}=＊＊＊", s)
-    s = _SECRET_BEARER.sub(lambda x: f"{x.group(1)} ＊＊＊", s)
-    return _SECRET_URL.sub(lambda x: f"{x.group(1)}＊＊＊", s)
 
 
 def tag_of(line: str) -> str:

@@ -1,4 +1,4 @@
-"""取組比率の単位（KI-56）。JPX の表は％（売残÷買残×100）、使う側は倍。本物の 2026-12-07 の表で確かめる。"""
+"""取組比率の単位（KI-60）。JPX の表は％（売残÷買残×100）、使う側は倍。本物の 2026-12-07 の表で確かめる。"""
 import copy
 from datetime import date
 from types import SimpleNamespace
