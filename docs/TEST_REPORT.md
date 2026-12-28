@@ -359,7 +359,7 @@ PR #66 で日付フォルダの取り込み（#62）・実行中ログ（#62）�
 | 全テスト | 896 件合格・2 件は飛ばし・1 件失敗。失敗は test_gui.py の test_monitor_tabs_detach_resize_and_drop（下の欄の高さ。この変更を外した main でも落ちることがある。別の PR で直す） |
 | Windows 実機 | NOT TESTED |
 
-## 15. 朝の 相場情報_夜（KI-62、2026-12-28 JST、Linux・Python 3.13・tkinter なし）
+## 15. 朝の 相場情報_夜（KI-64、2026-12-28 JST、Linux・Python 3.13・tkinter なし）
 
 | 何を | 結果 |
 |---|---|
