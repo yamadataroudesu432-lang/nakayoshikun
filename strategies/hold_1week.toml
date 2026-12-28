@@ -49,8 +49,8 @@ w_r_up = 0.5                   # r_up を 0〜1 に切る
 w_value = 0.5                  # 売買代金の順位（候補の中で大きいほど 1 に近い）
 w_sector = 0.5                 # 33業種の前日比率の順位が sector_top 以内なら 1
 sector_top = 5
-w_supply = 0.3                 # 取組比率が supply_ratio_max 以下（売り長）かつ売残前日比 > 0 なら 1
-supply_ratio_max = 1.0
+w_supply = 0.3                 # 取組比率（売残÷買残、倍）が supply_ratio_min 以上（売り長）かつ売残前日比 > 0 なら 1
+supply_ratio_min = 1.0
 w_material = 0.5               # 好材料あり
 max_per_sector = 3             # 同じ33業種は3銘柄まで（stop_next_day と同じ考え方）
 

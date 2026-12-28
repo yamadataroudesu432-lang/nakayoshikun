@@ -37,7 +37,7 @@ def check_params(p: dict[str, Any]) -> None:
     """起動時の範囲チェック（E21 と同じ考え方）。"""
     need = {"select": ("min_value_yen", "min_day_return", "max_day_return", "min_r_up"),
             "score": ("w_day_return", "w_r_up", "w_value", "w_sector", "sector_top", "w_supply",
-                      "supply_ratio_max", "w_material", "max_per_sector"),
+                      "w_material", "max_per_sector"),
             "confidence": ("top_score_min", "mid_score_min"),
             "judge": ("lot", "reach_return", "big_return")}
     for sec, keys in need.items():
@@ -99,7 +99,7 @@ class Hold1Week(Strategy):
         r = _num(c["r_up"]).fillna(0).clip(0, 1)
         vrank = c["value"].rank(pct=True, method="average").fillna(0)
         sec = (_num(c["sector_rank_up"]) <= float(w["sector_top"])).fillna(False).astype(float)
-        sup = ((_num(c["short_long_ratio"]) <= float(w["supply_ratio_max"]))
+        sup = ((_num(c["short_long_ratio"]) >= float(w.get("supply_ratio_min", 1.0)))
                & (_num(c["short_change"]) > 0)).fillna(False).astype(float)
         mat = c["material_good"].astype(bool).astype(float)
         c["p_day_return"] = dr * w["w_day_return"]
