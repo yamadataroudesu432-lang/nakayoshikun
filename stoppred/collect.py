@@ -556,6 +556,10 @@ def _collect_once(target_date: date | str, *, purpose: str = "predict", root: st
 
     chosen = []
     pinned = set(res.pins.values())
+    if purpose == "predict":
+        # 夜間PTS（FSA四本値_夜）がまだ出ていない朝の代わり。どの入力（論理名）でもないので、名前を決めて足す
+        from stoppred.loaders.day_ref import find_board
+        pinned.add(find_board([Path(e["path"]).name for e in picked], d, t))
     use = [e for e in picked if Path(e["path"]).name in pinned
            or _wanted(Path(e["path"]).name, sources, ignore, logicals)]
     if write:
