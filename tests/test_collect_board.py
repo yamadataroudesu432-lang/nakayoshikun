@@ -1,4 +1,4 @@
-"""朝の一括で取った 相場情報_夜（取った時刻までの夜間取引）を collect が集め、FSA四本値_夜 が無い朝の代わりに使う（KI-64）。"""
+"""朝の一括で取った 相場情報_夜（取った時刻までの夜間取引）を collect が集め、FSA四本値_夜 が無い朝の代わりに使う（KI-65）。"""
 from datetime import date
 
 import pandas as pd
