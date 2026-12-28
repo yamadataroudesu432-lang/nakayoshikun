@@ -260,6 +260,36 @@ def test_erume_is_stopped_by_its_own_stop_and_not_while_busy(world, monkeypatch)
         p.wait()
 
 
+@pytest.mark.parametrize("record", [None, "{こわれた"])
+@pytest.mark.parametrize("with_dir", [True, False])
+def test_erume_is_not_killed_when_its_record_is_lost(world, monkeypatch, record, with_dir):
+    """操作画面の記録（ui.json）が無い・壊れていても、前の版の記録（dir なし）でも、erume に頼まずに強制終了しない（KI-64）。"""
+    from stoppred.tools import launcher as L
+    root, _ex, er = world
+    (er / "scripts" / "service.mjs").write_text("// stop", encoding="utf-8")
+    if record is not None:
+        (er / "logs" / "run").mkdir(parents=True)
+        (er / "logs" / "run" / "ui.json").write_text(record, encoding="utf-8")
+    p = _sleeper()
+    cfg, lines, asked, port = T.trio_config(root), [], [], [True]
+    ent = {"pid": p.pid, "create_time": L.create_time(p.pid)} | ({"dir": str(er), "ui": [1, 5]} if with_dir else {})
+    T.write_record(root, {"started": {"erume": ent}})
+    monkeypatch.setattr(T, "port_open", lambda *a, **k: port[0])
+    say = lambda m, t, f="": lines.append(f"{m} {t}")           # noqa: E731
+    try:
+        for code in (1, 4, 0):                                  # 0 でも、画面がまだ応答していれば止めない
+            monkeypatch.setattr(T, "_ask_erume_stop", lambda d, c, code=code: asked.append(d) or (code, "記録がない"))
+            assert T._stop_erume(root, ent, cfg, say, er) is False, lines
+            assert p.poll() is None and "erume" in lines[-1]
+        assert asked == [er] * 3
+        port[0] = False                                         # 画面は終わっている: 残った窓だけ閉じる
+        assert T._stop_erume(root, ent, cfg, say, er) is True, lines
+        p.wait(10)
+    finally:
+        p.kill()
+        p.wait()
+
+
 @pytest.mark.skipif(os.name == "nt", reason="プロセスの親子は Linux で確かめる")
 def test_peers_being_started_are_not_children_of_the_screen(world, monkeypatch):
     """KI-43: 画面 → 一緒に起動 → 相手のアプリ の途中で止めても、相手を画面の子と数えず、止めない。"""
