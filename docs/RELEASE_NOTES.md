@@ -10,6 +10,14 @@
 | `nakayoshikun_latest_20261212.zip` | 2026-12-12（ファイルの更新時刻 15:51 UTC） | 286 ファイル。PR #40〜#48 を統合した PR #49 のころの main | main `4969cd2` と比べると 47 ファイルが違い、PR #52 以降のファイル（store.py・errorcodes.py など）が無い。古い版 |
 | `nakayoshikun_latest_20261213.zip` | 2026-12-13（同 08:18 UTC） | 311 ファイル | **全 311 ファイルが main `4969cd2` と同じ中身**（md5 で照合）。今の main `91c86e6`（PR #66 まで）より古く、日付フォルダの取り込み・実行中ログ・T_N_E は入っていない |
 
+## 0.6.1（2026-12-28）
+
+- 配布物: `nakayoshikun_latest_20261228_0930.zip`（プロジェクトの共有フォルダ release/）。対応するコミット: 版を上げた PR のブランチの先頭（main `92969fc`（PR #126 まで）にその PR を足したもの）。`git archive` で作るので、中身は Git で追跡しているファイルだけ。
+- 版の判定: 修正。0.6.0 との違いは #126 だけ: 一括終了（stop_all.bat）が、erume の操作画面の記録が無い・壊れているときに、配信の途中の erume を強制で止めていたのを直した。確かめられないときは止めずに知らせる。
+- 抽出ロイド君は 0.6.0 のときと同じ `extractor-droid-no1_latest_20261228_0855.zip`。
+- 検証: [TEST_REPORT.md](TEST_REPORT.md) の TEST-REL-0.6.1。**Windows の実機では検証していない**（KI-08）。
+- 設定の項目は増えていない。入れ替えの手順は [BACKUP_RESTORE.md](BACKUP_RESTORE.md) 3章。
+
 ## 0.6.0（2026-12-28）
 
 - 配布物: `nakayoshikun_latest_20261228_0915.zip`（プロジェクトの共有フォルダ release/）。対応するコミット: 版を上げた PR のブランチの先頭（main `6fe26a0`（PR #116 まで）にその PR を足したもの）。`git archive` で作るので、中身は Git で追跡しているファイルだけ。
