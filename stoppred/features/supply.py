@@ -14,6 +14,12 @@ import pandas as pd
 PRIORITY = {"jax_night": 0, "jax_day": 1, "jpx": 2}
 
 
+def ratio_times(margin: pd.DataFrame) -> pd.Series:
+    """銘柄ごとの取組比率を**倍**（売残÷買残。1.0 で売残と買残が同じ）で返す。margin の表は JPX のままの％。"""
+    r = pd.to_numeric(margin["short_long_ratio"], errors="coerce") / 100
+    return r.groupby(margin["code"].astype(str)).max()
+
+
 def build_supply(codes: pd.Series, short_sale: pd.DataFrame, margin: pd.DataFrame, *,
                  trade_date: date, target_date: date) -> pd.DataFrame:
     out = pd.DataFrame({"code": codes.values})
@@ -39,10 +45,9 @@ def build_supply(codes: pd.Series, short_sale: pd.DataFrame, margin: pd.DataFram
     out["short_change"] = np.nan
     out["lending_restricted"] = False
     if margin is not None and len(margin):
-        g = margin.groupby("code").agg(short_long_ratio=("short_long_ratio", "max"),
-                                       short_change=("short_change", "max"),
+        g = margin.groupby("code").agg(short_change=("short_change", "max"),
                                        lending_restricted=("lending_restricted", "any"))
-        out["short_long_ratio"] = out["code"].map(g["short_long_ratio"]).astype(float)
+        out["short_long_ratio"] = out["code"].map(ratio_times(margin)).astype(float)
         out["short_change"] = out["code"].map(g["short_change"]).astype(float)
         out["lending_restricted"] = out["code"].map(g["lending_restricted"]).fillna(False).astype(bool)
     return out

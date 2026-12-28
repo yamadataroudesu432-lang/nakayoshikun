@@ -226,6 +226,80 @@ def test_start_no_double_and_stop_only_ours(world, monkeypatch):
             kill_tree(int(ent["pid"]))
 
 
+def _sleeper(code="import time; time.sleep(60)"):
+    return subprocess.Popen([sys.executable, "-c", code], start_new_session=True)
+
+
+def test_erume_is_stopped_by_its_own_stop_and_not_while_busy(world, monkeypatch):
+    """配信などの途中なら erume を止めない（erume の一括終了が 4 を返す）。強制終了もしない。"""
+    from stoppred.tools import launcher as L
+    root, _ex, er = world
+    (er / "scripts" / "service.mjs").write_text("// stop", encoding="utf-8")
+    ui = er / "logs" / "run" / "ui.json"
+    ui.parent.mkdir(parents=True)
+    ui.write_text('{"pid": 1, "startedAt": 5, "port": 5152, "token": "himitsu"}', encoding="utf-8")
+    p = _sleeper()
+    cfg, lines, asked = T.trio_config(root), [], []
+    ent = {"pid": p.pid, "create_time": L.create_time(p.pid), "dir": str(er), "ui": T._erume_ui(er)}
+    assert ent["ui"] == [1, 5]                                  # 合言葉は写さない
+    say = lambda m, t, f="": lines.append(f"{m} {t}")           # noqa: E731
+    try:
+        monkeypatch.setattr(T, "_ask_erume_stop", lambda d, c: asked.append(d) or (4, "「配信」の途中"))
+        assert T._stop_erume(root, ent, cfg, say) is False
+        assert p.poll() is None and "止めなかった" in lines[-1]
+        monkeypatch.setattr(T, "_ask_erume_stop", lambda d, c: (1, "止められない"))
+        assert T._stop_erume(root, ent, cfg, say) is False and p.poll() is None
+        # 起動の窓が先に終わっていても、同じ操作画面が動いていれば erume に頼む
+        monkeypatch.setattr(T, "_ask_erume_stop", lambda d, c: asked.append(d) or (0, "終了しました"))
+        monkeypatch.setattr(T, "port_open", lambda *a, **k: True)
+        assert T._stop_erume(root, dict(ent, pid=0), cfg, say) is True and len(asked) == 2
+        # 自分で起動し直した erume（記録と違う操作画面）は止めない
+        assert T._stop_erume(root, dict(ent, pid=0, ui=[9, 9]), cfg, say) is True and len(asked) == 2
+    finally:
+        p.kill()
+        p.wait()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="プロセスの親子は Linux で確かめる")
+def test_peers_being_started_are_not_children_of_the_screen(world, monkeypatch):
+    """KI-43: 画面 → 一緒に起動 → 相手のアプリ の途中で止めても、相手を画面の子と数えず、止めない。"""
+    from stoppred.tools import launcher as L
+    root, _ex, _er = world
+    monkeypatch.setattr(L, "QUIT_WAIT_SEC", 1)
+    nap = "import subprocess,sys,time; p=subprocess.Popen([sys.executable,'-c',{0!r}]); print(p.pid,flush=True); time.sleep(60)"
+    gui = subprocess.Popen([sys.executable, "-c", nap.format(nap.format("import time; time.sleep(60)"))],
+                           stdout=subprocess.PIPE, text=True, start_new_session=True)
+    try:
+        starter, peer = int(gui.stdout.readline()), int(gui.stdout.readline())
+        assert set(L.descendants(gui.pid)) == {starter, peer}
+        T._note_starter(root, starter)
+        assert T.running_starters(root) == [starter]
+        L.write_record(root, "gui", {"pid": gui.pid, "create_time": L.create_time(gui.pid), "tool": "gui"})
+        assert L.stop_tool(root, "gui", L.get_logger(root))     # 強制で止めても
+        gui.wait(5)
+        assert L.is_alive(starter) and L.is_alive(peer)
+        T.write_record(root, {"started": {"extractor": {"pid": peer}}})
+        T._stop_starters(root)
+        time.sleep(0.5)
+        assert not T.running_starters(root) and L.is_alive(peer)  # 起動の途中だけ止め、起動した相手は残す
+    finally:
+        for x in (gui.pid, starter, peer):
+            try:
+                os.kill(x, 9)
+            except OSError:
+                pass
+
+
+def test_erume_copy_that_is_set_up_comes_first(tmp_path):
+    from stoppred import links as K
+    for n in ("erume_a_test", "erume_real"):
+        (tmp_path / n / "scripts").mkdir(parents=True)
+        (tmp_path / n / "scripts" / "deliver.mjs").write_text("//", encoding="utf-8")
+    (tmp_path / "erume_real" / "config").mkdir()
+    (tmp_path / "erume_real" / "config" / "config.json").write_text("{}", encoding="utf-8")
+    assert K.find_erume([tmp_path]) == str(tmp_path / "erume_real")
+
+
 def test_launcher_has_no_trio_flag():
     from stoppred.tools import launcher as L
     src = Path(L.__file__).read_text(encoding="utf-8")
