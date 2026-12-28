@@ -146,6 +146,7 @@ Git に入っているファイルを書き換えるもの（どれも明示的�
 | `logs/watch.out.log`・`logs/gui.out.log` | start_all.bat で起動した watch・メイン画面の画面出力（落ちたときの Python のエラー） | — | コ |
 | `logs/run/<watch\|gui>.json`・`<名前>.lock` | 起動したとき（PID とプロセスの作られた時刻。二重起動の防止と、安全に止めるため） | 止めたら消す | 実 |
 | `logs/run/trio.json`・`trio.lock` | 3アプリを一緒に起動したとき（[trio]） | 何をいつ起動したか | 実 |
+| `logs/run/trio_start.json` | メイン画面・自動読み込みから「一緒に起動」を流したとき | 流れている途中の PID と作られた時刻（一括終了が使う） | 実 |
 | `logs/run/appmonitor.lock` | 見守りモニターを開いている間 | — | コ |
 | `out/autopilot/<日付>/<morning\|close>.json`・`.log` | 統合自動運転（`autopilot`）を流したとき | 工程ごとの状態・回数・理由、4ツールの版、配信する予想と画像のハッシュ、肥しに入れ直す予定／各ツールの出力。消すと続きから流せない | 実 |
 | `T_N_E/連携/<日付>/<run_id>/<番号>_<工程>.json`・`….r<版>.json`・`run.json` | 統合自動運転を流したとき（`[link] enabled`。既定で書く。T_N_E が無ければ `out/autopilot/link/`） | 受け渡しの記録（tool-link/1）／中身が変わる前の版／運転全体の様子。消すと整合性の点検ができない。肥しに入る | 実 |

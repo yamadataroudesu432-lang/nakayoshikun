@@ -113,8 +113,9 @@ def find_erume(parents: list[Path]) -> str:
         return hit[1]
     res = ""
     for par in parents:
-        try:
-            names = sorted(os.listdir(par), key=lambda n: (not n.lower().startswith(("erume", "エルメ")), n))
+        try:                                           # 写しがいくつかあれば、セットアップ済み（config.json がある）を先に
+            names = sorted(os.listdir(par), key=lambda n: (not n.lower().startswith(("erume", "エルメ")),
+                                                           not (par / n / "config" / "config.json").is_file(), n))
         except OSError:
             continue
         for n in names:

@@ -65,6 +65,32 @@ def test_stale_record_is_not_killed(root):
         p.wait()
 
 
+@pytest.mark.skipif(not shutil.which("node"), reason="node が無い")
+def test_stop_waits_for_erume_delivery(root, tmp_path, monkeypatch):
+    """画面から erume に頼んだ配信（deliver.mjs）が動いている間は、画面を閉じない・配信も止めない。"""
+    monkeypatch.setattr(L, "QUIT_WAIT_SEC", 1)
+    js = tmp_path / "deliver.mjs"
+    js.write_text("setInterval(() => {}, 1000);", encoding="utf-8")
+    p = subprocess.Popen([sys.executable, "-c", "import subprocess,sys,time; subprocess.Popen(['node', sys.argv[1]]); time.sleep(60)",
+                          str(js)], start_new_session=True)
+    try:
+        t0 = time.monotonic()
+        while not L.erume_delivering(p.pid) and time.monotonic() - t0 < 10:
+            time.sleep(0.1)
+        L.write_record(root, "gui", {"pid": p.pid, "create_time": L.create_time(p.pid), "tool": "gui"})
+        kids = L.descendants(p.pid)
+        assert L.stop_tool(root, "gui", L.get_logger(root)) is False
+        assert p.poll() is None and kids and all(L.is_alive(k) for k in kids)
+        assert not C.quit_path(root, "gui").exists()            # 「閉じて」も頼まない
+        for k in kids:
+            L.kill_tree(k)                                      # 配信が終わった
+        assert L.stop_tool(root, "gui", L.get_logger(root))
+        p.wait(5)
+    finally:
+        if p.poll() is None:
+            L.kill_tree(p.pid)
+
+
 def test_stop_forces_only_recorded_tree(root, monkeypatch):
     monkeypatch.setattr(L, "QUIT_WAIT_SEC", 1)
     p = subprocess.Popen([sys.executable, "-c",
