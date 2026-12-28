@@ -11,13 +11,20 @@
   - 同じ内容の配布物: `nakayoshikun_latest_20261213.zip`（プロジェクトの共有フォルダ release/。全 311 ファイルが `4969cd2` と一致することを今回確かめた。[RELEASE_NOTES.md](RELEASE_NOTES.md)）。
 - 以後の変更は、この下の「未リリース」に足していく（[PROJECT_RULES.md](PROJECT_RULES.md)）。
 
-## 未リリース（0.6.2 の後に main に入った変更。まだ版を付けていない）
+## 未リリース（0.6.3 の後に main に入った変更。まだ版を付けていない）
 
 版は配布するときに上げる決まり（[PROJECT_RULES.md](PROJECT_RULES.md)）。
 
 | PR | マージ（JST） | 内容（PR の題名のまま） |
 |---|---|---|
-| （この PR） | — | メイン画面の状態カードの幅が1ドットずつ行き来し、画面の処理が終わらなくなるのを直した（KI-65。stoppred/gui/app.py の wrap_to_width）。版の判定: 修 |
+
+## 0.6.3（2026-12-28 配布、`nakayoshikun_latest_20261228_1215.zip`）
+
+- 版の判定: **修正**（下の不具合の修正だけ。機能・設定の項目・predict.json は 0.6.2 と同じ）。0.6.2 から 0.6.3 に上げた（docs/VERSION・pyproject.toml・stoppred/__init__.py・docs/manual のフッター）。
+
+| PR | マージ（JST） | 内容（PR の題名のまま） |
+|---|---|---|
+| #130 | 2026-12-28 11:59 | メイン画面の状態カードの幅が1ドットずつ行き来し、画面の処理が終わらなくなるのを直した（KI-65。stoppred/gui/app.py の wrap_to_width）。版の判定: 修 |
 
 ## 0.6.2（2026-12-28 配布、`nakayoshikun_latest_20261228_1100.zip`）
 
