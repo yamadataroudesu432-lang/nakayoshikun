@@ -124,6 +124,7 @@ def _classify(ctx, named, groups, rates, *, undated: bool = False, logical_name:
             if unsure:
                 ctx.extra.setdefault("stale_quotes", []).append(unsure)
                 return
+            ctx.extra["quote_day_unsure"] = True          # 夜間PTSの代わりを確かめる基準にしない（loaders/day_ref.py）
             ctx.warnings.append(f"[{logical_name}] {'・'.join(n for n, _ in named)} には日付が無く、比べられる日付入りのデータも無いので、"
                                 f"相場日 {ctx.trade_date} のものか確かめていない")
     for name, df in named:

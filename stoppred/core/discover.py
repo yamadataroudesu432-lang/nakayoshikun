@@ -39,6 +39,11 @@ def read_pins(raw_dir: str | Path) -> dict[str, str]:
     return {str(k): str(v) for k, v in (pins or {}).items() if isinstance(v, str)}
 
 
+def is_collected(raw_dir: str | Path) -> bool:
+    """予想用の collect が作ったフォルダか（collect.json がある）。"""
+    return (Path(raw_dir) / COLLECT_FILE).is_file()
+
+
 @dataclass(frozen=True)
 class FileInfo:
     path: Path

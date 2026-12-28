@@ -22,7 +22,7 @@ from stoppred.core.gates import match_rate
 MIN_ROWS = 100              # これより少ない銘柄しか無いデータは基準にしない
 _DIRECTORY = "pts_Japannext_{d}_銘柄ディレクトリ_{s}.csv"
 _NIGHT_DATED = re.compile(r"^pts_Japannext_(20\d{2})-(\d{2})-(\d{2})_FSA四本値_(夜|昼)\.csv$")
-_BOARD = re.compile(r"^pts_Japannext_(20\d{2})-(\d{2})-(\d{2})_相場情報_夜\.csv$")
+_BOARD = re.compile(r"^pts_Japannext_(20\d{2})-(\d{2})-(\d{2})_相場情報_夜(?:__\d{6}_[0-9a-f]{8})?\.csv$")   # 後ろは取り直しの印
 BOARD_VOLUME_UNIT = 2.0     # 相場情報の売買高は FSA四本値の売買高のちょうど2倍（売りと買いの両方を数えている）
 
 
@@ -173,15 +173,29 @@ def find_board(names, trade: date, target: date, *, fresh: bool = True) -> str |
     return max(ok)[1] if ok else None
 
 
+def _quote_ref(ctx) -> DayRef | None:
+    """日付入りの基準が無いとき: 相場日のものと確かめて読んだ当日の4本値（jpxquote・JPX株価）を基準にする。
+
+    collect が作ったフォルダには JPXクオートも銘柄ディレクトリも入らないので、これが無いと 相場情報_夜 を使えない。
+    日付の無い日報で代用して相場日か確かめていないときは None。予想日の日付の 相場情報_夜 は、
+    collect が集めたもの（予想日の朝の締め切りまでに取ったもの）だけにある前提なので、ほかのフォルダでは使わない。"""
+    prices = ctx.extra.get("day_prices")
+    if prices is None or len(prices) < MIN_ROWS or ctx.extra.get("quote_undated") \
+            or ctx.extra.get("quote_day_unsure"):
+        return None
+    from stoppred.core.discover import is_collected
+    return DayRef("当日の4本値", prices, fresh=is_collected(ctx.inventory.raw_dir))
+
+
 def night_from_board(ctx) -> tuple[pd.DataFrame, str] | None:
     """相場情報_夜（取った時刻までの夜間取引）から、夜間PTS の表を作る。使えなければ None。
 
     売買代金は 売買高（2で割る）×四本値の平均 の見積もり。VWAP は無い。"""
     from stoppred.loaders._pts import COLS
-    ref = reference(ctx)
+    ref = reference(ctx) or _quote_ref(ctx)
     if ref is None:                                      # 相場日の終値と比べられないものは使わない
         return None
-    name = find_board([p.name for p in ctx.inventory.raw_dir.glob("pts_Japannext_*_相場情報_夜.csv")],
+    name = find_board([p.name for p in ctx.inventory.raw_dir.glob("pts_Japannext_*_相場情報_夜*.csv")],
                       ctx.trade_date, ctx.target_date, fresh=ref.fresh)
     if name is None:
         return None
