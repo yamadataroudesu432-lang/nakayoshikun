@@ -486,7 +486,7 @@ def stop(root: str | Path, *, say: Say | None = None, force_setting: bool = Fals
             if dirs.get(app) is not None and is_up(root, app, dirs, cfg):
                 say("・", f"{TITLE[app]}は一緒に起動したものではないので止めない（動いたまま。止めるときは{TITLE[app]}の側で）")
             continue
-        done = _stop_erume(root, ent, cfg, say) if app == "erume" else _stop_extractor(ent, dirs, say)
+        done = _stop_erume(root, ent, cfg, say, dirs.get("erume")) if app == "erume" else _stop_extractor(ent, dirs, say)
         if done:
             started.pop(app, None)
         ok = done and ok
@@ -528,10 +528,10 @@ def _ask_erume_stop(d: Path, cfg: dict[str, Any]) -> tuple[int, str]:
     return r.returncode, " / ".join(tail)
 
 
-def _stop_erume(root: Path, ent: dict[str, Any], cfg: dict[str, Any], say: Say) -> bool:
+def _stop_erume(root: Path, ent: dict[str, Any], cfg: dict[str, Any], say: Say, found: Path | None = None) -> bool:
     from stoppred.tools.launcher import create_time, descendants, is_alive, kill_tree
     pid = int(ent.get("pid") or 0)
-    d = Path(ent.get("dir") or "")
+    d = Path(ent["dir"]) if ent.get("dir") else found   # 前の版の記録には場所が無い → 今見つかる erume
 
     def ours() -> bool:
         return bool(pid and is_alive(pid) and create_time(pid) == ent.get("create_time"))
@@ -540,14 +540,19 @@ def _stop_erume(root: Path, ent: dict[str, Any], cfg: dict[str, Any], say: Say) 
     if not ours() and not same_ui:                     # 起動の窓だけ終わって操作画面が残っていることもある
         say("✓", "erume: 一緒に起動した erume はもう止まっている")
         return True
-    if ent.get("dir") and (d / "scripts" / "service.mjs").is_file() and _erume_ui(d):
+    if d and (d / "scripts" / "service.mjs").is_file():   # 画面の記録（ui.json）が無い・壊れているときも頼む（KI-64）
+        known = _erume_ui(d) is not None
         code, tail = _ask_erume_stop(d, cfg)           # 配信などの途中なら止めない（erume の決まり）
         if code == 4:
             say("⚠", f"erume は止めなかった（配信などの処理の途中）: {tail}",
                 "終わってから、もう一度 stop_all.bat か erume の stop_all.bat をダブルクリック")
             return False
         if code != 0:
-            say("✗", f"erume を止められなかった: {tail}", "erume の stop_all.bat をダブルクリックし、出た → を見る")
+            say("✗", f"erume を止められなかった: {tail}", "erume の stop_all.bat をダブルクリックし、出た → を見る" if known else
+                "配信などが終わっていることを見て、erume の窓を閉じる")
+            return False
+        if not known and ours() and port_open(cfg["erume_port"]):
+            say("⚠", "erume は止めなかった（操作画面の記録が無く、処理の途中か確かめられない）", "配信などが終わっていることを見て、erume の窓を閉じる")
             return False
         t0 = time.monotonic()
         while time.monotonic() - t0 < 5 and ours():
