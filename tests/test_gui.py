@@ -565,35 +565,29 @@ def test_monitor_tabs_detach_resize_and_drop(repo, tmp_path):
 
 
 @pytest.mark.skipif(not _can_open_window(), reason="tkinter か画面（DISPLAY）が無い")
-def test_scrollbar_does_not_flip_forever():
-    """スクロールバーを出すと収まり、隠すとはみ出す大きさでも、出し入れをくり返して固まらない（KI-65）。"""
+def test_wrap_to_width_does_not_chase_one_pixel():
+    """折り返し幅を変えると枠の幅が 1 だけ行き来する画面でも、変え続けて固まらない（KI-65）。"""
     import tkinter
-    from stoppred.gui.vscroll import VScroll
-    tk, calls = tkinter.Tk(), []
+    from stoppred.gui.app import wrap_to_width
+    tk = tkinter.Tk()
     try:
-        tk.geometry("600x400+0+0")
-        sc = VScroll(tk)
-        sc.outer.pack(fill="both", expand=True)
+        f = tkinter.Frame(tk)
+        lb = tkinter.Label(f, text="説明")
+        wrap_to_width(f, lb, 24, 120)
+        seen = []
 
-        def need():
-            calls.append(1)
-            assert len(calls) < 100, "計り直しが終わらない"
-            h = sc.canvas.winfo_height()
-            return h - 50 if sc.shown else h + 50
-
-        sc.need = need
-        tk.report_callback_exception = lambda _t, e, _tb: (setattr(sc, "need", lambda: 0), calls.append(e))
-        sc.refresh()
-        tk.update()
-        assert len(calls) < 20 and sc.shown                     # 出したままで落ち着く（下まで見られる方を選ぶ）
-        for _ in range(3):
-            sc.refresh()
+        def resize(w):
+            f.place(x=0, y=0, width=w, height=50)
             tk.update()
-        assert len(calls) < 30 and sc.shown
-        sc.need = lambda: 10                                    # 中身が低くなれば、また隠れる
-        sc.refresh()
-        tk.update()
-        assert not sc.shown
+            seen.append(int(str(lb.cget("wraplength"))))
+
+        for w in (254, 253, 254, 253, 254):
+            resize(w)
+        assert seen == [230, 229, 229, 229, 229]                # 1 の行き来では動かさない
+        resize(300)
+        resize(200)
+        resize(100)
+        assert seen[-3:] == [276, 176, 120]                     # 本当に変わったら合わせる（下限つき）
     finally:
         tk.destroy()
 

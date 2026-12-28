@@ -42,8 +42,6 @@ class VScroll:
         self.shown = False
         self._pending: str | None = None
         self._last: tuple[int, int, int] | None = None
-        self._flips = 0                                  # 続けて出し入れした回数（落ち着いたら 0 に戻す）
-        self._held: tuple[int, int, int] | None = None   # 出したままに決めたときの (外枠の幅, 高さ, 要る高さ)
         self.canvas.bind("<Configure>", lambda _e: self.refresh())
         for seq in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
             master.bind_all(seq, self._wheel, add="+")
@@ -71,17 +69,7 @@ class VScroll:
                 self.canvas.itemconfigure(self.win, width=w, height=full)
                 self.canvas.configure(scrollregion=(0, 0, w, full))
             over = full > h + 1
-            if self.shown and not over:
-                # 「出すと収まり、隠すとはみ出す」大きさでは、出し入れが終わらず画面が固まる。2 往復目は出したままにする。
-                now = (self.outer.winfo_width(), self.outer.winfo_height(), need)
-                if self._flips >= 2:
-                    self._held = now
-                over = self._held == now                 # 窓の大きさか要る高さが変われば、また計って決める
-            if over == self.shown:
-                self._flips = 0
-            else:                                        # 出す・隠すと幅が変わり、折り返しで高さも変わるのでもう 1 回だけ計る
-                self._flips += 1
-                self._held = None
+            if over != self.shown:                       # 出す・隠すと幅が変わり、折り返しで高さも変わるのでもう 1 回だけ計る
                 if over:
                     self.bar.pack(side="right", fill="y", before=self.canvas)
                 else:
