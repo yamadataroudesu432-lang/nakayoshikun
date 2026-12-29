@@ -12,6 +12,7 @@ __pycache__/
 !/data/history/.gitkeep
 /.venv/
 /config/collect.local.toml
+/config/inputs.local.toml
 *.tmp
 /config/outputs.local.toml
 /config/watch.local.toml

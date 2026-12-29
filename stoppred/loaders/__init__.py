@@ -27,6 +27,7 @@ from stoppred.contracts import (DateGateError, LOADER_TABLES, LayoutError, Missi
                                 SummaryBookError, UnreadableFileError, empty_table, validate_loader_table)
 from stoppred.core.calendar import Calendar, to_date
 from stoppred.core.discover import FileInfo, Inventory, Source, find_sheet, is_summary_book
+from stoppred.core.inputspec import pick_sheet
 from stoppred.core.io_utils import list_sheets, read_csv_raw, read_excel_raw
 from stoppred.core.layout import (DEFAULT_LAYOUT_DIR, LayoutHistory, LayoutResult, LayoutSpec,
                                   apply_layout, load_layout)
@@ -144,10 +145,25 @@ class LoadContext:
                                   "（.venv の python -m pip install -e \".[ods]\"。または Excel で .xlsx に保存し直す）",
                                   file=fi.name, column=None) from e
         if suffix in (".xlsx", ".xlsm", ".xls", ".ods"):
-            sh = sheet if sheet is not None else self.resolve_sheet(fi, src.sheet, src.summary_sheets)
+            if sheet is not None:
+                sh = sheet
+            elif src.uses_given_sheet(fi.name):
+                sh = self.given_sheet(fi, src)
+            else:
+                sh = self.resolve_sheet(fi, src.sheet, src.summary_sheets)
             return read_excel_raw(fi.path, sh)
         df, _enc = read_csv_raw(fi.path, src.encodings)
         return df
+
+    def given_sheet(self, fi: FileInfo, src: Source) -> str:
+        """人が指定したシート（core/inputspec.py）。無ければ、ほかのシートで代わりをせずに LayoutError。"""
+        names = list_sheets(fi.path)
+        hit, why = pick_sheet(names, src.given_sheet, self.trade_date)
+        if hit is not None:
+            return hit
+        if is_summary_book(names, src.summary_sheets):
+            raise SummaryBookError(f"{fi.name}: 中身の無い冊（シート {names} だけ）なので読まない", file=fi.name)
+        raise LayoutError(f"{fi.name}: {why}", file=fi.name, column=None)
 
     def resolve_sheet(self, fi: FileInfo, sheet: str | None, summary: list[str] | None = None) -> str | int:
         if sheet in (None, "*"):
@@ -256,6 +272,8 @@ def _fail(ctx: LoadContext, logical: str, why: str) -> pd.DataFrame | None:
     if ctx.extra.get("_auto_try") != logical:
         return None
     ctx.extra.pop("_auto_try", None)            # 1つの論理名で1回だけ
+    if ctx.source(logical).only:                # 「このファイルだけ」の指定。ほかのファイルで代わりをしない
+        return None
     try:
         if logical == "pts_night":
             df = _night_board(ctx, why)
@@ -280,7 +298,7 @@ def _call_loader_plain(ctx: LoadContext, logical: str) -> pd.DataFrame | None:
         if alt is not None:
             return alt
         if src.required:
-            err = MissingInputError(f"必須ファイルがありません: {logical}（{src.patterns}）", logical=logical)
+            err = MissingInputError(f"必須ファイルがありません: {logical}（{src.given or src.patterns}）", logical=logical)
             if _can_sub(ctx, logical):
                 ctx.extra.setdefault("sub_errors", {})[logical] = err
                 ctx.substitute(logical, "ファイルなし")
@@ -438,7 +456,7 @@ def _auto(ctx: LoadContext, logical: str, why: str) -> pd.DataFrame | None:
         sh = src.sheet
         if sheet and sh != "MMDD":
             sh = sheet
-        inv.sources[logical] = replace(src, sheet=sh, multi=False)
+        inv.sources[logical] = replace(src, sheet=sh, multi=False, given=[], given_sheet="")
         inv.files[logical] = [fi]
         inv.candidates.pop(logical, None)
         nwarn = len(ctx.warnings)

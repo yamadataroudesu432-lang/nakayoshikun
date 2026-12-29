@@ -500,9 +500,9 @@ def inspect(out_dir: Path, *, root: Path | None = None, recent_days: int = 3, ma
             hit = None
             for e in reversed(picked):
                 name = base_name(Path(e["path"]).name)
-                if any(_match(name, p) for p in ignore) and k != "limit_master_night":
+                if any(_match(name, p) for p in ignore) and k != "limit_master_night" and not s.is_given(name):
                     continue
-                if any(_match(name, p) for p in s.patterns):
+                if s.matches(name):
                     hit = e
                     break
             ins.sources[k] = {"required": s.required, "name": Path(hit["path"]).name if hit else "",

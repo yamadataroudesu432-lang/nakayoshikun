@@ -149,6 +149,7 @@
 | `stoppred/core/dayfolders.py` | 抽出ロイド君のフォルダの中の日付フォルダ（data・output）から、予想用のデータを読む・確かめる。 | 371 行 | 内部: collect・core.calendar・core.datefmt・core.discover・core.readiness・extractor・tne | 予想日 T には前営業日 D と T のフォルダだけ、T は 8:30 までの保存だけを使う（答えが混ざらない）決まりを守る。抽出ロイド君のフォルダに書かない | 実装済み |
 | `stoppred/core/diagnose.py` | 入力ファイルの中身の判定と、別の AI に貼れば直せる「修復プロンプト」の書き出し。 | 848 行 | 内部: core.calendar・core.datefmt・core.discover・core.io_utils・core.layout<br>外部: pandas | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
 | `stoppred/core/discover.py` | 入力フォルダの探索: 読んでよいかの確認（集め終わったか・書き終わったかの自動判定）、論理名ごとのファイル選択、md5 重複排除（E09）。 | 261 行 | 内部: contracts・core.io_utils・core.ready・core.unzip | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
+| `stoppred/core/inputspec.py` | 予想に使うファイル名とシート名の指定（config/inputs.local.toml）の読み書き・名前の照合・シートの選択・抽出ロイド君にあるファイルの一覧・`inputs` コマンド。2026-12-29 | 317 行 | 内部: core.discover・collect | 変えたら tests/test_inputspec.py を流す |
 | `stoppred/core/freshness.py` | 予想に使うデータが古い・無いことを、予想に書く文（「データの注意」）にする。 | 79 行 | 内部: loaders が残す日付・core.readiness の結果<br>外部: pandas | 注意が出ない・余計に出る元になる。予想の選び方には関わらない。変えたら test_freshness を流す | 実装済み |
 | `stoppred/core/gates.py` | 照合ゲート（設計書 4章・6章 E01 E02 E05 E20）。 | 90 行 | 内部: contracts・core.price_limit<br>外部: numpy・pandas | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
 | `stoppred/core/intake.py` | メイン画面の左下に落とした（ドラッグ＆ドロップ）ファイルを、入力フォルダ data/raw に入れる。 | 233 行 | 内部: core.datefmt・core.unzip | predict・judge・watch・画面から共通に使う土台。変えたら全テストを流す | 実装済み |
@@ -201,6 +202,7 @@
 | `stoppred/gui/nakayoshi.ico` | アイコン（Windows ショートカット・窓） | — | setup_env.py・gui/app.py | pyproject の package-data に入っている | 実装済み |
 | `stoppred/gui/nakayoshi.png` | アイコン（窓） | — | gui/app.py | 同上 | 実装済み |
 | `stoppred/gui/settings.py` | メイン画面の「設定」ウィンドウ（tkinter）。 | 1466 行 | 内部: stoppred・collect・core.dayfolders・imaging<br>外部: PIL・tkinter | 画面を変えたら SCREEN_REFERENCE.md・USER_MANUAL.md・docs/guide/index.html も直す。tests/test_gui.py は画面（DISPLAY）が無いと一部 skip | 実装済み |
+| `stoppred/gui/inputs_tab.py` | 設定ウィンドウの「使うファイル」タブ。2026-12-29 | 229 行 | 内部: core.inputspec<br>外部: tkinter | tests/test_inputspec.py |
 | `stoppred/gui/state.py` | メイン画面に出す中身を集める（tkinter を使わない）。 | 1296 行 | 内部: collect・control・core.calendar・core.datefmt・core.discover・core.readiness・export・imaging… | 画面を変えたら SCREEN_REFERENCE.md・USER_MANUAL.md・docs/guide/index.html も直す。tests/test_gui.py は画面（DISPLAY）が無いと一部 skip | 実装済み |
 | `stoppred/gui/stats.py` | 期間別の成績（直近1週間・1カ月・1年）。メイン画面の上の帯と、カレンダーの HTML が使う。 | 173 行 | 標準ライブラリのみ | 画面を変えたら SCREEN_REFERENCE.md・USER_MANUAL.md・docs/guide/index.html も直す。tests/test_gui.py は画面（DISPLAY）が無いと一部 skip | 実装済み |
 | `stoppred/gui/types_window.py` | 「予想タイプの一覧」ウィンドウ（管理側が見る画面。tkinter）。 | 309 行 | 内部: stoppred・ptypes.report<br>外部: tkinter | 画面を変えたら SCREEN_REFERENCE.md・USER_MANUAL.md・docs/guide/index.html も直す。tests/test_gui.py は画面（DISPLAY）が無いと一部 skip | 実装済み |
@@ -327,6 +329,7 @@
 | `tests/test_export.py` | 予想で使ったデータのダウンロード（stoppred/export.py・python -m stoppred export）。 | 131 行 | 内部: stoppred・__main__・api・evaluate.judge・features・gui<br>外部: openpyxl・pytest | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_extractor_link.py` | 抽出ロイド君とのつながり（stoppred/extractor.py）: 探す・調べる・設定の保存・collect の使わない設定・足りない分の自動抽出。 | 264 行 | 内部: stoppred・__main__・collect・gui.settings・tools.setup_env<br>外部: pytest・tkinter | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_gapfill.py` | 足りないデータだけ抽出（plan・collect から流す・前の版の抽出ロイド君で丸ごとに戻る・本体が無いとき・自動抽出が切のとき記録だけ・取得中を待つ・extract_only.py を偽の抽出ロイド君で）。 | 約 260 行 | 内部: collect・extractor・gapfill・test_extractor_link | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
+| `tests/test_inputspec.py` | 使うファイルとシートの指定（読み書き・優先・シート・別の日は使わない・collect で持ってくる・取らせる・コマンド・画面）。 | 230 行 | 内部: stoppred | — |
 | `tests/test_release_times.py` | ☆の解除時刻（1分足の数え方・文の長さ・☆だけ1回取る・時間外・失敗しても答え合わせは止まらない・judge.json の項目が同じ）。 | 約 210 行 | 内部: release_times・extractor・evaluate.judge | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_koyashi.py` | 肥しから受け取る collect（ファイルから集めたときと同じ名前・中身・時刻、使えないときに戻る、肥しだけ、受け取り場所の外に書かない、設定とコマンド）。窓口のまねのサーバーを立てる。 | 約 280 行 | 内部: collect・extractor・koyashi・test_collect | テストを消す・飛ばして緑にしない。仕様を変えたときだけ期待値を直し、TEST_REPORT.md に残す | 実装済み |
 | `tests/test_extract_plan.py` | 「抽出ロイド君で抽出」の集める日・終了コード（にせの cli.py を起動して通す）と、入力の検査の JPX株価 JSON。2026-12-22 | 約 190 行 | 内部: stoppred・__main__・extract_plan・core.check_layout | テストを変えたら TEST_REPORT | テスト |

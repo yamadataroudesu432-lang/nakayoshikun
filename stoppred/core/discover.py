@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from stoppred.contracts import MissingInputError
+from stoppred.core import inputspec
 from stoppred.core.io_utils import md5_of
 # 読んでよいかの判定は pandas を使わない別のファイル（自動読み込みを軽くするため）。
 # collect.json（python -m stoppred collect が置く記録）の pins で論理名ごとに使うファイルを固定できる
@@ -68,6 +69,20 @@ class Source:
     encodings: list[str] = field(default_factory=list)
     fallback: str | None = None                       # ファイルが無いとき代わりに読む論理名
     summary_sheets: list[str] = field(default_factory=list)   # このシートだけの冊は中身なしとして飛ばす
+    given: list[str] = field(default_factory=list)    # 人が指定したファイル名（config/inputs.local.toml。core/inputspec.py）
+    given_sheet: str = ""                             # 人が指定したシート名
+    only: bool = False                                # 指定したファイルが無いとき、いつものファイルで代わりをしない
+
+    def is_given(self, name: str) -> bool:
+        return any(inputspec.match(name, p) for p in self.given)
+
+    def matches(self, name: str) -> bool:
+        """この入力のファイルか（指定か、いつものパターン）。"""
+        return self.is_given(name) or any(_match(name, p) for p in self.patterns)
+
+    def uses_given_sheet(self, name: str) -> bool:
+        """指定したシートを読むファイルか。ファイルも指定してあるなら、そのファイルだけ。"""
+        return bool(self.given_sheet) and (not self.given or self.is_given(name))
 
 
 @dataclass
@@ -150,6 +165,12 @@ def load_sources(path: str | Path = DEFAULT_SOURCES) -> tuple[dict[str, Source],
             fallback=v.get("fallback"),
             summary_sheets=list(v.get("summary_sheets", [])),
         )
+    for k, spec in inputspec.load(Path(path).parent).items():
+        if k in sources:
+            s = sources[k]
+            s.given, s.given_sheet, s.only = list(spec.files), spec.sheet, spec.only
+            if s.only:
+                s.fallback = None
     return sources, cfg
 
 
@@ -212,8 +233,32 @@ def discover(raw_dir: str | Path, sources_path: str | Path = DEFAULT_SOURCES, *,
     if zrep.waiting:
         warnings += [f"zip をまだ展開できない: {x}" for x in zrep.waiting]
     pins = read_pins(raw) if pins is None else dict(pins)
+    # 人が指定したファイル（config/inputs.local.toml）が一番先。無視リスト・固定・いつものパターンより優先し、
+    # 1冊に何枚もシートがあるときのために、同じファイルをいくつの入力に指定してもよい
+    for k, s in sources.items():
+        if not s.given:
+            continue
+        hits: list[FileInfo] = []
+        for pat in s.given:
+            hits += [f for f in unique if f not in hits and inputspec.match(f.name, pat)]
+            if hits and not s.multi:
+                break
+        if not hits:
+            warnings.append(f"{k}: 指定したファイル（{'・'.join(s.given)}）がフォルダに無い"
+                            + ("（このファイルだけを使う設定なので、代わりは探さない）" if s.only else "（いつもの決まりで探す）"))
+            continue
+        used.update(f.path for f in hits)
+        hits = dedupe(hits)
+        if not s.multi and len(hits) > 1:
+            candidates[k] = sorted(hits, key=lambda f: f.name)
+            hits = [max(hits, key=lambda f: (f.mtime, f.name))]
+        files[k] = sorted(hits, key=lambda f: f.name)
+        warnings.append(f"{k}: 指定したファイルを使う（{'・'.join(f.name for f in files[k][:3])}"
+                        + (f" ほか {len(files[k]) - 3} 本" if len(files[k]) > 3 else "") + "）")
     pinned: dict[str, FileInfo] = {}
     for k, name in pins.items():
+        if k in files or (k in sources and sources[k].only):
+            continue
         fi = next((f for f in unique if f.name == name), None)
         if k not in sources:
             warnings.append(f"collect.json の pins に知らない論理名 {k}")
@@ -231,6 +276,8 @@ def discover(raw_dir: str | Path, sources_path: str | Path = DEFAULT_SOURCES, *,
             used.add(fi.path)
 
     for k, s in sources.items():
+        if k in files or s.only:
+            continue
         if k in pinned:
             files[k] = [pinned[k]]
             continue

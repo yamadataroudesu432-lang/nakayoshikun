@@ -616,6 +616,8 @@ def build_job(kind: str, d: date, strategy: str, opts: Options, *, root: Path,
 
     if kind == "collect":
         return [collect("predict")]
+    if kind == "inputs_fetch":
+        return [Step("指定したファイルを抽出ロイド君から持ってくる", ("inputs", "fetch", "--date", ds, "--auto-extract"))]
     if kind == "predict":
         return [predict(strategy), *types_after()]
     if kind == "types_run":
@@ -865,6 +867,7 @@ def build_bulk(which: str, d: date, kind: str, chosen: set[str], opts: Options, 
 
 JOB_TITLES = {
     "collect": "予想用のデータを取り込む",
+    "inputs_fetch": "指定したファイルを抽出ロイド君から持ってくる",
     "predict": "予想する",
     "collect_judge": "答え合わせ用のデータを取り込む",
     "judge": "答え合わせ",
@@ -1025,8 +1028,12 @@ def raw_signature(root: Path, d: date) -> tuple:
         names = os.listdir(p)
     except OSError:
         return (str(p), None)
+    try:
+        spec = (Path(root) / "config" / "inputs.local.toml").stat().st_mtime    # 使うファイルの指定を変えたら数え直す
+    except OSError:
+        spec = 0
     # 読めるかどうかは時間がたつだけでも変わる（書き終わってから settle_sec 秒）ので、これも見る
-    return (str(p), st.st_mtime, len(names), is_ready(p, sources_path=Path(root) / "config" / "sources.toml"))
+    return (str(p), st.st_mtime, len(names), is_ready(p, sources_path=Path(root) / "config" / "sources.toml"), spec)
 
 
 def readiness(root: Path, d: date, cal: Calendar | None):

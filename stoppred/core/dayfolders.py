@@ -127,6 +127,9 @@ def _logical_of(name: str, sources: dict, ignore: list[str]) -> str | None:
     from stoppred.collect import base_name
     from stoppred.core.discover import _match
     names = {name, base_name(name)}
+    for k, s in sources.items():
+        if s.is_given(name):
+            return k
     if any(_match(n, p) for n in names for p in ignore):
         return None
     for k, s in sources.items():

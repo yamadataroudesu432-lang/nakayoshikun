@@ -73,7 +73,10 @@ def _closes(ctx) -> list[tuple[str, pd.DataFrame]]:
 def _choose(ctx, logical: str):
     """(論理名, FileInfo) を返す。デイとナイトの両方があれば終値の一致率で選ぶ。"""
     day = [(logical, f) for f in ctx.inventory.get(logical)]
-    night = [(NIGHT, f) for f in ctx.inventory.get(NIGHT)] if NIGHT in ctx.inventory.sources else []
+    if day and ctx.source(logical).is_given(day[0][1].name):
+        ctx.gate("limit_master:choose", "ok", f"指定した {day[0][1].name} を使う")
+        return day[0]
+    night = [(NIGHT, f) for f in ctx.inventory.get(NIGHT)] if NIGHT in ctx.inventory.sources and not ctx.source(logical).only else []
     cands = day[:1] + night[:1]
     if len(cands) == 1:
         if cands[0][0] == NIGHT:

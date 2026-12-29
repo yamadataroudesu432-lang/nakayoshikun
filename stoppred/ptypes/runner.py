@@ -467,7 +467,8 @@ def _substitute_view(root: Path, raw: Path, out_day: Path) -> dict[str, Any]:
         pats = [p for s in sources.values() for p in s.patterns] + list((scfg.get("ignore") or {}).get("patterns", []))
         files = [p for p in Path(raw).iterdir()
                  if p.is_file() and not p.name.startswith(".") and p.suffix.lower() in autosub.SUFFIXES
-                 and not any(_match(p.name, x) for x in pats)]
+                 and not any(_match(p.name, x) for x in pats)
+                 and not any(s.is_given(p.name) for s in sources.values())]
         view["content"] = autosub.scan(raw, files, max_mb=cfg["max_mb"])
     except Exception:  # noqa: BLE001  調べられなくても、今までどおりファイル名だけで判定する
         view["content"] = autosub.cached(raw)

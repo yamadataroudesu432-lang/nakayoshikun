@@ -111,6 +111,9 @@ class Diagnosis:
 def match_logical(name: str, sources: dict[str, Source]) -> str | None:
     """ファイル名だけで論理名を当てる（md5 は取らない）。"""
     for k, s in sources.items():
+        if s.is_given(name):
+            return k
+    for k, s in sources.items():
         if any(_match(name, p) for p in s.patterns):
             return k
     return None
@@ -381,7 +384,14 @@ def _check_excel(d: Diagnosis, raw: bytes, ext: str) -> None:
         return
     want = d.source.sheet if d.source else None
     sheet: str | int = 0
-    if want == "MMDD":
+    if d.source is not None and d.source.uses_given_sheet(d.path.name):
+        from stoppred.core.inputspec import pick_sheet
+        hit, why = pick_sheet(names, d.source.given_sheet, d.trade_date)
+        if hit is None:
+            d.add("sheet", "error", why, fix="メイン画面の「設定」→「使うファイル」でシート名を直す。", fixable=False)
+            return
+        sheet = hit
+    elif want == "MMDD":
         mmdd = d.trade_date.strftime("%m%d") if d.trade_date else None
         if mmdd and mmdd in names:
             sheet = mmdd
