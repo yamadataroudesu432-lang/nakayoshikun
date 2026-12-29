@@ -50,6 +50,7 @@
 |---|---|---|---|---|
 | 抽出ロイド君の取得記録から日付フォルダを作る（collect） | 実装済み | `collect`・「① 予想用のデータを取り込む」 | collect.py | R-23（抽出ロイド君が無いときの表示のみ） |
 | 抽出ロイド君の data・output の日付フォルダからも読む（前営業日 D と当日 T だけ。T は 8:30 までの保存だけ） | 実装済み | 「① 予想用のデータを取り込む」・`collect`（collect.toml `[folders]`） | core/dayfolders.py・collect.py | 自動テストのみ（抽出ロイド君の実物が無い） |
+| 予想に使うファイル名とシート名を入力ごとに指定し、指定したファイルを抽出ロイド君から持ってくる（無ければ、頼んだときだけ取らせる） | 実装済み（2026-12-29） | 設定 → 使うファイル・`inputs`・`collect` | core/inputspec.py・collect.py・gui/inputs_tab.py（inputs.local.toml） | 自動テスト（test_inputspec 10件）。Windows 実機は未確認 |
 | 予想の前の前日/当日確認（足りないデータのファイル名を出す。予想は止めない） | 実装済み | `daycheck`・predict の前に自動（標準エラー） | core/dayfolders.py | R-31 |
 | T_N_E から取りに行く（抽出ロイド君out/manifest・抽出ロイド君out/Raw/<日付>原本・加工・仲良し君in） | 実装済み（T_N_E のフォルダがあるときだけ） | 自動（control.toml `[tne]` read_raw・read_in） | tne.py・collect.py・core/dayfolders.py | 自動テストのみ |
 | 抽出ロイド君を PC から探す・使う／使わない・足りない分の自動抽出 | 実装済み（自動抽出は既定オフ） | 設定 → 抽出ロイド君・`extractor` | extractor.py | R-22（show のみ） |
@@ -116,7 +117,7 @@
 | 表示倍率（50〜200%） | 実装済み | gui/zoom.py | 自動テスト（Tk 8.6・9.0 とも PASS。2026-12-13 に KI-02 を直した。U-06） |
 | 実行中ログの画面（時刻つきの日本語。logs/実行中ログ.log、1 MB×3） | 実装済み | gui/livelog.py（右の縦のボタン・F9・表示メニュー。gui.toml `live_button`） | R-34（ログに書かれたこと）・自動テスト |
 | 画面に収まらないときの縦スクロールバー | 実装済み | gui/vscroll.py（gui.toml `scrollbar`、表示メニュー） | 自動テスト（xvfb、test_gui の test_main_window_vertical_scrollbar）。Windows 実機は未確認 |
-| 設定ウィンドウ（10タブ。「一緒に起動」「保存先（T_N_E）」を含む） | 実装済み | gui/settings.py | 自動テスト |
+| 設定ウィンドウ（「使うファイル」「一緒に起動」「保存先（T_N_E）」を含む） | 実装済み | gui/settings.py | 自動テスト |
 | 3アプリの見守りモニター（抽出ロイド君・仲良し君・erume をロボットのアニメで見る。進み具合・残り時間・エラーの吹き出し・各アプリの今の設定・デモ） | 実装済み（2026-12-14） | appwatch.py・gui/monitor_window.py（表示メニュー・monitor.bat・`appmonitor`。control.toml `[appmonitor]`） | 自動テスト（test_appmonitor 20件）・本物の抽出ロイド君（release 20261213_2100 を Linux で起動）と erume の daily.mjs のログで確認（TEST-MON）。Windows 実機は未確認 |
 | 統合自動運転（抽出ロイド君 → 肥し → 仲良し君 → erume を、寄り前と大引け後の2回、順番と条件を守って流す。運転モード11種・配信モード5段階・続きから・やり直し・緊急停止・計画の表示・配信したか不明のときの人の判断・送信の確認） | 実装済み（2026-12-27）。配信は既定で禁止。外への通知・前場／後場／夜間の運転は未実装 | autopilot.py（autopilot.bat・`autopilot`。config/autopilot.toml） | 自動テスト（test_autopilot）・4ツールの実コードを見本データで通した（TEST-C200）。Windows 実機・本物の取得・本物の配信は未確認（TD-30） |
 | 4ツールの受け渡しの記録（`tool-link/1`。どのツールのどの版が何を作り、どこまで進んだかを同じ形で残す。作り直したら前の版も残す） | 実装済み（2026-12-27）。既定で書く。肥し 0.9.34 から取り込める | link.py（autopilot.toml `[link] enabled`） | 自動テスト（test_link）。Windows 実機・本物のデータは未確認（TD-30） |

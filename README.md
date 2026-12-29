@@ -250,6 +250,7 @@ predict が入力を読み終えるたびに、`data/store/nakayoshi.sqlite`（S
 | 足りないデータは自動で取らせる | 集めても必須が足りない・必要な取得記録が無いとき、抽出ロイド君のフォルダで `python cli.py run --mode <モード>` を流してから集め直す。予想用は予想日の 8:30 まで（それより後に取ると答えが混ざる）、答え合わせ用は当日 15:30 以降だけ。既定は切 | `python -m stoppred extractor auto-on` / `auto-off`（1回だけなら `collect --auto-extract`） |
 | ☆の解除時刻 | 答え合わせで☆（一時ストップ）の銘柄だけ、抽出ロイド君に1分足を取らせ、解除された時刻を備考に入れる（既定は入。`extractor release-off` で切） |
 | 足りないデータだけを取らせる | 上の自動抽出で取りに行くとき、一括を丸ごと流さず、足りない入力ごとにその取得だけ（例: 夜間PTSが無ければ Japannext だけ、値幅表が無ければ JAX だけ）を流す。抽出ロイド君が取得中なら終わるのを待って集め直す。自動抽出が切のときは取りに行かず「足りない: …。取ればよいのは …」と出して `data/raw/<予想日>/.gapfill.json` に残す。既定は入 | `python -m stoppred extractor gap-on` / `gap-off`・設定 → 抽出ロイド君 |
+| 使うファイル（別のタブ） | 予想に使うファイル名とシート名を入力ごとに指定し、抽出ロイド君から持ってくる。保存先は `config/inputs.local.toml` | `python -m stoppred inputs show` / `set` / `fetch` |
 | PC の中から探す | `config/setup.toml` の `[extractor]` の場所の直下で、名前が `extractor-droid-no1…`・`抽出ロイド君…` などのフォルダ | `python -m stoppred extractor find [--save]` |
 | ドライブ全体を深く探す | Windows はすべてのドライブ、ほかはホームの下を5段まで（Windows・Program Files・AppData などは飛ばす）。名前が違っても `output/manifest/` に抽出ロイド君の取得記録があれば見つける。1つ見つけるか60秒で止める（全部探すなら `--all`） | `python -m stoppred extractor find --deep` |
 | 出力を調べる | 取得記録の数・モードごとの最新の取得・データのフォルダ（`raw/<日付>/` など）・直近3日の取得に予想の入力（`config/sources.toml`）がそろっているか | `python -m stoppred extractor inspect [--json]` |

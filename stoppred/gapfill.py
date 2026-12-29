@@ -61,12 +61,14 @@ def _split(spec: str) -> tuple[str, str]:
     return parent.strip(), child.strip()
 
 
-def plan(missing: list[str], lacking_modes: list[str], purpose: str, cfg: dict[str, Any]) -> list[Part]:
+def plan(missing: list[str], lacking_modes: list[str], purpose: str, cfg: dict[str, Any],
+         given: dict[str, str] | None = None) -> list[Part]:
     """足りない論理名から、流す分の並びを作る（一括ごとにまとめる。重複なし・足りない順）。
 
     表（[gapfill.parts]、答え合わせは [gapfill.judge_parts] を先に見る）に無い論理名は、これまでどおり
     [auto_extract.modes] の一括を丸ごと。取得記録だけが無いモード（lacking_modes）は、そのモードで
     足りない取得を流せば記録もできるので、丸ごとにするのは足りない入力が1つも無いときだけ。
+    given は、人が指定したファイルが無い入力 → それを作るモード（core/inputspec.py）。分かっていれば表よりそちらを流す。
     """
     from stoppred.extractor import modes_for
 
@@ -75,6 +77,11 @@ def plan(missing: list[str], lacking_modes: list[str], purpose: str, cfg: dict[s
     parts: dict[str, Part] = {}
     whole: list[str] = []
     for k in missing:
+        mode = (given or {}).get(k)
+        if mode:
+            if mode not in whole:
+                whole.append(mode)
+            continue
         spec = table.get(k)
         if not spec:
             for m in modes_for([k], [], purpose, cfg):

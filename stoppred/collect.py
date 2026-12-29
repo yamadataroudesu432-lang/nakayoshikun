@@ -63,6 +63,7 @@ class CollectResult:
     extract_runs: list[str] = field(default_factory=list)     # 足りない分を抽出ロイド君に取らせた記録
     folder_lines: list[str] = field(default_factory=list)     # 抽出ロイド君の data・output の日付フォルダから読んだ記録
     source: str = "ファイル"                                   # どこから読んだか（ファイル／肥し。stoppred/koyashi.py）
+    given_missing: dict[str, str] = field(default_factory=dict)  # 人が指定したのに無いファイル（入力 → それを作る取得モード。不明なら空）
     failed: bool = False                                      # 肥しだけの設定で、肥しから受け取れなかった（何も書いていない）
 
     def lines(self) -> list[str]:
@@ -208,6 +209,8 @@ def latest_files(recs: list[dict[str, Any]]) -> list[dict[str, Any]]:
 # 本体
 # ---------------------------------------------------------------------------
 def _wanted(name: str, sources: dict, ignore: list[str], logicals: list[str] | None) -> bool:
+    if any(s.is_given(name) for k, s in sources.items() if logicals is None or k in logicals):
+        return True                                        # 人が指定したファイルは、無視リストより優先
     if any(_match(name, p) for p in ignore):
         return False
     for k, s in sources.items():
@@ -273,7 +276,7 @@ def run_collect(target_date: date | str, *, purpose: str = "predict", root: str 
                 extractor_out: str | Path | None = None, raw_dir: str | Path | None = None,
                 now: datetime | None = None, wait_min: float = 0, write: bool = True,
                 force: bool = False, poll_sec: float = 60, sleep=time.sleep,
-                auto_extract: bool | None = None, extract_runner=None) -> CollectResult:
+                auto_extract: bool | None = None, extract_runner=None, fetch_given: bool = False) -> CollectResult:
     """抽出ロイド君の取得記録から集める。
 
     設定 use_extractor = false（メイン画面の「設定」・python -m stoppred extractor off）なら何もしない
@@ -281,6 +284,8 @@ def run_collect(target_date: date | str, *, purpose: str = "predict", root: str 
     集めても必須が足りない・必要な取得記録が無いとき、auto_extract（None なら設定 [auto_extract].enabled）が
     真なら、抽出ロイド君に足りない分のモードを流させて（python cli.py run --mode …）もう一度集める。
     予想の範囲（T の [predict].until）を過ぎていたら答えが混ざるので流さない。
+    fetch_given=True なら、人が指定したファイル（config/inputs.local.toml）が無いときも、足りないものとして取らせる
+    （自動の取り込みでは使わない。名前のまちがいで毎回長い取得をくり返さないため）。
     予想のときの wait_min は、待つ・取らせる・集め直すの合計（過ぎたら、その時点のデータで終わる。KI-39）。
     """
     from stoppred.api import ROOT
@@ -301,7 +306,7 @@ def run_collect(target_date: date | str, *, purpose: str = "predict", root: str 
         first = wait_min - min(float((cfg.get("auto_extract") or {}).get("reserve_min", 10)), wait_min / 3)
     kw = dict(purpose=purpose, root=root, extractor_out=extractor_out, raw_dir=raw_dir, now=now, wait_min=first,
               write=write, force=force, poll_sec=poll_sec, sleep=limit.sleep)
-    res = _collect_and_fetch(target_date, t, cfg, auto, limit, extract_runner, kw)
+    res = _collect_and_fetch(target_date, t, cfg, auto, limit, extract_runner, kw, fetch_given)
     left = limit.left()
     if first < wait_min and res.lacking_modes and not res.failed and left > 0:
         # 取らせても（取らせられなくても）取得記録がまだ無い。残りの時間だけ待つ
@@ -314,13 +319,14 @@ def run_collect(target_date: date | str, *, purpose: str = "predict", root: str 
 
 
 def _collect_and_fetch(target_date: date | str, t: date, cfg: dict[str, Any], auto: bool, limit: _Limit,
-                       extract_runner, kw: dict[str, Any]) -> CollectResult:
+                       extract_runner, kw: dict[str, Any], fetch_given: bool = False) -> CollectResult:
     """1回集め、足りなければ抽出ロイド君に取らせて集め直す（run_collect の中身）。"""
     purpose, root, extractor_out, now, write = (kw[k] for k in ("purpose", "root", "extractor_out", "now", "write"))
     res = _collect_from(target_date, **kw)
     from stoppred import gapfill as G
     gap = G.is_enabled(cfg)
-    if not write or res.failed or (res.ready and not res.missing and not res.lacking_modes):
+    given = [k for k in res.given_missing if k not in res.missing] if fetch_given else []
+    if not write or res.failed or (res.ready and not res.missing and not res.lacking_modes and not given):
         return res
     if not auto:
         if gap and (res.missing or res.lacking_modes):
@@ -329,7 +335,7 @@ def _collect_and_fetch(target_date: date | str, t: date, cfg: dict[str, Any], au
                       "抽出ロイド君の自動抽出が切なので取りに行かない"
                       "（取りに行くならメイン画面の「設定」→「抽出ロイド君」か python -m stoppred extractor auto-on）")
         return res
-    short = list(res.missing)
+    short = list(res.missing) + given
     if purpose == "judge" and not res.copied:
         short = list((cfg.get("judge") or {}).get("logicals", ["quote_today", "labels_daily"]))
     if not short and not res.lacking_modes:
@@ -350,7 +356,10 @@ def _collect_and_fetch(target_date: date | str, t: date, cfg: dict[str, Any], au
     if limit.minutes is not None:
         kw = {**kw, "wait_min": 0}                          # 取らせた後の集め直しでは、もう一度は待たない（残りは run_collect が待つ）
     if not gap:
-        modes = X.modes_for(short, res.lacking_modes, purpose, cfg)
+        named = {k: m for k, m in res.given_missing.items() if m and k in short}
+        rest = [k for k in short if k not in named]
+        modes = X.modes_for(rest, res.lacking_modes, purpose, cfg) if rest or not named else []
+        modes += [m for m in dict.fromkeys(named.values()) if m not in modes]
         runs, skipped = _fetch(lambda m, c: X.run_extraction(out_dir, m, cfg=c, root=root, runner=extract_runner),
                                modes, cfg, limit)
         lines = [f"足りない（{'・'.join(short + res.lacking_modes)}）ので抽出ロイド君に取らせた:"] + \
@@ -374,7 +383,7 @@ def _gap_note(res: CollectResult, short: list[str], purpose: str, cfg: dict[str,
 
     if any("手で置いたフォルダ" in w for w in res.warnings):
         return
-    parts = G.plan(short, res.lacking_modes, purpose, cfg)
+    parts = G.plan(short, res.lacking_modes, purpose, cfg, given=res.given_missing)
     if not parts:
         return
     res.warnings.append(f"足りない: {'・'.join(short + res.lacking_modes)}。取ればよいのは "
@@ -404,13 +413,13 @@ def _gapfill(res: CollectResult, target_date, short: list[str], purpose: str, cf
         if did:
             lines.append(f"抽出ロイド君が {waited} を取得中だったので、終わるのを待って集め直した")
             res = _collect_from(target_date, **kw)
-            short = list(res.missing)
+            short = list(res.missing) + [k for k in short if k in res.given_missing and k not in res.missing]
             if purpose == "judge" and not res.copied:
                 short = list((cfg.get("judge") or {}).get("logicals", ["quote_today", "labels_daily"]))
             if not short and not res.lacking_modes:
                 res.extract_runs = lines
                 return res
-    parts = G.plan(short, res.lacking_modes, purpose, cfg)
+    parts = G.plan(short, res.lacking_modes, purpose, cfg, given=res.given_missing)
     if not parts:
         res.extract_runs = lines
         return res
@@ -571,6 +580,10 @@ def _collect_once(target_date: date | str, *, purpose: str = "predict", root: st
             continue
         chosen.append((e, src))
 
+    given = [] if koyashi and K.settings(cfg)["mode"] == "koyashi" else \
+        _given_files(root, extractor_out, sources, logicals, chosen, start, end, res)
+    chosen += given
+
     # 抽出ロイド君の data・output の日付フォルダ（D と T）からも読む（core/dayfolders.py）。
     # 取得記録で集めた入力（論理名）は取得記録の方を使い、ここでは足さない
     fplan = None
@@ -582,7 +595,7 @@ def _collect_once(target_date: date | str, *, purpose: str = "predict", root: st
         if fplan is not None:
             res.copied += [_folder_entry(p, p.name) for p in fplan.picks]
         return res
-    if not recs and not (fplan and fplan.picks):
+    if not recs and not given and not (fplan and fplan.picks):
         # 取得記録が1つも無い（抽出ロイド君が古い版・output の場所違い・まだ取っていない）。
         # 手で置いたフォルダを壊さないよう、何も書かずに終わる
         res.warnings.append("集める取得記録が無いのでフォルダには何もしない")
@@ -680,6 +693,53 @@ def _collect_once(target_date: date | str, *, purpose: str = "predict", root: st
     if koyashi:
         K.prune(root)
     return res
+
+
+def _given_files(root: Path, extractor_out, sources: dict, logicals: list[str] | None, chosen: list,
+                 start: datetime, end: datetime | None, res: CollectResult) -> list[tuple[dict[str, Any], Path]]:
+    """人が指定したファイル（config/inputs.local.toml）のうち、取得記録に無かったものを抽出ロイド君のフォルダから名前で探す。
+
+    「選んで抽出」で作った表のように、取得記録に載らないファイルもあるため。使ってよい時間の範囲は取得記録と同じ
+    （それより後のものは答えが混ざり、前のものは古いので使わない）。"""
+    from stoppred.core import inputspec as S
+    want = {k: s for k, s in sources.items() if s.given and (logicals is None or k in logicals)
+            and not any(s.is_given(Path(e["path"]).name) for e, _src in chosen)}
+    if not want:
+        return []
+    files = S.walk(S.places(root, extractor_out))
+    s_ts, e_ts = start.timestamp(), end.timestamp() if end else None
+    out: dict[str, tuple[dict[str, Any], Path]] = {}
+    for k, s in want.items():
+        fit: dict[str, tuple[float, Path]] = {}
+        late: list[tuple[float, Path]] = []
+        for p in files:
+            if not s.is_given(p.name):
+                continue
+            try:
+                mt = p.stat().st_mtime
+            except OSError:
+                continue
+            if mt < s_ts or (e_ts is not None and mt > e_ts):
+                late.append((mt, p))
+            elif base_name(p.name) not in fit or mt > fit[base_name(p.name)][0]:
+                fit[base_name(p.name)] = (mt, p)
+        for mt, p in sorted(fit.values()) if s.multi else sorted(fit.values())[-1:]:
+            at = datetime.fromtimestamp(mt)
+            out[p.name] = ({"path": str(p), "kind": "given", "mode": "指定したファイル", "_saved": at,
+                            "saved_at": at.isoformat(timespec="seconds"), "_manifest": ""}, p)
+        if fit:
+            continue
+        name = "・".join(s.given)
+        if late:
+            mt, p = max(late)
+            until = f"〜{end:%m/%d %H:%M}" if end else " 以降"
+            res.warnings.append(f"{k}: 指定したファイル {p.name} はあるが、保存が {datetime.fromtimestamp(mt):%m/%d %H:%M} で、"
+                                f"使ってよい時間（{start:%m/%d %H:%M}{until}）の外なので使わない")
+        else:
+            res.warnings.append(f"{k}: 指定したファイル（{name}）が抽出ロイド君に無い")
+        if not all(S.dated(x) for x in s.given):       # 日付入りの名前は、取り直しても同じ名前では出てこない
+            res.given_missing[k] = next((m for m in map(S.mode_of, s.given) if m), "")
+    return list(out.values())
 
 
 def _old_short_sale(inv, trade: date) -> str:

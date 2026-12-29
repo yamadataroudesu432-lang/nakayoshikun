@@ -8,6 +8,9 @@
   - 出力を調べる（取得記録・データのフォルダ・予想に使う入力の揃い具合）
   - 保存（config/collect.local.toml。この PC だけの設定で、次に開いたときも同じ状態になる）
 
+タブ「使うファイル」（config/inputs.local.toml。stoppred/gui/inputs_tab.py）:
+  - 予想に使うファイル名とシート名を入力ごとに指定する・抽出ロイド君にあるファイルから選ぶ・持ってくる
+
 タブ「トリガー」「オプション機能」「銘柄数」「画像の列」「画像の文字と色」「ファクトチェック」（config/control.local.toml に保存。stoppred/control.py）:
   - 予想のトリガー: ファイルが入った時・メイン画面のボタン・時間設定の時間（時刻はいくつでも）
   - オプション機能: メイン画面に出すボタン・強制予想の配信・抽出ボタンのモード・削除の決まり
@@ -50,6 +53,7 @@ from tkinter import filedialog, messagebox, ttk
 from stoppred import control as C
 from stoppred import extractor as X
 from stoppred import koyashi as K
+from stoppred.gui import inputs_tab
 
 DIM = "#6B6B6B"
 
@@ -57,10 +61,11 @@ DIM = "#6B6B6B"
 class SettingsWindow:
     def __init__(self, parent: tk.Misc, root_dir: Path, *, fonts: dict[str, Any] | None = None,
                  on_saved: Callable[[], None] | None = None, run_collect: Callable[[], None] | None = None,
-                 tab: str | None = None):
+                 run_fetch: Callable[[], None] | None = None, tab: str | None = None):
         self.root_dir = Path(root_dir)
         self.on_saved = on_saved
         self.run_collect = run_collect
+        self.run_fetch = run_fetch
         self.fonts = fonts or {}
         self.q: queue.Queue = queue.Queue()
         self.busy = False
@@ -1276,7 +1281,7 @@ class SettingsWindow:
             self._er_read()                              # erume が書いた値を読み直して表示を合わせる
         return True
 
-    TABS: list[Callable[["SettingsWindow"], None]] = [_tab_extractor, _tab_trigger, _tab_options, _tab_count,
+    TABS: list[Callable[["SettingsWindow"], None]] = [_tab_extractor, inputs_tab.make, _tab_trigger, _tab_options, _tab_count,
                                                        _tab_image,
                                                        _tab_image_style, _tab_factcheck, _tab_links, _tab_trio, _tab_tne,
                                                        _tab_erume]
@@ -1443,6 +1448,10 @@ class SettingsWindow:
                     else:
                         self._write("見つかりませんでした。" + ("" if msg[2] else "「ドライブ全体を深く探す」も試してください。")
                                     + "「参照…」で直接選ぶこともできます。", append=True)
+                elif msg[0] == "inputs_files":
+                    self.inputs_tab.show_files(msg[1], msg[2])
+                elif msg[0] == "inputs_sheets":
+                    self.inputs_tab.show_sheets(msg[1], msg[2])
                 elif msg[0] == "links":
                     self.lk_btn.state(["!disabled"])
                     self.lk_out.configure(state="normal")

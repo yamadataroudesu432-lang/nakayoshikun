@@ -381,3 +381,12 @@ PR #66 で日付フォルダの取り込み（#62）・実行中ログ（#62）�
 | 足したテスト tests/test_collect_board.py（集めて使う・取り直しの印つき・確定分があれば使わない・別の日の値は使わず止まる・collect 以外のフォルダでは予想日の日付のものを使わない・締め切り後と答え合わせでは集めない） | PASS |
 | 全テスト | PASS: 1,041 件合格・25 件は飛ばし（多くは tkinter が無いため）・失敗なし |
 | 本物の朝のデータ・Windows 実機 | NOT TESTED |
+
+## 16. 使うファイルとシートの指定（2026-12-29 JST、Linux・Python 3.12・tkinter と xvfb あり）
+
+| 何を | 結果 |
+|---|---|
+| 足したテスト tests/test_inputspec.py（10件） | PASS |
+| 全テスト | 1,078 件合格・2 件は飛ばし・1 件失敗。失敗は test_gui.py の test_monitor_tabs_detach_resize_and_drop（下の欄の高さ。13章と同じもの）。1件だけで流すと、この変更でも main でも通る。そのあとタブのボタンの位置だけを直し、test_inputspec・test_gui・test_extractor_link を流し直して PASS |
+| 画面（仮想の画面で開いて目で確認） | PASS |
+| Windows 実機・本物の抽出ロイド君からの取得 | NOT TESTED |

@@ -23,6 +23,7 @@
 | `strategies/hold_1week.toml`・`long_term.toml` | 点数表（v0-draft） | — | strategies/… |
 | `config/outputs.toml` | 出力形式・ファイル名・列見出し・`min_confidence`・`[notify]` | — | writers/ |
 | `config/collect.toml` | 抽出ロイド君の場所・時間窓・自動抽出・日付フォルダ `[folders]` | 設定 → 抽出ロイド君 | collect.py・extractor.py |
+| `config/inputs.local.toml` | 予想に使うファイル名とシート名の指定（入力ごと。無ければ config/sources.toml のとおり） | 設定 → 使うファイル | core/inputspec.py・core/discover.py・collect.py |
 | `config/watch.toml` | 自動読み込み | — | watch.py |
 | `config/autopilot.toml` | 統合自動運転: 時間帯ごとの始め・締め切り `[slots.*]`、やり直しの回数と間隔 `[run]`、配信 `[deliver] mode`（forbid=禁止・既定／dryrun=計画まで・エルメに触れない／draft=下書きまで／approve=毎回承認のうえ登録／auto=条件付き完全自動。前の名前の off・register も読める）、条件付き完全自動の承認の記録 `[deliver.auto_approval]`、配信の目標 `deliver_target` と最終締切 `deliver_until`、肥しの場所 `[koyashi]`、受け渡しの記録を書くか `[link] enabled`（既定 true。false だと配信へ進まない）、運転の札 `[ticket] enabled`（既定 false）、肥しに入れる前の写し `[spool]`、始める前の点検 `[preflight]`（空き容量・時計・想定する版）、知らせの段階 `[notify] level`、画面も起動するか `[apps]` | — | autopilot.py |
 | `config/control.toml` | トリガー・オプションボタン・銘柄数・画像・ファクトチェック・モニター・つながり・T_N_E `[tne]` | 設定の各タブ（`[tne]` は「保存先（T_N_E）」） | control.py・tne.py |
@@ -112,6 +113,18 @@
 | `[folders]` dirs | ["data", "output"] | 抽出ロイド君のフォルダ（[auto_extract].app_dir、空なら output の1つ上）の中で見るフォルダ |
 | `[folders]` max_depth | 4 | 日付フォルダを探す深さ（output/raw/2026/12/13 は4段） |
 | `[folders]` daycheck | true | 予想の前に前日/当日のファイルを確かめて足りないファイル名を出す（止めない） |
+
+### config/inputs.local.toml（この PC だけ。画面の「使うファイル」か `python -m stoppred inputs set` が書く）
+
+```toml
+[quote_today]                                  # 入力の名前（config/sources.toml と同じ）
+files = ["抽出roid君1号_jpxquote_*.xlsx"]       # 使うファイル名。毎日変わる日付・時刻は *。先に書いたものを優先
+sheet = "JPX株価_日足"                          # シート名（* と、相場日になる YYYY-MM-DD・YYYYMMDD・MMDD が使える）。空ならいつものシート
+only = false                                   # true なら、無いときにいつものファイルで代わりをしない
+```
+
+- 指定が無い入力は今までどおり。書き方がまちがっているときは、黙って外さず、エラーにする。
+- 指定したファイルにも、時間の決まり（前営業日 15:30〜予想日 8:30）と日付の確認は同じように効く。別の日のデータは予想に使わない。
 
 ### config/setup.toml
 

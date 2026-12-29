@@ -123,6 +123,7 @@
 |---|---|---|
 | `config/control.local.toml` | 設定ウィンドウ（トリガー・画像の列・保存先 T_N_E・一緒に起動・代用・予想する日・見守りモニターなど） | 実 |
 | `config/collect.local.toml` | 設定「抽出ロイド君」タブ・`python -m stoppred extractor`・setup（抽出ロイド君の場所） | 実 |
+| `config/inputs.local.toml` | 設定「使うファイル」タブ・`python -m stoppred inputs set` | 実 |
 | `config/gui.local.toml` | メイン画面の表示（倍率・下の欄・タブ・一括ボックスの選択・成績の表示など） | 実 |
 | `config/marks.local.toml` | 「表示 → 的中記号の設定」 | 実 |
 | `config/predict_types.local.toml` | 予想タイプのオン／オフ | 実 |

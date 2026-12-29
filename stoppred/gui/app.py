@@ -612,6 +612,7 @@ class App:
         c = tk.Menu(m, tearoff=False)
         c.add_command(label="抽出ロイド君（探す・使う／使わない・足りない分の自動抽出）…",
                       command=lambda: self.open_settings("抽出ロイド君"))
+        c.add_command(label="使うファイル（予想に使うファイル名とシート名）…", command=lambda: self.open_settings("使うファイル"))
         c.add_command(label="トリガー（ファイルが入った時・ボタン・時刻）…", command=lambda: self.open_settings("トリガー"))
         c.add_command(label="オプション機能（メイン画面のボタン・削除の決まり）…",
                       command=lambda: self.open_settings("オプション機能"))
@@ -2876,6 +2877,9 @@ class App:
             "force_predict": f"{self.day.isoformat()} の予想（{self.strategy}）を強制的に出します。\n"
                              "足りないデータは代わりのもので済ませ、信頼度の基準でも止めずに _DONE を置きます"
                              + ("（erume にもすぐ伝えます）" if self.ctl["force"].get("notify") else "") + "。\n\n続けますか？",
+            "inputs_fetch": f"{self.day.isoformat()} の予想に使うファイルを、抽出ロイド君から持ってきます。\n"
+                            "指定したファイルがまだ無いときは、抽出ロイド君に取らせてから持ってきます（長いと2時間ほどかかります。"
+                            "予想日の 8:30 を過ぎたら取らせません）。\n\n続けますか？",
             "url_extract": "取得できなかった分を抽出ロイド君にまとめて取り直させ、集め直します（数十分かかることがあります）。"
                            "\n\n続けますか？",
         }.get(kind)
@@ -3178,7 +3182,8 @@ class App:
             pass
         self.settings_win = open_settings(self.tk, self.root_dir, fonts=self.fonts,
                                           on_saved=self._settings_saved,
-                                          run_collect=lambda: self.run_job("collect"), tab=tab)
+                                          run_collect=lambda: self.run_job("collect"),
+                                          run_fetch=lambda: self.run_job("inputs_fetch"), tab=tab)
 
     def _settings_saved(self) -> None:
         before = self._target()

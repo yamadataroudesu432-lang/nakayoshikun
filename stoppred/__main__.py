@@ -151,6 +151,21 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true", help="inspect: JSON で出す")
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
 
+    p = sub.add_parser("inputs", help="予想に使うファイル名とシート名を指定する（config/inputs.local.toml）。"
+                                      "指定したファイルは抽出ロイド君から持ってくる")
+    p.add_argument("action", nargs="?", default="show", choices=["show", "set", "clear", "files", "check", "fetch"],
+                   help="show=いまの指定／set=指定する（--input・--file・--sheet・--only）／clear=指定をやめる（--input）／"
+                        "files=抽出ロイド君にあるファイルの一覧（--find）／check=その日のフォルダでどれに当たるか（--date）／"
+                        "fetch=抽出ロイド君から持ってくる（--date。--auto-extract なら、無ければ取らせる）")
+    p.add_argument("--input", default=None, help="入力の名前（quote_today など。show で一覧）")
+    p.add_argument("--file", action="append", help="使うファイル名。毎日変わる所は *（何度でも書ける）")
+    p.add_argument("--sheet", default=None, help="使うシート名（YYYY-MM-DD・YYYYMMDD・MMDD は相場日に置き換わる）")
+    p.add_argument("--only", action="store_true", help="set: このファイルが無いとき、いつものファイルで代わりをしない")
+    p.add_argument("--find", default=None, help="files: 名前に入っている文字でしぼる")
+    p.add_argument("--date", default=None, help="check・fetch: 予想する日 YYYY-MM-DD")
+    p.add_argument("--auto-extract", action="store_true", help="fetch: 無ければ抽出ロイド君に取らせてから集め直す")
+    p.add_argument("--root", default=None, help=argparse.SUPPRESS)
+
     p = sub.add_parser("links", help="抽出ロイド君（in）・erume（out）と今つながっているか（動いているか）を1回だけ調べる")
     p.add_argument("--json", action="store_true", help="JSON で出す")
     p.add_argument("--root", default=None, help=argparse.SUPPRESS)
@@ -624,6 +639,11 @@ def cmd_extractor(args) -> int:
     return cli(args, _root(args))
 
 
+def cmd_inputs(args) -> int:
+    from stoppred.core.inputspec import run_command
+    return run_command(args, _root(args))
+
+
 def cmd_links(args) -> int:
     from stoppred.links import cli
     return cli(args, _root(args))
@@ -1083,7 +1103,7 @@ COMMANDS = {"predict": cmd_predict, "readiness": cmd_readiness, "daycheck": cmd_
             "calendar-html": cmd_calendar_html, "stop": cmd_stop,
             "cleanup": cmd_cleanup, "urls": cmd_urls, "factcheck": cmd_factcheck,
             "image": cmd_image, "fonts": cmd_fonts, "scout": cmd_scout, "ai": cmd_ai,
-            "types": cmd_types, "links": cmd_links, "tne": cmd_tne,
+            "types": cmd_types, "inputs": cmd_inputs, "links": cmd_links, "tne": cmd_tne,
             "appmonitor": cmd_appmonitor, "trio": cmd_trio, "autopilot": cmd_autopilot, "erume": cmd_erume,
             "erume-settings": cmd_erume_settings}
 

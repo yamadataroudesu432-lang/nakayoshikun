@@ -67,7 +67,7 @@ def check_layout(raw_dir: str | Path, target_date: str, *, root: str | Path = RO
                 ok &= not src.required
                 lines.append(f"{'✗' if src.required else '⚠'} {logical}: {fi.name} 読み込み失敗 {e!r}")
     for f in inv.unmatched:
-        other = next((k for k, s in inv.sources.items() if inv.get(k) and any(_match(f.name, p) for p in s.patterns)), None)
+        other = next((k for k, s in inv.sources.items() if inv.get(k) and s.matches(f.name)), None)
         if other:
             lines.append(f"・{other}: {f.name} は使わない（同じ入力の {inv.get(other)[0].name} などを先に使うため）")
             continue
