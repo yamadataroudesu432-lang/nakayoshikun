@@ -215,6 +215,7 @@ T_N_E のフォルダがあるときだけ（`[tne] enabled`。場所は `[tne] 
 | JPX株価情報（jpxquote）の分割保存 | 件数が多いと途中で `<接頭辞>_jpxquote_分割01_<日時>.xlsx`・`分割02` … に分け、最後の残りを通常の `<接頭辞>_jpxquote_<日時>.xlsx` に出す（分割に入るのは JPX株価_現在値・日足・投資指標。仲良し君の読み方は PR #73） | 全銘柄の株価・日足 | 設定 `chunk_rows`（30万行） | 台 |
 | `output/raw/<保存した日 YYYY-MM-DD>/<取得先>_<シート名>.<拡張子>` | 原本（取ったままのファイル）。同じ名前で**中身が違う**ときは `<取得先>_<シート名>__<HHMMSS>_<sha256 の頭8桁>.<拡張子>` で両方残す（同じ中身なら再利用）。仲良し君の collect はこの `__HHMMSS_xxxxxxxx` を除いた名前で「同じファイル」と見て一番新しいものを使う | 原本 | 設定 `reuse_raw`・`reuse_raw_days` | コ・台 |
 | `output/raw/<保存した日>/<取得先>_<シート名>.csv` | PDF などから読み取った表（証券コードつき）の CSV | 解析済みの表 | — | コ |
+| `output/raw/<日付>/tvquote_日本株_<YYYYMMDD>.csv`・`.json` | 当日の4本値を TradingView でまとめて取ったもの（一括 batch_stop のときだけ。日付は相場日）。CSV の列は JPX株価_現在値 と同じ名前。売買代金は 出来高×(高値＋安値＋終値)÷3 の見積もり。この日の `JPX株価_<コード>.json` は、TradingView に無い銘柄と突き合わせの10銘柄だけになる（週に1回は全銘柄） | 当日の4本値・JSON は取ったままの原本 | 設定 `jpxquote_tv_first`（既定オン） | コ |
 | `output/raw/<日付>/JPX株価_<コード>.json`・`JPX株価_該当なし_<コード>.json` | jpxquote の原本（銘柄ごと。1日 約4,400本）。同じ名前で中身が違えば上の `__<HHMMSS>_<8桁>` が付く | 原本 | — | 台・実（仲良し君のテストの見本） |
 | `JPXクオート_p<番号>.json` | jquote（JPXクオート一括）のページごとの原本と仲良し君は見ている（loaders/substitute.py）。抽出ロイド君の側の名前の決まりはコードで未確認 | 原本 | — | 未 |
 | `output/manifest/<開始日時 YYYYMMDD_HHMMSS>_<モード>.json` | 取得記録（schema `extractor-manifest/1`）。仲良し君の collect が読む | mode・state・started_at・finished_at・warnings・files（path は output/ からの相対・kind raw/parsed/export・sha256 など） | 設定 `manifest_enabled`（既定オン） | コ |

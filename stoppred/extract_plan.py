@@ -80,8 +80,11 @@ def _tried(mode: str, cfg: dict[str, Any]) -> set[str]:
 
 
 def quote_count(names: list[str]) -> int | None:
-    """集めた JPX株価_<コード>.json の銘柄数。jpxquote の表しか無い・何も無いときは None（数えない）。"""
+    """集めた JPX株価_<コード>.json の銘柄数。jpxquote の表しか無い・何も無いときは None（数えない）。
+    TradingView の表（tvquote_日本株_*.csv）がある日の JSON は、そこに無い数十銘柄だけなので数えない。"""
     from stoppred.loaders.jpx_json import _CODE
+    if any(n.startswith("tvquote_") for n in names):
+        return None
     codes = {m.group(1) for n in names if (m := _CODE.match(n))}
     return len(codes) or None
 

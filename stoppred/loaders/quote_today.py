@@ -67,7 +67,29 @@ def _read_files(ctx, logical: str, src_logical: str, per_file) -> list[tuple[str
             ctx.gate(f"layout:{logical}", "warn", f"{fi.name}: {e}")
             continue
         out.append((fi.name, df))
-    return out
+    return _join_same_day(out)
+
+
+def _day_of(df: pd.DataFrame):
+    d = pd.to_datetime(df["trade_date"], errors="coerce").dt.normalize().mode() if "trade_date" in df else []
+    return d.iloc[0] if len(d) else None
+
+
+def _join_same_day(named: list[tuple[str, pd.DataFrame]], small: int = 300) -> list[tuple[str, pd.DataFrame]]:
+    """TradingView の表（tvquote_…csv）に無い銘柄だけの JPX株価 JSON を、同じ日付の TradingView の表に足す。
+    数十銘柄だけでは「何日の相場か」の照合（一致率）が決まらず、別の営業日として捨ててしまうため。"""
+    tv = {_day_of(df): i for i, (n, df) in enumerate(named) if n.startswith("tvquote_")}
+    out, more = list(named), {}
+    for n, df in named:
+        i = tv.get(_day_of(df))
+        if i is not None and not n.startswith("tvquote_") and len(df) < small:
+            more.setdefault(i, []).append((n, df))
+    for i, parts in more.items():
+        name, base = named[i]
+        out[i] = (f"{name}＋{'・'.join(n for n, _ in parts)}",
+                  pd.concat([base, *(d for _, d in parts)], ignore_index=True))      # 同じ銘柄は後ろ（JPX）が残る
+    gone = {n for parts in more.values() for n, _ in parts}
+    return [x for x in out if x[0] not in gone]
 
 
 def _role_by_date(ctx, df: pd.DataFrame) -> str:

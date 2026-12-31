@@ -113,6 +113,35 @@ def metrics_from_record(code: str, rec: dict, *, trade_date: pd.Timestamp | None
     return m
 
 
+FULL_JSON = 1000                # これより多ければ、全銘柄の日足・投資指標がそろった日とみなす
+LOOKBACK_DAYS = 12              # 週に1回の全銘柄の取得を、年末年始の休みをはさんでも見つけられる日数
+
+
+def is_partial(raw_dir: str | Path) -> bool:
+    """当日の4本値を TradingView で取った日のフォルダか（JPX株価 JSON は、そこに無い数十銘柄だけ）。"""
+    raw = Path(raw_dir)
+    if not raw.is_dir() or not any(raw.glob("tvquote_*.csv")):
+        return False
+    return sum(1 for p in raw.glob("JPX株価_*.json") if is_quote_json(p)) < FULL_JSON
+
+
+def full_json_dir(raw_dir: str | Path) -> Path | None:
+    """全銘柄の JPX株価 JSON があるフォルダ。raw_dir が一部だけの日なら、隣の日付フォルダを新しい順に探す。無ければ None。"""
+    from stoppred.core.datefmt import find_date
+    raw = Path(raw_dir)
+    if not is_partial(raw):
+        return raw
+    day = find_date(raw.name)
+    if day is None:
+        return None
+    near = [(d, p) for p in raw.parent.iterdir() if p.is_dir() and (d := find_date(p.name))
+            and 0 < (day - d).days <= LOOKBACK_DAYS]
+    for _d, p in sorted(near, reverse=True):
+        if sum(1 for f in p.glob("JPX株価_*.json") if is_quote_json(f)) >= FULL_JSON:
+            return p
+    return None
+
+
 def _read(path: Path) -> tuple[str, dict] | None:
     try:
         obj = json.loads(path.read_text(encoding="utf-8-sig"))

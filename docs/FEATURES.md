@@ -18,7 +18,7 @@
 | 予想する日を自動で決める（15:30 より後は翌営業日。いつも今日・いつも翌営業日にも切り替え） | 実装済み（2026-12-14、設定で切り替え） | メイン画面の日付・「今日」・時刻トリガー・設定 → オプション機能（control.toml `[target]`） | control.py・gui/state.py | 自動テスト（test_gui・test_triggers_options）。Windows 実機の画面は未確認 |
 | 翌日ストップ高10・ストップ安10の予想（条件①〜④・確度・到達率・業種上限・理由文） | 実装済み（rule_version v4） | `predict --strategy stop_next_day`・メイン画面「② 予想する」 | strategies/stop_next_day/ | R-07・R-08 |
 | 1週間保有の予想（D の始値で買い5営業日目の終値で決済） | 一部実装（閾値 v0-draft） | `predict --strategy hold_1week` | strategies/hold_1week/ | 自動テストのみ |
-| 長期目線の予想（60営業日、点数表） | 一部実装（閾値 v0-draft。JPX株価 JSON が無い日は候補0） | `predict --strategy long_term` | strategies/long_term/ | 自動テストのみ |
+| 長期目線の予想（60営業日、点数表） | 一部実装（閾値 v0-draft。JPX株価 JSON が全銘柄分無い日は直近12日の分を使い、それも無ければ候補0） | `predict --strategy long_term` | strategies/long_term/ | 自動テストのみ |
 | 予想する銘柄数（上昇・下落それぞれ 0〜10） | 実装済み | 設定 → 銘柄数（control.toml `[count]`） | control.py・writers | 自動テストのみ |
 | 足りなくても代用して予想（`--allow-missing`、信用度つき） | 実装済み | チェック「足りなくても代用して予想する」 | loaders/substitute.py・core/readiness.py | R-08 |
 | データの集まり具合（レベル0〜5）と信用度% | 実装済み | `readiness`・画面の「データの集まり具合」 | core/readiness.py・config/source_info.toml | R-06 |
@@ -56,6 +56,7 @@
 | 抽出ロイド君を PC から探す・使う／使わない・足りない分の自動抽出 | 実装済み（自動抽出は既定オフ） | 設定 → 抽出ロイド君・`extractor` | extractor.py | R-22（show のみ） |
 | 予想に足りないデータだけを抽出ロイド君に取らせる（足りない入力ごとに、一括のうちその取得だけ。取得中なら終わるのを待つ。朝の予想では、待つ・取らせるの合計は --wait-min まで。jpxquote は抽出ロイド君の「続きから」） | 実装済み（2026-12-20、[gapfill] は既定で入。取りに行くのは自動抽出が入のときだけ。切のときは何を取ればよいかだけ記録） | 設定 → 抽出ロイド君・`extractor gap-on` / `gap-off`・collect.toml `[gapfill]` | gapfill.py・tools/extract_only.py・collect.py | 自動テスト（test_gapfill 15件・test_wait_limit 6件）・本物の抽出ロイド君（rxo-1-2-3/extractor-droid-no1 `efe8d04` の写し）で選んだ取得だけ流れることを確認。取得そのもの（通信）・Windows 実機・設定の画面は未確認 |
 | 抽出ロイド君のファイルを「貯めて溜めて肥し」の窓口から受け取る（同じ名前・同じ中身。使えない・足りないときはファイルから集め直す） | 実装済み（2026-12-26、既定は切＝ファイルだけ） | 設定 → 抽出ロイド君の「受け取り方」・`extractor koyashi-auto` / `koyashi-only` / `koyashi-off` / `koyashi-check`・collect.toml `[koyashi]` | koyashi.py・collect.py | 自動テスト（test_koyashi 26件）・本物の肥しのサーバー（Linux）とつないで同じファイル・同じ予想になることを確認。Windows 実機・本物のデータは未確認 |
+| 抽出ロイド君が TradingView でまとめて取った当日の4本値を読む（同じ日の JPX株価 JSON と1つの表にする。両方にある銘柄は JPX の値） | 実装済み（2026-12-31） | 自動（tvquote_日本株_<日付>.csv があるとき） | loaders/quote_today.py・config/sources.toml（join） | 自動テスト（test_tvquote）。本物を混ぜた1日の運転と Windows 実機は未確認 |
 | 当日の4本値が無いとき別のデータで代わりを作る（途中までの JPX株価 → JPX株価の日足 → JPXクオート。--allow-missing のときは JAX・PTS も） | 実装済み（設定で切れる） | 自動（control.toml `[substitute]`）・設定 → オプション機能 | loaders/substitute.py | 自動テストのみ（test_quote_substitute） |
 | JAX の値幅表が無い日に、東証の値幅の決まりで翌営業日の上限・下限を計算して予想する（値幅の拡大・分割などの除外つき。JAX の空売り規制が無いときは東証の分で続ける） | 実装済み（設定で切れる） | 自動（control.toml `[substitute] jax_missing`）・設定 → オプション機能 | loaders/limit_calc.py | 自動テスト（test_limit_calc。JAX がある過去9日との突き合わせを含む）。JAX が本当に無い日の通しは未確認 |
 | 入力が何日のデータかを日付入りのデータと比べ、1日古いファイルで予想しない。夜間PTSが出る前の晩は 相場情報_夜 で代用する | 実装済み（照合は常に動く。夜間PTSの代用は設定で切れる） | 自動（`[substitute] auto_files`） | loaders/day_ref.py | 自動テスト（test_day_ref）と 12/16〜12/24 の実データ7日分。Windows 実機は未確認 |

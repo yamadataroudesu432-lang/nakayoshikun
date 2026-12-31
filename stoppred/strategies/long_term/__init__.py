@@ -95,7 +95,11 @@ class LongTerm(Strategy):
         p = self.cfg.params
         self.prepare_notes = []
         td = pd.Timestamp(fs.trade_date)
-        met = history.load_metrics(raw_dir, trade_date=td, windows=p["history"])
+        src = history.full_json_dir(raw_dir)          # 全銘柄の日足・投資指標は週に1回届く（ほかの日は直近の分を使う）
+        met = history.load_metrics(src, trade_date=td, windows=p["history"]) if src is not None \
+            else pd.DataFrame({c: pd.Series(dtype=object) for c in history.METRIC_COLUMNS})
+        if src is not None and src != Path(raw_dir):
+            self.prepare_notes.append(f"日足・投資指標は {src.name} の JPX株価 を使う（今日の分は TradingView の4本値だけ）")
         if met.empty:
             self.prepare_notes.append("JPX株価_<コード>.json が無いので日足・投資指標が使えない（候補 0）")
         else:
