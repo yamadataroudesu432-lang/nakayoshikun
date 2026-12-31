@@ -614,13 +614,13 @@ def setup_schedule(root: Path, cfg: dict, rep: Report, dry_run: bool, *, system:
 # ---------------------------------------------------------------------------
 # 6. 動作確認
 # ---------------------------------------------------------------------------
-def smoke_test(root: Path, rep: Report, *, run_tests: bool, run: Runner) -> None:
+def smoke_test(root: Path, rep: Report, *, run_tests: bool, run: Runner, today: date | None = None) -> None:
     rep.head("6. 動作確認")
     try:
         from stoppred.core.calendar import Calendar
         from stoppred.core.jp_calendar import default_years
         cal = Calendar.load(root / "config" / "holidays.csv")
-        for y in default_years():
+        for y in default_years(today):
             cal.is_business_day(date(y, 6, 1))
         rep.ok("休場日カレンダーを読めました")
     except Exception as e:  # noqa: BLE001
@@ -990,7 +990,7 @@ def run_setup(root: str | Path, *, extractor_out: str | None = None, schedule: b
         rep.head("5. 毎日の自動実行")
         rep.info("--no-schedule なので登録しません")
     if not dry_run:
-        smoke_test(root, rep, run_tests=run_tests, run=run)
+        smoke_test(root, rep, run_tests=run_tests, run=run, today=today)
     setup_main_screen(root, cfg, rep, dry_run, system=system, run=run, open_gui=open_gui, popen=popen,
                       environ=environ)
     return _finish(root, rep, dry_run)
