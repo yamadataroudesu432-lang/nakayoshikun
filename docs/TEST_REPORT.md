@@ -390,3 +390,12 @@ PR #66 で日付フォルダの取り込み（#62）・実行中ログ（#62）�
 | 全テスト | 1,078 件合格・2 件は飛ばし・1 件失敗。失敗は test_gui.py の test_monitor_tabs_detach_resize_and_drop（下の欄の高さ。13章と同じもの）。1件だけで流すと、この変更でも main でも通る。そのあとタブのボタンの位置だけを直し、test_inputspec・test_gui・test_extractor_link を流し直して PASS |
 | 画面（仮想の画面で開いて目で確認） | PASS |
 | Windows 実機・本物の抽出ロイド君からの取得 | NOT TESTED |
+
+## 17. 説明書（2026-12-31 に受け取った版）との突き合わせ・1分足の取り違え（Linux・Python 3.13・tkinter なし）
+
+| 何を | 結果 |
+|---|---|
+| 直す前に、1分足の CSV を置いて東証の空売り規制を抜いた見本のデータで予想 | FAIL（1分足の3銘柄を空売り規制として読んだ。KI-67） |
+| 足したテスト tests/test_extractor_list_1231.py（7件） | PASS |
+| 全テスト（4つに分けて同時に流した） | 1,057 件合格・26 件は飛ばし・1 件失敗。失敗は test_gui.py の test_main_window_vertical_scrollbar で、この環境に tkinter が無いため |
+| 画面・Windows 実機・本物の `yminute`・`tvall`・`tvfx` の出力 | NOT TESTED |
