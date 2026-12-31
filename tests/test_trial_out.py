@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import os
 import shutil
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -86,6 +87,6 @@ def test_setup_smoke_test_leaves_store_and_tne_alone(app, tmp_path):
             raise AssertionError(text)
 
     before = _files(tmp_path / "T_N_E")
-    smoke_test(app, Rep(), run_tests=False, run=None)
+    smoke_test(app, Rep(), run_tests=False, run=None, today=date(2026, 12, 11))   # 休場日は 2027 年分まで
     assert any("合成データで予想を1回作れました" in s for s in said)
     assert _files(tmp_path / "T_N_E") == before and not (app / "data" / "store").exists()
