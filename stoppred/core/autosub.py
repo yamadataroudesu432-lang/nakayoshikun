@@ -80,6 +80,8 @@ NOT_FROM: dict[str, list[str]] = {
     # ETF の制限値幅・PTS の信用残高は、株の制限値幅・東証の信用残ではない
     "limit_hits": ["etf"],
     "margin_balance": ["jax", "japannext", "pts_", "日々公表"],
+    # 1分足の「証券コード・時刻」は、トリガー抵触時刻ではない（取得一覧 2026-12-31 版の yminute）
+    "short_sale_jpx": ["yminute", "1分足"],
 }
 
 
