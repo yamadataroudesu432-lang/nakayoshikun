@@ -67,6 +67,7 @@ class Source:
     sheet: str | None = None
     multi: bool = False
     encodings: list[str] = field(default_factory=list)
+    join: list[str] = field(default_factory=list)     # multi のとき、先のパターンが当たっても一緒に読む名前
     fallback: str | None = None                       # ファイルが無いとき代わりに読む論理名
     summary_sheets: list[str] = field(default_factory=list)   # このシートだけの冊は中身なしとして飛ばす
     given: list[str] = field(default_factory=list)    # 人が指定したファイル名（config/inputs.local.toml。core/inputspec.py）
@@ -162,6 +163,7 @@ def load_sources(path: str | Path = DEFAULT_SOURCES) -> tuple[dict[str, Source],
             sheet=v.get("sheet"),
             multi=bool(v.get("multi", False)),
             encodings=list(v.get("encodings", default_enc)),
+            join=list(v.get("join", [])),
             fallback=v.get("fallback"),
             summary_sheets=list(v.get("summary_sheets", [])),
         )
@@ -289,6 +291,10 @@ def discover(raw_dir: str | Path, sources_path: str | Path = DEFAULT_SOURCES, *,
                 hits = dedupe(hits)
                 chosen = hits
                 break
+        extra = [fi for fi in unique if chosen and fi.path not in used and any(_match(fi.name, p) for p in s.join)]
+        if extra:
+            used.update(f.path for f in extra)
+            chosen = chosen + dedupe(extra)
         if not chosen:
             continue
         if not s.multi and len(chosen) > 1:

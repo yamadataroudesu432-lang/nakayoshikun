@@ -12,6 +12,7 @@
 #   encodings … CSV の文字コード（上から順に試す）
 #   required  … true なら無いと終了コード1、レイアウトが外れたら終了コード5（設計書 12.1）
 #   multi     … true なら当たったファイルを全部読んで縦に結合（jpxquote の2分割など）
+#   join      … multi のとき、上のパターンが先に当たっていても一緒に読むファイル名のパターン
 #   loader    … stoppred/loaders/ のモジュール名
 #   layout    … config/layouts/ のファイル名（拡張子なし）
 
@@ -28,7 +29,10 @@ default_encodings = ["utf-8-sig", "cp932"]
 # 「抽出roid君1号_jpxquote_<日時>.xlsx」に分かれる（上のパターンで全部当たり、multi で結合する）。1冊のシートは
 # JPX株価_現在値・JPX株価_日足（10万行を超えると 2025年・2026年 … の年ごと）・JPX株価_投資指標。読むのは現在値だけ。
 # 全部を分割の冊に書き終えたときの最後の冊は「N本に分割して保存」の1シート（JPX株価情報）だけなので、黙って飛ばす。
-patterns = ["JPX株価_[0-9]*.json", "抽出roid君1号_jpxquote_*.xlsx"]
+# tvquote_日本株_<相場日>.csv は、抽出ロイド君が TradingView でまとめて取った4本値（見出しは jpxquote と同じ。2026-12-31）。
+# TradingView に無い銘柄だけが JPX株価_<コード>.json で届くので、この CSV だけは上のパターンが当たっても一緒に読む（join）。
+patterns = ["JPX株価_[0-9]*.json", "抽出roid君1号_jpxquote_*.xlsx", "tvquote_日本株_*.csv"]
+join = ["tvquote_日本株_*.csv"]
 sheet = "JPX株価_現在値"
 summary_sheets = ["JPX株価情報"]
 required = true

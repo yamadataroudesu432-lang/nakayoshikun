@@ -180,8 +180,15 @@ class Context:
         m = self.metrics_raw
         if m is None:
             try:
-                m = pd.read_sql_query('SELECT * FROM "t_ptype_metrics" WHERE "_date"=?', self.con,
-                                      params=(self.t.isoformat(),)).drop(columns=["_date"])
+                # 全銘柄の日足・投資指標は週に1回届く（ほかの日は TradingView の4本値だけ）ので、無い日は直近の分を使う
+                from stoppred.strategies.long_term.history import LOOKBACK_DAYS
+                m = pd.read_sql_query(
+                    'SELECT * FROM "t_ptype_metrics" WHERE "_date"=(SELECT MAX("_date") FROM "t_ptype_metrics" '
+                    'WHERE "_date"<=? AND "_date">=?)', self.con,
+                    params=(self.t.isoformat(), (self.t - timedelta(days=LOOKBACK_DAYS)).isoformat()))
+                if len(m) and m["_date"].iloc[0] != self.t.isoformat():
+                    self.note(f"PER・PBR・日足の指標は {m['_date'].iloc[0]} の分")
+                m = m.drop(columns=["_date"])
             except (pd.errors.DatabaseError, sqlite3.Error):
                 m = None
         if m is None or m.empty:
@@ -372,7 +379,8 @@ def run_types(target_date: date | str, *, root: str | Path, raw_dir: str | Path 
             res.notes.append("長期の指標（PER・PBR・日足の指標）はこの日の分がもうデータベースにあるので、JSON は読み直していない")
         bars_short = B.day_count(con, own=True) < 26
         if ((long_due and not have_metrics) or (need_bars and bars_short)) and (force or not B.meta_get(con, json_key)):
-            if any(raw.glob("JPX株価_*.json")) if raw.is_dir() else False:
+            from stoppred.strategies.long_term.history import is_partial
+            if raw.is_dir() and any(raw.glob("JPX株価_*.json")) and not is_partial(raw):
                 from stoppred.core.store import save_table
                 met, added = B.import_json(con, raw, ctx.trade_date)
                 save_table(con, "ptype_metrics", t, met, source=str(raw))

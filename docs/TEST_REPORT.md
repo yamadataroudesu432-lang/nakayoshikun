@@ -399,3 +399,12 @@ PR #66 で日付フォルダの取り込み（#62）・実行中ログ（#62）�
 | 足したテスト tests/test_extractor_list_1231.py（7件） | PASS |
 | 全テスト（4つに分けて同時に流した） | 1,057 件合格・26 件は飛ばし・1 件失敗。失敗は test_gui.py の test_main_window_vertical_scrollbar で、この環境に tkinter が無いため |
 | 画面・Windows 実機・本物の `yminute`・`tvall`・`tvfx` の出力 | NOT TESTED |
+
+## 18. TradingView の当日の4本値を読む（Linux・Python 3.13・tkinter なし）
+
+| 何を | 結果 |
+|---|---|
+| 足したテスト tests/test_tvquote.py（6件） | PASS |
+| 同じ相場日（12/24）の値を2とおりに作って 12/25 の予想を比べた（全銘柄を JPX株価の形・売買代金は本当の値／TradingView の CSV と少しの JSON・売買代金は見積もり） | PASS: 翌日のストップの20銘柄は順位まで同じ。1週間保有は同じ10銘柄で、9位と10位だけ入れ替わった（売買代金の見積もりのため） |
+| 全テスト（4つに分けて同時に流した） | 1,063 件合格・26 件は飛ばし・1 件失敗。失敗は test_gui.py の test_main_window_vertical_scrollbar で、この環境に tkinter が無いため（17章と同じもの） |
+| 本物の JPX株価情報と TradingView を混ぜた1日の運転・Windows 実機 | NOT TESTED |
